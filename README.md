@@ -202,11 +202,11 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
   `PROVIDER=gemini GEMINI_API_KEY=your_key node server.js`, or paste the key in **Menu → AI & voice** and pick
   **Gemini API**. A key entered in the UI stays in the server's memory: it is never returned by the API, never logged,
   and only kept in the browser if you tick *Remember on this device*. Never commit keys.
-- Models: `gemini-2.5-flash` (default), `gemini-2.5-flash-lite`, `gemini-2.5-pro`, or any custom model id.
-- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-2.5-flash-preview-tts`, voice selectable,
-  cached in memory). Without a key, or if it fails, the browser voice is used. Choose the engine in Menu → AI & voice.
+- Models: `gemini-3.5-flash-lite` (default), `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, or any custom model id.
+- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. Choose the engine in Menu → AI & voice.
 - **Tutor**: the *Ask the tutor* box (main page and panel) answers short grammar or vocabulary questions about the
   current dialogue. It uses Gemini when a key is set and Ollama otherwise.
+- *Note:* Live Gemini API calls are not tested automatically without a `GEMINI_API_KEY`; automated tests cover request shapes, WAV/PCM TTS handling, and error paths using local mocks.
 
 ## Controls
 
@@ -243,8 +243,8 @@ Environment variables, all optional:
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Vision model to use, e.g. `gemma4:e2b` for less memory |
 | `GEMINI_API_KEY` | – | Gemini API key (translation with `PROVIDER=gemini`, TTS voice, tutor) |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model for translation, word details and the tutor |
-| `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | Gemini model for `/api/tts` |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model for translation, word details and the tutor |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Gemini model for `/api/tts` (`gemini-3.8-flash-tts` also available) |
 | `GEMINI_TTS_VOICE` | `Kore` | Default Gemini voice (e.g. `Puck`, `Charon`, `Aoede`) |
 | `ALLOWED_ORIGINS` | `https://darkxex.github.io` | Extra web origins allowed to call the API (comma separated) |
 

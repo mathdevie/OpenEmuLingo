@@ -83,10 +83,36 @@ test("normalize parses Chinese words with pinyin + tone numbers, and segmented C
   assert.equal(zhTarget.regions[0].words[0].n, undefined);
 });
 
-test("Japanese words keep furigana (k) and romaji (r)", () => {
+test("Japanese words keep furigana (k) and romaji (r), and macrons like tōkyō are not treated as Chinese", () => {
   const out = normalize(JSON.stringify({ regions: [{ kind: "dialogue", original: "日本へ行く", translation: "Go to Japan", words: [{ w: "日本", g: "Japan", r: "nihon", k: "にほん" }, { w: "へ", g: "to", r: "e", k: "へ" }] }] }));
   assert.equal(out.regions[0].words[0].k, "にほん");
   assert.equal(out.regions[0].words[1].k, undefined); // kana-only word: no furigana needed
+
+  // Low #1 regression: Japanese kanji-only word with Hepburn macron (tōkyō) and no k must not fabricate Chinese n or split r
+  const jp = normalize(JSON.stringify({
+    detectedLanguage: "Japanese",
+    confidence: 0.9,
+    regions: [{
+      kind: "dialogue",
+      original: "東京へ行く",
+      translation: "去东京",
+      words: [{ w: "東京", g: "Tokyo", r: "tōkyō" }, { w: "へ行く", g: "go to", r: "e iku" }],
+      tw: [{ w: "去", r: "qù", g: "go" }, { w: "东京", r: "dōngjīng", g: "Tokyo" }],
+    }],
+  }));
+  assert.deepEqual(jp.regions[0].words[0], { w: "東京", g: "Tokyo", r: "tōkyō" });
+  assert.equal(jp.regions[0].words[0].n, undefined);
+  // Chinese target translation (tw) still gets pinyin spacing + tone numbers
+  assert.deepEqual(jp.regions[0].tw[1], { w: "东京", g: "Tokyo", r: "dōng jīng", n: "dong1 jing1" });
+
+  // Explicit sourceLanguage="Japanese" on a kanji-only sign (no kana in original, empty detectedLanguage)
+  const jpSign = normalize(JSON.stringify({
+    detectedLanguage: "",
+    confidence: 0.85,
+    regions: [{ kind: "other", original: "東京", translation: "Tokyo", words: [{ w: "東京", g: "Tokyo", r: "tōkyō" }] }],
+  }), { sourceLanguage: "Japanese" });
+  assert.deepEqual(jpSign.regions[0].words[0], { w: "東京", g: "Tokyo", r: "tōkyō" });
+  assert.equal(jpSign.regions[0].words[0].n, undefined);
 });
 
 test("prompts treat Chinese (Simplified/Traditional) as first-class languages", () => {

@@ -53,6 +53,7 @@ function publicConfig(c) {
     hasGeminiKey: !!geminiKey(c),
     keySource: c.uiKey ? "ui" : c.envKey ? "env" : null,
     ttsModel: c.ttsModel,
+    ttsModels: gemini.TTS_MODELS,
     ttsVoice: c.ttsVoice,
     ttsVoices: gemini.TTS_VOICES,
     tts: !!geminiKey(c),
@@ -73,6 +74,10 @@ function updateConfig(c, body) {
   if (body.geminiModel !== undefined) {
     if (!gemini.isValidModel(body.geminiModel)) throw bad("Invalid model name");
     c.geminiModel = body.geminiModel;
+  }
+  if (body.ttsModel !== undefined) {
+    if (!gemini.isValidModel(body.ttsModel)) throw bad("Invalid TTS model name");
+    c.ttsModel = body.ttsModel;
   }
   if (body.ttsVoice !== undefined) {
     if (!gemini.TTS_VOICES.includes(body.ttsVoice)) throw bad("Unknown voice");
@@ -153,32 +158,35 @@ const sanitize = (v, n = 120) => stripSymbols(String(v ?? "").replace(/[*_`#]/g,
 const list = (a) => (Array.isArray(a) ? a : []);
 
 // One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
-function normWord(p) {
+function normWord(p, { chinese = false } = {}) {
   let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
   const n = sanitize(p?.n, 80);
   const k = sanitize(p?.k, 60);
-  // Kanji-only Japanese words look like Chinese too: a kana reading (k) or romaji without tones says otherwise.
+  // Only run Chinese pinyin completion when the region/target language is Chinese (Hepburn romaji macrons like tōkyō overlap with pinyin tone 1).
   const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(k);
   const toned = !!n || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(w.r);
-  if (Chinese.looksChinese(w.w) && !japanese && toned) {
+  if (chinese && Chinese.looksChinese(w.w) && !japanese && toned) {
     w = Chinese.completeReading({ ...w, n });
     if (!w.n) delete w.n;
   } else if (k && k !== w.w) w.k = k;
   return w;
 }
 
-function normalize(raw) {
+function normalize(raw, { sourceLanguage = "auto" } = {}) {
   const data = parseJSON(raw);
+  const detected = String(data.detectedLanguage || "");
   const regions = list(data.regions)
     .map((x) => {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
       if (kind !== "speaker") {
-        const words = list(x?.words).map(normWord).filter((p) => hasText(p.w)).slice(0, 80);
+        const allowChinese = isZh(sourceLanguage) || isZh(detected)
+          || (sourceLanguage === "auto" && !Chinese.isJapaneseLang(detected) && !Chinese.isKoreanLang(detected) && Chinese.looksChinese(r.original));
+        const words = list(x?.words).map((p) => normWord(p, { chinese: allowChinese })).filter((p) => hasText(p.w)).slice(0, 80);
         const vocab = list(x?.vocab)
           .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
           .filter((p) => hasText(p.term)).slice(0, 5);
-        const tw = list(x?.tw).map(normWord).filter((p) => hasText(p.w)).slice(0, 80);
+        const tw = list(x?.tw).map((p) => normWord(p, { chinese: true })).filter((p) => hasText(p.w)).slice(0, 80);
         const note = sanitize(x?.note, 300);
         if (words.length) r.words = words;
         if (tw.length) r.tw = tw;
@@ -256,7 +264,7 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
     const key = [b64.length, b64.slice(-64), src, dst, learn, config.provider, model].join(":");
     if (byImage.has(key)) return byImage.get(key);
-    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn)));
+    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn)), { sourceLanguage: src });
     if (out.regions.length > 0) byImage.set(key, out);
     if (byImage.size > 200) byImage.delete(byImage.keys().next().value);
     return out;

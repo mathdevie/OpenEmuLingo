@@ -78,15 +78,18 @@ test("/api/config never returns or echoes the Gemini key", async () => {
     let j = await r.json();
     assert.equal(j.provider, "ollama");
     assert.equal(j.hasGeminiKey, false);
-    assert.equal(j.geminiModel, "gemini-2.5-flash");
-    assert.deepEqual(j.geminiModels, ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]);
+    assert.equal(j.geminiModel, "gemini-3.5-flash-lite");
+    assert.deepEqual(j.geminiModels, ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-helium"]);
+    assert.equal(j.ttsModel, "gemini-3.8-flash-lite-tts");
+    assert.deepEqual(j.ttsModels, ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"]);
 
-    const p = await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: SECRET, geminiModel: "gemini-2.5-pro", ttsVoice: "Puck" });
+    const p = await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: SECRET, geminiModel: "gemini-3.8-flash", ttsModel: "gemini-3.8-flash-tts", ttsVoice: "Puck" });
     assert.equal(p.status, 200);
     assert.equal(p.json.hasGeminiKey, true);
     assert.equal(p.json.keySource, "ui");
     assert.equal(p.json.provider, "gemini");
-    assert.equal(p.json.geminiModel, "gemini-2.5-pro");
+    assert.equal(p.json.geminiModel, "gemini-3.8-flash");
+    assert.equal(p.json.ttsModel, "gemini-3.8-flash-tts");
     assert.equal(p.json.ttsVoice, "Puck");
     assert.ok(!p.text.includes(SECRET));
 
@@ -94,8 +97,9 @@ test("/api/config never returns or echoes the Gemini key", async () => {
     assert.ok(!(await r.text()).includes(SECRET));
 
     // custom model ids are allowed, but nothing that could escape the URL path
-    assert.equal((await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-flash-preview-09-2025" })).status, 200);
+    assert.equal((await postJSON(base, "/api/config", { geminiModel: "gemini-3.8-flash-preview-01" })).status, 200);
     assert.equal((await postJSON(base, "/api/config", { geminiModel: "../../evil" })).status, 400);
+    assert.equal((await postJSON(base, "/api/config", { ttsModel: "../bad" })).status, 400);
     assert.equal((await postJSON(base, "/api/config", { provider: "openai" })).status, 400);
     assert.equal((await postJSON(base, "/api/config", { ttsVoice: "Nope" })).status, 400);
 
@@ -105,13 +109,13 @@ test("/api/config never returns or echoes the Gemini key", async () => {
 });
 
 test("GEMINI_API_KEY from env counts as configured", async () => {
-  const { base, close } = await startApp({ env: { GEMINI_API_KEY: "AIzaENVKEY_fake_123456789012345", PROVIDER: "gemini", GEMINI_MODEL: "gemini-2.5-flash-lite" } });
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: "AIzaENVKEY_fake_123456789012345", PROVIDER: "gemini", GEMINI_MODEL: "gemini-3.6-flash" } });
   try {
     const j = await (await fetch(base + "/api/config")).json();
     assert.equal(j.hasGeminiKey, true);
     assert.equal(j.keySource, "env");
     assert.equal(j.provider, "gemini");
-    assert.equal(j.geminiModel, "gemini-2.5-flash-lite");
+    assert.equal(j.geminiModel, "gemini-3.6-flash");
   } finally { await close(); }
 });
 
@@ -155,13 +159,16 @@ test("Ollama down -> 503 with ollama_down code (help dialog)", async () => {
   } finally { await close(); }
 });
 
-test("POST /api/translate with Gemini sends the image and the API key header only", async () => {
+test("POST /api/translate with Gemini sends the image, API key header, and omits deprecated sampling params", async () => {
   const KEY = "AIzaFAKE_for_tests_000000000000000";
   const f = fakeFetch(({ url, init, body }) => {
-    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
     assert.equal(init.headers["x-goog-api-key"], KEY);
     assert.ok(!url.includes(KEY));
-    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.deepEqual(body.generationConfig, { responseMimeType: "application/json" });
+    assert.equal("temperature" in body.generationConfig, false);
+    assert.equal("top_p" in body.generationConfig, false);
+    assert.equal("top_k" in body.generationConfig, false);
     assert.equal(body.contents[0].parts[1].inline_data.mime_type, "image/png");
     return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify({ detectedLanguage: "Japanese", confidence: 0.8, regions: [{ kind: "dialogue", original: "こんにちは", translation: "Hello" }] }) }] } }] } };
   });
@@ -198,7 +205,8 @@ test("Gemini errors are mapped and never leak the key", async () => {
 
 test("POST /api/ask answers with Gemini when a key is set (even if Ollama translates)", async () => {
   const f = fakeFetch(({ url, body }) => {
-    assert.match(url, /gemini-2\.5-flash:generateContent$/);
+    assert.match(url, /gemini-3\.5-flash-lite:generateContent$/);
+    assert.equal("temperature" in (body.generationConfig || {}), false);
     const prompt = body.contents[0].parts[0].text;
     assert.match(prompt, /你好/);
     assert.match(prompt, /Why is it/);
@@ -285,20 +293,20 @@ test("/api/word and /api/ask cache keys include provider and model", async () =>
     assert.equal(a1.json.provider, "ollama");
     assert.equal(f.calls.length, 1);
 
-    await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: KEY, geminiModel: "gemini-2.5-flash" });
+    await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: KEY, geminiModel: "gemini-3.5-flash-lite" });
     const a2 = await postJSON(base, "/api/ask", { question: "Q", context: { original: "Hola" } });
     assert.equal(a2.json.provider, "gemini");
     assert.equal(f.calls.length, 2);
 
-    await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-pro" });
+    await postJSON(base, "/api/config", { geminiModel: "gemini-3.8-flash" });
     const a3 = await postJSON(base, "/api/ask", { question: "Q", context: { original: "Hola" } });
     assert.notEqual(a3.json.answer, a2.json.answer);
     assert.equal(f.calls.length, 3);
 
-    // 2) /api/word on gemini-2.5-pro vs gemini-2.5-flash -> distinct cache entries
+    // 2) /api/word on gemini-3.8-flash vs gemini-3.5-flash-lite -> distinct cache entries
     const w1 = await postJSON(base, "/api/word", { word: "hola", sentence: "Hola", sourceLanguage: "Spanish", targetLanguage: "English" });
     assert.equal(f.calls.length, 4);
-    await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-flash" });
+    await postJSON(base, "/api/config", { geminiModel: "gemini-3.5-flash-lite" });
     const w2 = await postJSON(base, "/api/word", { word: "hola", sentence: "Hola", sourceLanguage: "Spanish", targetLanguage: "English" });
     assert.notEqual(w2.json.meaning, w1.json.meaning);
     assert.equal(f.calls.length, 5);

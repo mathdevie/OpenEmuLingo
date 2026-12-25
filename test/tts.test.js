@@ -34,31 +34,54 @@ test("pcmToWav writes a valid 44-byte RIFF/WAVE header", () => {
   assert.ok(wav.subarray(44).equals(pcm));
 });
 
-test("toPlayableAudio passes real containers through", () => {
-  const riff = pcmToWav(Buffer.alloc(10));
-  assert.equal(toPlayableAudio(riff, "audio/wav").body, riff);
-  assert.equal(toPlayableAudio(Buffer.from("ID3"), "audio/mpeg").type, "audio/mpeg");
+test("toPlayableAudio passes RIFF WAV intact without double-wrapping and wraps raw PCM", () => {
+  const riff = pcmToWav(Buffer.alloc(10, 3));
+  const outWav = toPlayableAudio(riff, "audio/wav");
+  assert.equal(outWav.type, "audio/wav");
+  assert.equal(outWav.body.length, riff.length);
+  assert.ok(outWav.body.equals(riff));
+  // RIFF-prefixed payload passes through intact even without mimeType
+  const outNoMime = toPlayableAudio(riff, "");
+  assert.equal(outNoMime.type, "audio/wav");
+  assert.equal(outNoMime.body.length, riff.length);
+  assert.ok(outNoMime.body.equals(riff));
+  // Non-RIFF audio/wav or audio/pcm or audio/L16 gets a 44-byte WAV header
   assert.equal(toPlayableAudio(Buffer.alloc(10), "audio/L16;rate=24000").body.length, 54);
+  assert.equal(toPlayableAudio(Buffer.alloc(10), "audio/pcm;rate=24000").body.length, 54);
+  assert.equal(toPlayableAudio(Buffer.alloc(10), "audio/wav").body.length, 54);
+  assert.equal(toPlayableAudio(Buffer.from("ID3"), "audio/mpeg").type, "audio/mpeg");
 });
 
-test("buildTtsRequest asks for AUDIO with the chosen prebuilt voice", () => {
-  const req = gemini.buildTtsRequest("你好", "Puck");
+test("buildGenerateRequest omits deprecated temperature / top_p / top_k sampling params", () => {
+  const req = gemini.buildGenerateRequest("Translate this", "QUJD", { json: true });
+  assert.deepEqual(req.generationConfig, { responseMimeType: "application/json" });
+  assert.equal("temperature" in req.generationConfig, false);
+  assert.equal("top_p" in req.generationConfig, false);
+  assert.equal("top_k" in req.generationConfig, false);
+  const plain = gemini.buildGenerateRequest("Hello", null, { json: false });
+  assert.equal(plain.generationConfig, undefined);
+});
+
+test("buildTtsRequest sends verbatim text with AUDIO modality and chosen voice", () => {
+  const req = gemini.buildTtsRequest("你好，世界", "Puck");
   assert.deepEqual(req.generationConfig.responseModalities, ["AUDIO"]);
   assert.equal(req.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Puck");
-  assert.equal(req.contents[0].parts[0].text, "你好");
+  assert.equal(req.contents[0].parts[0].text, "你好，世界");
 });
 
 const PCM = Buffer.alloc(2400, 7);
-const ttsReply = () => ({ json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: PCM.toString("base64") } }] } }] } });
+const WAV_RIFF = pcmToWav(PCM, { sampleRate: 24000 });
+const ttsPcmReply = () => ({ json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: PCM.toString("base64") } }] } }] } });
+const ttsWavReply = () => ({ json: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/wav", data: WAV_RIFF.toString("base64") } }] } }] } });
 
-test("POST /api/tts returns audio/wav from Gemini and caches it in memory", async () => {
+test("POST /api/tts returns audio/wav from Gemini (raw PCM wrapped) and caches it in memory", async () => {
   const KEY = "AIzaFAKE_tts_0000000000000000000000";
   const f = fakeFetch(({ url, init, body }) => {
-    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent");
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent");
     assert.equal(init.headers["x-goog-api-key"], KEY);
     assert.deepEqual(body.generationConfig.responseModalities, ["AUDIO"]);
     assert.equal(body.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName, "Kore");
-    return ttsReply();
+    return ttsPcmReply();
   });
   const { base, close } = await startApp({ env: { GEMINI_API_KEY: KEY }, fetchImpl: f });
   try {
@@ -85,8 +108,27 @@ test("POST /api/tts returns audio/wav from Gemini and caches it in memory", asyn
   } finally { await close(); }
 });
 
+test("POST /api/tts passes Gemini 3.8 RIFF audio/wav through without double-wrapping", async () => {
+  const KEY = "AIzaFAKE_tts_wav_000000000000000000";
+  const f = fakeFetch(({ url, body }) => {
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent");
+    assert.equal(body.contents[0].parts[0].text, "Welcome aboard!");
+    return ttsWavReply();
+  });
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: KEY, GEMINI_TTS_MODEL: "gemini-3.8-flash-tts" }, fetchImpl: f });
+  try {
+    const r = await fetch(base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Welcome aboard!" }) });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "audio/wav");
+    const body = Buffer.from(await r.arrayBuffer());
+    assert.equal(body.length, WAV_RIFF.length); // not 44 + WAV_RIFF.length (no double RIFF header)
+    assert.ok(body.equals(WAV_RIFF));
+    assert.equal(body.subarray(44, 48).toString("ascii") === "RIFF", false);
+  } finally { await close(); }
+});
+
 test("POST /api/tts without a key -> 503 tts_unavailable (browser Web Speech fallback)", async () => {
-  const f = fakeFetch(() => ttsReply());
+  const f = fakeFetch(() => ttsPcmReply());
   const { base, close } = await startApp({ env: {}, fetchImpl: f });
   try {
     const r = await postJSON(base, "/api/tts", { text: "hello" });

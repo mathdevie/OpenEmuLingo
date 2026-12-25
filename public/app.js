@@ -58,7 +58,7 @@ const I18N = {
     gpNone: "not detected", gpConnected: "Gamepad connected · {name}", gpDisconnected: "Gamepad disconnected",
     aiVoice: "AI & voice", engine: "Translation engine", geminiKey: "Gemini API key", saveKey: "Save", forgetKey: "Forget", rememberKey: "Remember on this device",
     keyEnv: "(from GEMINI_API_KEY)", keyUi: "(set)", keyNone: "(not set)", keySaved: "Gemini key saved", keyForgot: "Gemini key removed",
-    geminiModel: "Gemini model", custom: "Custom…", voiceEngine: "Voice", browserVoice: "Browser", geminiVoice: "Gemini voice",
+    geminiModel: "Gemini model", geminiTtsModel: "Gemini TTS model", custom: "Custom…", voiceEngine: "Voice", browserVoice: "Browser", geminiVoice: "Gemini voice",
     aiHint: "The key stays in the server's memory and is never shown again. Get one at aistudio.google.com. Ollama keeps working as before.",
     configFail: "Could not save the setting: {err}", voiceSample: "Hello! This is how I will read the game text.",
     readingAids: "Reading aids", chineseAid: "Chinese", toneColors: "Tone colors", japaneseAid: "Japanese",
@@ -116,7 +116,7 @@ const I18N = {
     gpNone: "no detectado", gpConnected: "Mando conectado · {name}", gpDisconnected: "Mando desconectado",
     aiVoice: "IA y voz", engine: "Motor de traducción", geminiKey: "Clave de la API de Gemini", saveKey: "Guardar", forgetKey: "Olvidar", rememberKey: "Recordar en este dispositivo",
     keyEnv: "(de GEMINI_API_KEY)", keyUi: "(configurada)", keyNone: "(sin clave)", keySaved: "Clave de Gemini guardada", keyForgot: "Clave de Gemini eliminada",
-    geminiModel: "Modelo de Gemini", custom: "Otro…", voiceEngine: "Voz", browserVoice: "Navegador", geminiVoice: "Voz de Gemini",
+    geminiModel: "Modelo de Gemini", geminiTtsModel: "Modelo TTS de Gemini", custom: "Otro…", voiceEngine: "Voz", browserVoice: "Navegador", geminiVoice: "Voz de Gemini",
     aiHint: "La clave se guarda solo en la memoria del servidor y nunca se vuelve a mostrar. Consíguela en aistudio.google.com. Ollama sigue funcionando igual.",
     configFail: "No se pudo guardar el ajuste: {err}", voiceSample: "¡Hola! Así voy a leer el texto del juego.",
     readingAids: "Ayudas de lectura", chineseAid: "Chino", toneColors: "Colores de tono", japaneseAid: "Japonés",
@@ -1073,6 +1073,11 @@ function renderConfig() {
   sel.value = custom ? "custom" : c.geminiModel;
   $("gmodelcustom").hidden = !custom;
   if (custom) $("gmodelcustom").value = c.geminiModel;
+  const ts = $("gttsmodel");
+  const ttsModels = c.ttsModels && c.ttsModels.length ? [...c.ttsModels] : [c.ttsModel];
+  if (c.ttsModel && !ttsModels.includes(c.ttsModel)) ttsModels.push(c.ttsModel);
+  ts.replaceChildren(...ttsModels.map((m) => { const o = el("option", null, m); o.value = m; return o; }));
+  ts.value = c.ttsModel;
   const vs = $("gvoice");
   vs.replaceChildren(...c.ttsVoices.map((v) => { const o = el("option", null, v); o.value = v; return o; }));
   vs.value = c.ttsVoice;
@@ -1101,6 +1106,7 @@ $("gmodel").addEventListener("change", (e) => {
   saveConfig({ geminiModel: e.target.value });
 });
 $("gmodelcustom").addEventListener("change", (e) => { const v = e.target.value.trim(); if (v) saveConfig({ geminiModel: v }); });
+$("gttsmodel").addEventListener("change", (e) => saveConfig({ ttsModel: e.target.value }));
 $("gvoice").addEventListener("change", (e) => saveConfig({ ttsVoice: e.target.value }));
 $("voicetest").addEventListener("click", () => say(t("voiceSample"), prefs.ui === "es" ? "Spanish" : "English"));
 
