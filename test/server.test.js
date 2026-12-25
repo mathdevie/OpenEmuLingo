@@ -1,0 +1,228 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { startApp, postJSON, fakeFetch } = require("./helpers");
+
+test("serves the main page, the /panel route and static assets", async () => {
+  const { base, close } = await startApp();
+  try {
+    let r = await fetch(base + "/");
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/);
+    assert.match(await r.text(), /id="screen"/);
+
+    r = await fetch(base + "/panel");
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.match(html, /panel\.js/);
+    assert.match(html, /id="pairform"/);
+
+    r = await fetch(base + "/panel?code=ABCD");
+    assert.equal(r.status, 200);
+
+    for (const f of ["/app.js", "/panel.js", "/gamepad.js", "/chinese.js", "/lingo-common.js", "/panel.css"]) {
+      r = await fetch(base + f);
+      assert.equal(r.status, 200, f);
+      await r.arrayBuffer();
+    }
+  } finally { await close(); }
+});
+
+test("blocks path traversal and unknown routes", async () => {
+  const { base, close } = await startApp();
+  try {
+    let r = await fetch(base + "/..%2fserver.js");
+    assert.equal(r.status, 404);
+    await r.text();
+    r = await fetch(base + "/%2e%2e/%2e%2e/etc/passwd");
+    assert.equal(r.status, 404);
+    await r.text();
+    r = await fetch(base + "/api/nope");
+    assert.equal(r.status, 404);
+    await r.text();
+  } finally { await close(); }
+});
+
+test("GET /api/network-info lists LAN URLs for the second screen", async () => {
+  const { base, close } = await startApp();
+  try {
+    const r = await fetch(base + "/api/network-info");
+    const j = await r.json();
+    assert.equal(r.status, 200);
+    const port = new URL(base).port;
+    assert.deepEqual(j.urls, [`http://192.168.1.50:${port}`]); // internal 127.0.0.1 is skipped
+    assert.equal(j.url, `http://192.168.1.50:${port}`);
+    assert.equal(j.panelPath, "/panel");
+  } finally { await close(); }
+});
+
+test("server binds to 0.0.0.0 by default and honours HOST/PORT", async () => {
+  const { createApp } = require("../server");
+  const app = createApp({ env: {}, log: { error() {} } });
+  await app.listen(0);
+  try {
+    assert.equal(app.server.address().address, "0.0.0.0");
+  } finally { await app.close(); }
+  const app2 = createApp({ env: { HOST: "127.0.0.1" }, log: { error() {} } });
+  await app2.listen(0);
+  try {
+    assert.equal(app2.server.address().address, "127.0.0.1");
+  } finally { await app2.close(); }
+});
+
+test("/api/config never returns or echoes the Gemini key", async () => {
+  const SECRET = "AIzaTESTKEY_not_real_0123456789abcdef";
+  const { base, close } = await startApp({ env: {} });
+  try {
+    let r = await fetch(base + "/api/config");
+    let j = await r.json();
+    assert.equal(j.provider, "ollama");
+    assert.equal(j.hasGeminiKey, false);
+    assert.equal(j.geminiModel, "gemini-2.5-flash");
+    assert.deepEqual(j.geminiModels, ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"]);
+
+    const p = await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: SECRET, geminiModel: "gemini-2.5-pro", ttsVoice: "Puck" });
+    assert.equal(p.status, 200);
+    assert.equal(p.json.hasGeminiKey, true);
+    assert.equal(p.json.keySource, "ui");
+    assert.equal(p.json.provider, "gemini");
+    assert.equal(p.json.geminiModel, "gemini-2.5-pro");
+    assert.equal(p.json.ttsVoice, "Puck");
+    assert.ok(!p.text.includes(SECRET));
+
+    r = await fetch(base + "/api/config");
+    assert.ok(!(await r.text()).includes(SECRET));
+
+    // custom model ids are allowed, but nothing that could escape the URL path
+    assert.equal((await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-flash-preview-09-2025" })).status, 200);
+    assert.equal((await postJSON(base, "/api/config", { geminiModel: "../../evil" })).status, 400);
+    assert.equal((await postJSON(base, "/api/config", { provider: "openai" })).status, 400);
+    assert.equal((await postJSON(base, "/api/config", { ttsVoice: "Nope" })).status, 400);
+
+    const cleared = await postJSON(base, "/api/config", { geminiApiKey: "" });
+    assert.equal(cleared.json.hasGeminiKey, false);
+  } finally { await close(); }
+});
+
+test("GEMINI_API_KEY from env counts as configured", async () => {
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: "AIzaENVKEY_fake_123456789012345", PROVIDER: "gemini", GEMINI_MODEL: "gemini-2.5-flash-lite" } });
+  try {
+    const j = await (await fetch(base + "/api/config")).json();
+    assert.equal(j.hasGeminiKey, true);
+    assert.equal(j.keySource, "env");
+    assert.equal(j.provider, "gemini");
+    assert.equal(j.geminiModel, "gemini-2.5-flash-lite");
+  } finally { await close(); }
+});
+
+test("CORS: localhost and allowed origins only, GET included", async () => {
+  const { base, close } = await startApp({ env: { ALLOWED_ORIGINS: "https://me.github.io" } });
+  try {
+    let r = await fetch(base + "/api/config", { method: "OPTIONS", headers: { Origin: "https://me.github.io" } });
+    assert.equal(r.status, 204);
+    assert.equal(r.headers.get("access-control-allow-origin"), "https://me.github.io");
+    assert.match(r.headers.get("access-control-allow-methods"), /GET/);
+    r = await fetch(base + "/api/config", { headers: { Origin: "https://evil.example" } });
+    assert.equal(r.headers.get("access-control-allow-origin"), null);
+    await r.text();
+  } finally { await close(); }
+});
+
+test("POST /api/translate with Ollama keeps working (prompt, think:false, normalization)", async () => {
+  const f = fakeFetch(({ body }) => {
+    assert.equal(body.model, "gemma4:e4b");
+    assert.equal(body.think, false);
+    assert.ok(body.messages[0].images[0].length > 0);
+    return { json: { message: { content: JSON.stringify({ detectedLanguage: "English", confidence: 0.9, regions: [{ kind: "dialogue", original: "Hello ▼", translation: "Hola" }, { kind: "dialogue", original: "Hello ▼", translation: "Hola" }] }) } } };
+  });
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "data:image/png;base64,AAAA", sourceLanguage: "English", targetLanguage: "Spanish" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.original, "Hello");
+    assert.equal(r.json.regions.length, 1); // duplicate removed, ▼ stripped
+    assert.equal(f.calls[0].url, "http://localhost:11434/api/chat");
+  } finally { await close(); }
+});
+
+test("Ollama down -> 503 with ollama_down code (help dialog)", async () => {
+  const f = async () => { throw new Error("ECONNREFUSED"); };
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "AAAA" });
+    assert.equal(r.status, 503);
+    assert.equal(r.json.code, "ollama_down");
+  } finally { await close(); }
+});
+
+test("POST /api/translate with Gemini sends the image and the API key header only", async () => {
+  const KEY = "AIzaFAKE_for_tests_000000000000000";
+  const f = fakeFetch(({ url, init, body }) => {
+    assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent");
+    assert.equal(init.headers["x-goog-api-key"], KEY);
+    assert.ok(!url.includes(KEY));
+    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.equal(body.contents[0].parts[1].inline_data.mime_type, "image/png");
+    return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify({ detectedLanguage: "Japanese", confidence: 0.8, regions: [{ kind: "dialogue", original: "こんにちは", translation: "Hello" }] }) }] } }] } };
+  });
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: KEY }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "QUJD", targetLanguage: "English" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.translation, "Hello");
+  } finally { await close(); }
+});
+
+test("Gemini selected without a key -> 401 gemini_key_missing (no network call)", async () => {
+  const f = fakeFetch(() => ({ json: {} }));
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini" }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "QUJD" });
+    assert.equal(r.status, 401);
+    assert.equal(r.json.code, "gemini_key_missing");
+    assert.equal(f.calls.length, 0);
+  } finally { await close(); }
+});
+
+test("Gemini errors are mapped and never leak the key", async () => {
+  const KEY = "AIzaLEAKCHECK_00000000000000000000";
+  const f = fakeFetch(() => ({ status: 400, json: { error: { message: "API key not valid. Please pass a valid API key. " + KEY } } }));
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: KEY }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "QUJD" });
+    assert.equal(r.status, 400);
+    assert.equal(r.json.code, "gemini_bad_key");
+    assert.ok(!r.text.includes(KEY));
+  } finally { await close(); }
+});
+
+test("POST /api/ask answers with Gemini when a key is set (even if Ollama translates)", async () => {
+  const f = fakeFetch(({ url, body }) => {
+    assert.match(url, /gemini-2\.5-flash:generateContent$/);
+    const prompt = body.contents[0].parts[0].text;
+    assert.match(prompt, /你好/);
+    assert.match(prompt, /Why is it/);
+    assert.match(prompt, /Answer in English/);
+    return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify({ answer: "你好 (nǐ hǎo) is a greeting." }) }] } }] } };
+  });
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: "AIzaFAKE_ask_0000000000000000000" }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/ask", { question: "Why is it 你好?", context: { original: "你好", translation: "Hello", sourceLanguage: "Chinese (Simplified)", targetLanguage: "English" } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.answer, "你好 (nǐ hǎo) is a greeting.");
+    assert.equal(r.json.provider, "gemini");
+    assert.equal((await postJSON(base, "/api/ask", { question: "" })).status, 400);
+  } finally { await close(); }
+});
+
+test("POST /api/ask falls back to Ollama without a Gemini key", async () => {
+  const f = fakeFetch(({ url }) => {
+    assert.match(url, /11434\/api\/chat$/);
+    return { json: { message: { content: '{"answer":"It means hello."}' } } };
+  });
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/ask", { question: "What does it mean?", context: { original: "Hola" } });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.provider, "ollama");
+  } finally { await close(); }
+});

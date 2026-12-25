@@ -1,29 +1,121 @@
-// Servidor mínimo: sirve /public y expone POST /api/translate.
-// Sin dependencias (Node 18+). Elige el modelo con variables de entorno:
-//   (por defecto) Ollama local con Gemma 4 E4B:  ollama pull gemma4:e4b
-//       [OLLAMA_URL=http://localhost:11434] [OLLAMA_MODEL=gemma4:e4b]
-//   PROVIDER=gemini  GEMINI_API_KEY=...   [GEMINI_MODEL=gemini-2.5-flash]   (opcional, en la nube)
+// OpenEmuLingo server: serves /public and the AI endpoints. No npm dependencies (Node 18+).
+//
+//   node server.js                       Ollama (local, default) with gemma4:e4b
+//   PROVIDER=gemini GEMINI_API_KEY=...   Gemini API in the cloud (or set the key in Menu → AI & voice)
+//
+// Endpoints
+//   POST /api/translate   screenshot -> regions (original, translation, glosses, readings)
+//   POST /api/word        word details (meaning, examples)
+//   POST /api/ask         short tutor answer about the current dialogue
+//   POST /api/tts         Gemini native-audio TTS -> audio/wav (503 when no key: the browser falls back to Web Speech)
+//   GET/POST /api/config  provider / Gemini model / voice (the key is write-only, never returned or logged)
+//   GET  /api/network-info  LAN URLs for the second screen (AYN Thor bottom screen, phone, tablet)
+//   POST /api/session, GET /api/events, POST /api/publish, POST /api/command   second-screen pairing + SSE sync
+//   GET  /panel           companion panel page
 const http = require("http");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { Sessions, isValidCode, normalizeCode } = require("./lib/sessions");
+const gemini = require("./lib/gemini");
+const Chinese = require("./public/chinese.js");
 
-const PORT = process.env.PORT || 3000;
-const PROVIDER = process.env.PROVIDER || "ollama";
 const PUBLIC = path.join(__dirname, "public");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".bin": "application/octet-stream", ".png": "image/png" };
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".bin": "application/octet-stream", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json",
+  ".txt": "text/plain; charset=utf-8", ".xml": "application/xml", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json",
+};
+const DEFAULT_OLLAMA_MODEL = "gemma4:e4b";
 
-// ---- Prompt: pide texto + traducción separados por región (speaker / dialogue / choice)
-// Con learn=true añade material para APRENDER el idioma del juego (glosas, nota, vocabulario).
+// ---------------------------------------------------------------- config
+function createConfig(env = process.env) {
+  const key = String(env.GEMINI_API_KEY || "").trim();
+  return {
+    provider: env.PROVIDER === "gemini" ? "gemini" : "ollama",
+    ollamaUrl: env.OLLAMA_URL || "http://localhost:11434",
+    ollamaModel: env.OLLAMA_MODEL || DEFAULT_OLLAMA_MODEL,
+    envKey: key,
+    uiKey: "",
+    geminiModel: gemini.isValidModel(env.GEMINI_MODEL) ? env.GEMINI_MODEL : gemini.DEFAULT_MODEL,
+    ttsModel: gemini.isValidModel(env.GEMINI_TTS_MODEL) ? env.GEMINI_TTS_MODEL : gemini.DEFAULT_TTS_MODEL,
+    ttsVoice: gemini.TTS_VOICES.includes(env.GEMINI_TTS_VOICE) ? env.GEMINI_TTS_VOICE : gemini.DEFAULT_VOICE,
+  };
+}
+const geminiKey = (c) => c.uiKey || c.envKey;
+
+function publicConfig(c) {
+  return {
+    provider: c.provider,
+    ollamaModel: c.ollamaModel,
+    geminiModel: c.geminiModel,
+    geminiModels: gemini.GEMINI_MODELS,
+    hasGeminiKey: !!geminiKey(c),
+    keySource: c.uiKey ? "ui" : c.envKey ? "env" : null,
+    ttsModel: c.ttsModel,
+    ttsVoice: c.ttsVoice,
+    ttsVoices: gemini.TTS_VOICES,
+    tts: !!geminiKey(c),
+  };
+}
+
+function updateConfig(c, body) {
+  const bad = (m) => Object.assign(new Error(m), { status: 400 });
+  if (body.provider !== undefined) {
+    if (!["ollama", "gemini"].includes(body.provider)) throw bad("provider must be ollama or gemini");
+    c.provider = body.provider;
+  }
+  if (body.geminiApiKey !== undefined) {
+    const k = String(body.geminiApiKey || "").trim();
+    if (k && (k.length > 200 || /\s/.test(k))) throw bad("That doesn't look like an API key");
+    c.uiKey = k; // empty string = forget the key typed in the UI (the env key, if any, applies again)
+  }
+  if (body.geminiModel !== undefined) {
+    if (!gemini.isValidModel(body.geminiModel)) throw bad("Invalid model name");
+    c.geminiModel = body.geminiModel;
+  }
+  if (body.ttsVoice !== undefined) {
+    if (!gemini.TTS_VOICES.includes(body.ttsVoice)) throw bad("Unknown voice");
+    c.ttsVoice = body.ttsVoice;
+  }
+  return publicConfig(c);
+}
+
+// ---------------------------------------------------------------- prompts
+const isZh = Chinese.isChineseLang;
+function chineseScript(lang) {
+  return Chinese.isTraditional(lang) ? "Traditional Chinese characters (繁體字)" : "Simplified Chinese characters (简体字)";
+}
+
+// Reading aids asked for in "words" depend on the language of the game text.
+function readingRules(source) {
+  const zh = '- Chinese text: "r" = Hanyu Pinyin with tone marks, one space between syllables (e.g. "nǐ hǎo"), and "n" = the same with tone numbers (e.g. "ni3 hao3"; neutral tone = 5). Split Chinese into real words (词), not single characters.';
+  const ja = '- Japanese text: "r" = Hepburn romaji, and "k" = the hiragana reading (furigana) if the word contains kanji, else "".';
+  const ko = '- Korean text: "r" = Revised Romanization.';
+  const latin = '- Latin-script text: "r" = "".';
+  if (source === "auto") return [zh, ja, ko, latin].join("\n");
+  if (isZh(source)) return zh;
+  if (Chinese.isJapaneseLang(source)) return ja;
+  if (Chinese.isKoreanLang(source)) return ko;
+  return latin;
+}
+
 function learnPrompt(source, target) {
   const lang = source === "auto" ? "the language of the text" : source;
+  const zhTarget = isZh(target)
+    ? `\n- "tw": the ${target} translation split, in order, into words (词): [{"w":"<word of the translation>","r":"<pinyin with tone marks, spaces between syllables>","n":"<pinyin with tone numbers, e.g. ni3 hao3>","g":"<very short gloss in ${source === "auto" ? "the language of the original text" : source}>"}]`
+    : "";
   return `
 For every "dialogue" and "choice" region ALSO add these fields (never for "speaker"). Write all explanations in ${target}:
-- "words": the original text split, in order, into words or short fixed expressions: [{"w":"<exact original word>","g":"<very short ${target} gloss, meaning in this context>","r":"<romanization/pronunciation ONLY if the text is not in Latin script, else \\"\\">"}]
+- "words": the original text split, in order, into words or short fixed expressions: [{"w":"<exact original word>","g":"<very short ${target} gloss, meaning in this context>","r":"<reading, see below>"}]
+${readingRules(source)}
 - "note": ONE short tip (max 2 sentences) about an idiom, grammar point or cultural detail useful for someone learning ${lang}. It MUST be written in ${target}, not in ${lang}, and in plain text without markdown. Use "" if nothing is worth noting.
-- "vocab": 2 to 4 useful words or phrases taken from the text, as [{"term":"<in the original language>","meaning":"<${target}>","reading":"<romanization if not Latin script, else \\"\\">","kind":"word|expression","partOfSpeech":"<noun, verb, adjective...>"}]. Prefer content words and set phrases over "the", "a", "is".`;
+- "vocab": 2 to 4 useful words or phrases taken from the text, as [{"term":"<in the original language>","meaning":"<${target}>","reading":"<romanization/pinyin if not Latin script, else \\"\\">","kind":"word|expression","partOfSpeech":"<noun, verb, adjective...>"}]. Prefer content words and set phrases over "the", "a", "is".${zhTarget}`;
 }
 
 function buildPrompt(source, target, learn) {
+  const zhOut = isZh(target) ? ` Write the translation in ${chineseScript(target)}.` : "";
+  const zhIn = isZh(source) ? ` The game text is in ${chineseScript(source)}.` : "";
   return `You are reading a screenshot of a Game Boy Advance game (240x160 upscaled).
 Find every piece of readable on-screen text that belongs to the game UI or story:
 - "speaker": the name label of whoever is talking
@@ -33,89 +125,63 @@ Find every piece of readable on-screen text that belongs to the game UI or story
 Ignore decorations. Keep the original text exactly as written, line breaks as spaces.
 Transcribe EVERY word of each text box completely, including ALL-CAPS names and the last words of a line; never cut a sentence short.
 List each distinct piece of text only ONCE; never repeat an entry. Ignore pictures, signs, sprites and drawn emoticons (like T_T, ^_^ or O_O): they are not text.\nDo NOT transcribe non-text symbols: the little "continue" arrow (▼), cursors, hearts, music notes, stars, box borders or any other icon. Only real words, numbers and punctuation.
-Translate each region into ${target}. Source language: ${source === "auto" ? "detect it" : source}.${learn ? learnPrompt(source, target) : ""}
+Translate each region into ${target}.${zhOut} Source language: ${source === "auto" ? "detect it" : source}.${zhIn}${learn ? learnPrompt(source, target) : ""}
 Answer ONLY with JSON in this shape:
 {"detectedLanguage":"<language>","confidence":<0..1>,
- "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"..."}],"note":"...","vocab":[{"term":"...","meaning":"..."}]' : ""}}]}
+ "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"...","r":"..."}],"note":"...","vocab":[{"term":"...","meaning":"..."}]' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
 If there is no readable text, return {"detectedLanguage":"","confidence":0,"regions":[]}.`;
 }
 
-// ---- Proveedores de visión
-async function callGemini(b64, prompt) {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const r = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY || "" },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }, ...(b64 ? [{ inline_data: { mime_type: "image/png", data: b64 } }] : [])] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
-    }),
-  });
-  if (!r.ok) throw Object.assign(new Error("gemini " + r.status + " " + (await r.text()).slice(0, 200)), { status: r.status });
-  const j = await r.json();
-  return j.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
-}
-
-async function callOllama(b64, prompt) {
-  const base = process.env.OLLAMA_URL || "http://localhost:11434";
-  const ask = (extra) =>
-    fetch(base + "/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.OLLAMA_MODEL || "gemma4:e4b",
-        stream: false,
-        format: "json",
-        keep_alive: "30m", // deja el modelo cargado entre traducciones
-        options: { temperature: 0.1, top_k: 64, top_p: 0.95, repeat_penalty: 1.1 },
-        messages: [{ role: "user", content: prompt, ...(b64 ? { images: [b64] } : {}) }],
-        ...extra,
-      }),
-    });
-  // Gemma 4 piensa por defecto: lo apagamos para que responda en segundos.
-  let r = await ask({ think: false }).catch(() => {
-    throw Object.assign(new Error("Could not connect to Ollama at " + base + " (is it running?)"), { status: 503, code: "ollama_down", model: process.env.OLLAMA_MODEL || "gemma4:e4b" });
-  });
-  if (r.status === 400) r = await ask({}); // versiones de Ollama sin soporte de "think"
-  if (r.status === 404) throw Object.assign(new Error("Model not installed: run  ollama pull " + (process.env.OLLAMA_MODEL || "gemma4:e4b")), { status: 404, code: "model_missing", model: process.env.OLLAMA_MODEL || "gemma4:e4b" });
-  if (!r.ok) throw Object.assign(new Error("ollama " + r.status), { status: r.status });
-  return (await r.json()).message?.content || "";
-}
-
-// Quita iconos y símbolos que no son texto (▼ de "continuar", ♥, ♪, flechas, ★...). Aunque el prompt lo pide,
-// el modelo a veces los transcribe y entonces se leen en voz alta ("triángulo apuntando hacia abajo").
+// ---------------------------------------------------------------- normalize model output
+// Strips icons that aren't text (▼ "continue", ♥, ♪, arrows, ★...): otherwise TTS reads them aloud.
 const SYMBOLS = /[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
 const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
 const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
 
-// ---- Normaliza lo que devuelva el modelo
-// Dibujos leídos como texto ("T-T", "A.A", "O_O"): solo letras latinas sueltas separadas por signos, sin números.
+// Drawings read as text ("T-T", "A.A", "O_O"): only single Latin letters separated by symbols, no digits.
 function isJunk(original) {
   const o = String(original || "");
-  if (!o || /[^\p{Script=Latin}\p{P}\p{S}\s]/u.test(o) || /\d/.test(o)) return false; // no latino o con números: se conserva
+  if (!o || /[^\p{Script=Latin}\p{P}\p{S}\s]/u.test(o) || /\d/.test(o)) return false;
   const words = o.match(/\p{L}+/gu) || [];
   return words.length >= 2 && words.every((w) => w.length === 1);
 }
 
+const parseJSON = (raw) => {
+  try { return JSON.parse(String(raw || "").replace(/^```json\s*|```$/g, "").trim()); } catch { return {}; }
+};
+const sanitize = (v, n = 120) => stripSymbols(String(v ?? "").replace(/[*_`#]/g, "")).slice(0, n);
+const list = (a) => (Array.isArray(a) ? a : []);
+
+// One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
+function normWord(p) {
+  let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
+  const n = sanitize(p?.n, 80);
+  const k = sanitize(p?.k, 60);
+  // Kanji-only Japanese words look like Chinese too: a kana reading (k) or romaji without tones says otherwise.
+  const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(k);
+  const toned = !!n || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(w.r);
+  if (Chinese.looksChinese(w.w) && !japanese && toned) {
+    w = Chinese.completeReading({ ...w, n });
+    if (!w.n) delete w.n;
+  } else if (k && k !== w.w) w.k = k;
+  return w;
+}
+
 function normalize(raw) {
-  let data;
-  try { data = JSON.parse(raw.replace(/^```json\s*|```$/g, "").trim()); } catch { data = {}; }
-  const regions = (Array.isArray(data.regions) ? data.regions : [])
+  const data = parseJSON(raw);
+  const regions = list(data.regions)
     .map((x) => {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
       if (kind !== "speaker") {
-        // campos de aprendizaje: opcionales y saneados (el modelo pequeño a veces los devuelve mal formados)
-        const s = (v, n = 120) => stripSymbols(String(v ?? "").replace(/[*_`#]/g, "")).slice(0, n); // sin markdown ni iconos
-        const list = (a) => (Array.isArray(a) ? a : []);
-        // una "palabra" sin ninguna letra ni número (p. ej. solo "▼" o "…") no es seleccionable ni se pronuncia
-        const words = list(x?.words).map((p) => ({ w: s(p?.w, 60), g: s(p?.g), r: s(p?.r, 60) })).filter((p) => hasText(p.w)).slice(0, 80);
+        const words = list(x?.words).map(normWord).filter((p) => hasText(p.w)).slice(0, 80);
         const vocab = list(x?.vocab)
-          .map((p) => ({ term: s(p?.term, 60), meaning: s(p?.meaning), reading: s(p?.reading, 60), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: s(p?.partOfSpeech, 40) }))
+          .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
           .filter((p) => hasText(p.term)).slice(0, 5);
-        const note = s(x?.note, 300);
+        const tw = list(x?.tw).map(normWord).filter((p) => hasText(p.w)).slice(0, 80);
+        const note = sanitize(x?.note, 300);
         if (words.length) r.words = words;
+        if (tw.length) r.tw = tw;
         if (vocab.length) r.vocab = vocab;
         if (note) r.note = note;
       }
@@ -123,7 +189,7 @@ function normalize(raw) {
     })
     .filter((x) => x.original || x.translation)
     .filter((x) => !isJunk(x.original));
-  // el modelo pequeño a veces entra en bucle y repite la misma región: nos quedamos con la primera
+  // small models sometimes loop and repeat a region: keep the first one
   const seen = new Set();
   const unique = regions.filter((x) => {
     const k = x.kind + "|" + x.original.toLowerCase().replace(/\s+/g, " ").trim();
@@ -131,114 +197,308 @@ function normalize(raw) {
     seen.add(k);
     return true;
   });
-  regions.length = 0; regions.push(...unique);
-  const join = (kinds, f) => regions.filter((x) => kinds.includes(x.kind)).map((x) => x[f]).join("\n");
+  const join = (kinds, f) => unique.filter((x) => kinds.includes(x.kind)).map((x) => x[f]).join("\n");
   return {
     original: join(["dialogue", "choice", "other"], "original"),
     translation: join(["dialogue", "choice", "other"], "translation"),
     detectedLanguage: String(data.detectedLanguage || ""),
     confidence: Math.max(0, Math.min(1, Number(data.confidence) || 0)),
-    regions,
+    regions: unique,
   };
 }
 
-// ---- Caché simple por requestId (el cliente reintenta con el mismo id) y por imagen
-const byImage = new Map();
-async function handleTranslate(body) {
-  const { imageBase64, sourceLanguage = "auto", targetLanguage = "English" } = body;
-  const learn = body.learn === true;
-  if (typeof imageBase64 !== "string" || !imageBase64) throw Object.assign(new Error("imageBase64 required"), { status: 400 });
-  const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-  const key = b64.length + ":" + b64.slice(-64) + sourceLanguage + targetLanguage + (learn ? ":learn" : "");
-  if (byImage.has(key)) return byImage.get(key);
-  const prompt = buildPrompt(sourceLanguage, targetLanguage, learn);
-  const raw = PROVIDER === "gemini" ? await callGemini(b64, prompt) : await callOllama(b64, prompt);
-  const out = normalize(raw);
-  if (out.regions.length > 0) byImage.set(key, out); // un resultado vacío no se cachea: así se puede reintentar
-  if (byImage.size > 200) byImage.delete(byImage.keys().next().value);
-  return out;
-}
+// ---------------------------------------------------------------- app
+function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, log = console } = {}) {
+  const config = createConfig(env);
+  sessions = sessions || new Sessions();
+  const ALLOWED = (env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
+  let port = Number(env.PORT) || 3000;
 
-// ---- Detalle de una palabra (solo texto, sin imagen: responde rápido)
-const byWord = new Map();
-async function handleWord(body) {
+  // ---- model calls
+  async function callOllama(b64, prompt) {
+    const base = config.ollamaUrl;
+    const model = config.ollamaModel;
+    const ask = (extra) =>
+      fetchImpl(base + "/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          format: "json",
+          keep_alive: "30m", // keep the model loaded between translations
+          options: { temperature: 0.1, top_k: 64, top_p: 0.95, repeat_penalty: 1.1 },
+          messages: [{ role: "user", content: prompt, ...(b64 ? { images: [b64] } : {}) }],
+          ...extra,
+        }),
+      });
+    // Gemma 4 thinks by default: turn it off so it answers in seconds.
+    let r = await ask({ think: false }).catch(() => {
+      throw Object.assign(new Error("Could not connect to Ollama at " + base + " (is it running?)"), { status: 503, code: "ollama_down", model });
+    });
+    if (r.status === 400) r = await ask({}); // Ollama versions without "think"
+    if (r.status === 404) throw Object.assign(new Error("Model not installed: run  ollama pull " + model), { status: 404, code: "model_missing", model });
+    if (!r.ok) throw Object.assign(new Error("ollama " + r.status), { status: r.status });
+    return (await r.json()).message?.content || "";
+  }
+  const callGemini = (b64, prompt) => gemini.generate({ key: geminiKey(config), model: config.geminiModel, prompt, imageBase64: b64, fetchImpl });
+  const callModel = (b64, prompt) => (config.provider === "gemini" ? callGemini(b64, prompt) : callOllama(b64, prompt));
+
+  // ---- /api/translate (cached per image; an empty result isn't cached so it can be retried)
+  const byImage = new Map();
+  async function handleTranslate(body) {
+    const { imageBase64, sourceLanguage = "auto", targetLanguage = "English" } = body;
+    const learn = body.learn === true;
+    if (typeof imageBase64 !== "string" || !imageBase64) throw Object.assign(new Error("imageBase64 required"), { status: 400 });
+    const src = String(sourceLanguage).slice(0, 40);
+    const dst = String(targetLanguage).slice(0, 40);
+    const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
+    const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
+    const key = [b64.length, b64.slice(-64), src, dst, learn, config.provider, model].join(":");
+    if (byImage.has(key)) return byImage.get(key);
+    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn)));
+    if (out.regions.length > 0) byImage.set(key, out);
+    if (byImage.size > 200) byImage.delete(byImage.keys().next().value);
+    return out;
+  }
+
+  // ---- /api/word (text only: fast)
   const clean = (v, n) => String(v || "").replace(/\s+/g, " ").trim().slice(0, n);
-  const word = clean(body.word, 80);
-  if (!word) throw Object.assign(new Error("word required"), { status: 400 });
-  const sentence = clean(body.sentence, 400);
-  const translation = clean(body.translation, 400);
-  const source = clean(body.sourceLanguage, 30) || "auto";
-  const target = clean(body.targetLanguage, 30) || "English";
-  const key = [word, sentence, source, target].join("|");
-  if (byWord.has(key)) return byWord.get(key);
-
-  const lang = source === "auto" ? "the language of the sentence" : source;
-  const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
+  const byWord = new Map();
+  async function handleWord(body) {
+    const word = clean(body.word, 80);
+    if (!word) throw Object.assign(new Error("word required"), { status: 400 });
+    const sentence = clean(body.sentence, 400);
+    const translation = clean(body.translation, 400);
+    const source = clean(body.sourceLanguage, 40) || "auto";
+    const target = clean(body.targetLanguage, 40) || "English";
+    const key = [word, sentence, source, target, config.provider].join("|");
+    if (byWord.has(key)) return byWord.get(key);
+    const lang = source === "auto" ? "the language of the sentence" : source;
+    const zh = isZh(source) || Chinese.looksChinese(word)
+      ? ' For Chinese, "reading" is Hanyu Pinyin with tone marks and "readingNumbered" the same with tone numbers (ni3 hao3).'
+      : "";
+    const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
 Explain the word or expression "${word}" as used in this sentence: "${sentence}"${translation ? ` (translation: "${translation}")` : ""}.
-Write every explanation in ${target}; write the example sentences in ${lang}.
+Write every explanation in ${target}; write the example sentences in ${lang}.${zh}
 Answer ONLY with JSON:
-{"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>","partOfSpeech":"<noun, verb, idiom...>",
+{"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>","readingNumbered":"<pinyin with tone numbers, only for Chinese>","partOfSpeech":"<noun, verb, idiom...>",
  "meaning":"<what it means in THIS sentence>","otherMeanings":"<other common meanings, short, or empty>",
  "examples":[{"text":"<new example sentence using it>","translation":"<in ${target}>"}],"note":"<short usage tip or empty>"}
 Give 2 or 3 examples, simple and natural.`;
-  const raw = PROVIDER === "gemini" ? await callGemini(null, prompt) : await callOllama(null, prompt);
-  let d; try { d = JSON.parse(raw.replace(/^```json\s*|```$/g, "").trim()); } catch { d = {}; }
-  const out = {
-    word: clean(d.word, 80) || word,
-    reading: clean(d.reading, 80),
-    partOfSpeech: clean(d.partOfSpeech, 60),
-    meaning: clean(d.meaning, 300),
-    otherMeanings: clean(d.otherMeanings, 300),
-    note: clean(d.note, 300),
-    examples: (Array.isArray(d.examples) ? d.examples : [])
-      .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
-      .filter((e) => e.text).slice(0, 3),
-  };
-  if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
-  byWord.set(key, out);
-  if (byWord.size > 500) byWord.delete(byWord.keys().next().value);
-  return out;
-}
-
-// ---- CORS: lets the GitHub Pages build (or another allowed origin) call this local server.
-// Localhost origins are always allowed; add more with ALLOWED_ORIGINS="https://a.example,https://b.example".
-const ALLOWED = (process.env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
-function applyCors(req, res) {
-  const o = req.headers.origin;
-  if (!o) return;
-  let ok = ALLOWED.includes(o);
-  try { const h = new URL(o).hostname; ok = ok || h === "localhost" || h === "127.0.0.1" || h === "[::1]"; } catch {}
-  if (!ok) return;
-  res.setHeader("Access-Control-Allow-Origin", o);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("Access-Control-Allow-Private-Network", "true"); // Chrome: public page -> localhost
-}
-
-// ---- HTTP
-const server = http.createServer(async (req, res) => {
-  const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
-  applyCors(req, res);
-  if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
-  try {
-    if (req.method === "POST" && (req.url === "/api/translate" || req.url === "/api/word")) {
-      let size = 0; const chunks = [];
-      for await (const c of req) { size += c.length; if (size > 8e6) return send(413, { error: "too big" }); chunks.push(c); }
-      const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
-      return send(200, await (req.url === "/api/word" ? handleWord(body) : handleTranslate(body)));
+    const d = parseJSON(await callModel(null, prompt));
+    const out = {
+      word: clean(d.word, 80) || word,
+      reading: clean(d.reading, 80),
+      partOfSpeech: clean(d.partOfSpeech, 60),
+      meaning: clean(d.meaning, 300),
+      otherMeanings: clean(d.otherMeanings, 300),
+      note: clean(d.note, 300),
+      examples: list(d.examples)
+        .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
+        .filter((e) => e.text).slice(0, 3),
+    };
+    if (Chinese.looksChinese(out.word)) {
+      const c = Chinese.completeReading({ w: out.word, r: out.reading, n: clean(d.readingNumbered, 80) });
+      out.reading = c.r;
+      if (c.n) out.readingNumbered = c.n;
     }
-    // archivos estáticos
-    let p = decodeURIComponent(req.url.split("?")[0]);
-    if (p === "/") p = "/index.html";
-    const file = path.normalize(path.join(PUBLIC, p));
-    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end("not found"); }
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" }); // siempre revalida: nunca sirve un app.js viejo en local
-    fs.createReadStream(file).pipe(res);
-  } catch (e) {
-    console.error(e.message);
-    const status = e.status === 429 ? 429 : e.status && e.status < 500 ? e.status : 502;
-    send(status, { error: e.message, code: e.code, model: e.model });
+    if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
+    byWord.set(key, out);
+    if (byWord.size > 500) byWord.delete(byWord.keys().next().value);
+    return out;
   }
-});
-server.listen(PORT, () => console.log(`http://localhost:${PORT}  (modelo: ${PROVIDER})`));
+
+  // ---- /api/ask: quick tutor answer about the current dialogue (Gemini when a key is set, else the active provider)
+  const byAsk = new Map();
+  async function handleAsk(body) {
+    const question = clean(body.question, 500);
+    if (!question) throw Object.assign(new Error("question required"), { status: 400 });
+    const ctx = body.context || {};
+    const original = clean(ctx.original, 800);
+    const translation = clean(ctx.translation, 800);
+    const source = clean(ctx.sourceLanguage, 40) || "auto";
+    const answerLang = clean(body.answerLanguage || ctx.targetLanguage, 40) || "English";
+    const lang = source === "auto" ? "the language of the game" : source;
+    const key = [question, original, source, answerLang].join("|");
+    if (byAsk.has(key)) return byAsk.get(key);
+    const prompt = `You are a friendly, concise language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
+${original ? `Current dialogue (original): "${original}"\n` : ""}${translation ? `Translation: "${translation}"\n` : ""}Learner's question: "${question}"
+Answer in ${answerLang}, in at most 5 short sentences, plain text without markdown. When you quote words from the original that are not in Latin script, add their reading (pinyin with tone marks for Chinese, romaji for Japanese).
+Answer ONLY with JSON: {"answer":"<your answer>"}`;
+    const useGemini = !!geminiKey(config) || config.provider === "gemini";
+    const raw = useGemini ? await callGemini(null, prompt) : await callOllama(null, prompt);
+    const d = parseJSON(raw);
+    let answer = typeof d.answer === "string" ? d.answer : "";
+    if (!answer && raw && !/^\s*[{[]/.test(raw)) answer = raw; // a model that ignored the JSON format
+    answer = answer.replace(/[*#`]/g, "").trim().slice(0, 1500);
+    if (!answer) throw Object.assign(new Error("The tutor returned no answer. Try rephrasing."), { status: 502 });
+    const out = { answer, provider: useGemini ? "gemini" : "ollama" };
+    byAsk.set(key, out);
+    if (byAsk.size > 200) byAsk.delete(byAsk.keys().next().value);
+    return out;
+  }
+
+  // ---- /api/tts: Gemini native audio, cached in memory (count + bytes bounded)
+  const byTts = new Map();
+  let ttsBytes = 0;
+  async function handleTts(body) {
+    const text = stripSymbols(body.text).slice(0, 1000);
+    if (!text || !hasText(text)) throw Object.assign(new Error("text required"), { status: 400 });
+    if (!geminiKey(config)) throw Object.assign(new Error("Gemini TTS needs a Gemini API key; using the browser voice instead."), { status: 503, code: "tts_unavailable" });
+    const voice = gemini.TTS_VOICES.includes(body.voice) ? body.voice : config.ttsVoice;
+    const key = [voice, config.ttsModel, text].join("|");
+    if (byTts.has(key)) {
+      const hit = byTts.get(key);
+      byTts.delete(key); byTts.set(key, hit); // LRU refresh
+      return { ...hit, cached: true };
+    }
+    const audio = await gemini.tts({ key: geminiKey(config), text, voice, model: config.ttsModel, fetchImpl });
+    byTts.set(key, audio);
+    ttsBytes += audio.body.length;
+    while (byTts.size > 150 || ttsBytes > 40e6) {
+      const [k, v] = byTts.entries().next().value;
+      byTts.delete(k);
+      ttsBytes -= v.body.length;
+    }
+    return { ...audio, cached: false };
+  }
+
+  // ---- LAN info for the second screen
+  function lanAddresses() {
+    const out = [];
+    const ifs = networkInterfaces() || {};
+    for (const name of Object.keys(ifs)) {
+      for (const a of ifs[name] || []) {
+        const v4 = a.family === "IPv4" || a.family === 4;
+        if (v4 && !a.internal && !a.address.startsWith("169.254.")) out.push({ name, address: a.address });
+      }
+    }
+    const rank = (ip) => (/^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 2 : 3);
+    return out.sort((a, b) => rank(a.address) - rank(b.address));
+  }
+  function networkInfo(host) {
+    const ips = lanAddresses();
+    const urls = ips.map((x) => `http://${x.address}:${port}`);
+    return { host, port, hostname: os.hostname(), addresses: ips, urls, url: urls[0] || `http://localhost:${port}`, panelPath: "/panel" };
+  }
+
+  // ---- HTTP plumbing
+  function applyCors(req, res) {
+    const o = req.headers.origin;
+    if (!o) return;
+    let ok = ALLOWED.includes(o);
+    try { const h = new URL(o).hostname; ok = ok || h === "localhost" || h === "127.0.0.1" || h === "[::1]"; } catch {}
+    if (!ok) return;
+    res.setHeader("Access-Control-Allow-Origin", o);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Private-Network", "true"); // Chrome: public page -> localhost
+  }
+  async function readJson(req, limit) {
+    let size = 0;
+    const chunks = [];
+    for await (const c of req) {
+      size += c.length;
+      if (size > limit) throw Object.assign(new Error("too big"), { status: 413 });
+      chunks.push(c);
+    }
+    try { return JSON.parse(Buffer.concat(chunks).toString() || "{}"); }
+    catch { throw Object.assign(new Error("invalid JSON"), { status: 400 }); }
+  }
+
+  const POST_ROUTES = {
+    "/api/translate": [8e6, handleTranslate],
+    "/api/word": [64e3, handleWord],
+    "/api/ask": [64e3, handleAsk],
+    "/api/config": [16e3, async (b) => updateConfig(config, b)],
+    "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s) }; }],
+    "/api/publish": [3e6, async (b) => ({ delivered: sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}) })],
+    "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };
+    applyCors(req, res);
+    if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+    const url = new URL(req.url, "http://x");
+    const p = url.pathname;
+    try {
+      if (req.method === "POST" && p === "/api/tts") {
+        const out = await handleTts(await readJson(req, 16e3));
+        res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.body.length, "Cache-Control": "private, max-age=86400", "X-TTS-Cache": out.cached ? "hit" : "miss" });
+        return res.end(out.body);
+      }
+      if (req.method === "POST" && POST_ROUTES[p]) {
+        const [limit, fn] = POST_ROUTES[p];
+        return send(200, await fn(await readJson(req, limit)));
+      }
+      if (req.method === "GET" && p === "/api/config") return send(200, publicConfig(config));
+      if (req.method === "GET" && p === "/api/health") return send(200, { ok: true });
+      if (req.method === "GET" && p === "/api/network-info") return send(200, networkInfo(server.boundHost || "0.0.0.0"));
+      if (req.method === "GET" && p === "/api/session") {
+        const code = normalizeCode(url.searchParams.get("code"));
+        const s = isValidCode(code) && sessions.get(code);
+        if (!s) return send(404, { error: "Unknown pairing code", code: "bad_code" });
+        return send(200, { code: s.code, presence: sessions.presence(s), hasState: !!s.state });
+      }
+      if (req.method === "GET" && p === "/api/events") {
+        sessions.attach(url.searchParams.get("code"), url.searchParams.get("role") || "panel", req, res);
+        return;
+      }
+      if (p.startsWith("/api/")) return send(404, { error: "not found" });
+      if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
+
+      // static files
+      let f = decodeURIComponent(p);
+      if (f === "/") f = "/index.html";
+      if (f === "/panel" || f === "/panel/") f = "/panel.html";
+      const file = path.normalize(path.join(PUBLIC, f));
+      if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end("not found"); }
+      res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream", "Cache-Control": "no-cache" }); // always revalidate locally
+      if (req.method === "HEAD") return res.end();
+      fs.createReadStream(file).pipe(res);
+    } catch (e) {
+      if (res.headersSent) { try { res.end(); } catch {} return; }
+      log.error && log.error(e.message);
+      const status = e.status === 429 ? 429 : e.status && e.status < 500 ? e.status : e.status === 503 ? 503 : 502;
+      send(status, { error: e.message, code: e.code, model: e.model });
+    }
+  });
+
+  function listen(p = port, host = env.HOST || "0.0.0.0") {
+    return new Promise((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(p, host, () => {
+        port = server.address().port;
+        server.boundHost = host;
+        resolve(server);
+      });
+    });
+  }
+  function close() {
+    sessions.close(); // ends open SSE streams, otherwise server.close() would wait for them forever
+    if (server.closeAllConnections) server.closeAllConnections();
+    return new Promise((resolve) => server.close(() => resolve()));
+  }
+
+  return { server, listen, close, config, sessions, networkInfo, handlers: { handleTranslate, handleWord, handleAsk, handleTts } };
+}
+
+if (require.main === module) {
+  const app = createApp();
+  const host = process.env.HOST || "0.0.0.0";
+  app.listen(Number(process.env.PORT) || 3000, host).then(() => {
+    const c = app.config;
+    const info = app.networkInfo(host);
+    const keyNote = geminiKey(c) ? `set (${c.envKey ? "env" : "ui"})` : "not set";
+    console.log(`OpenEmuLingo  http://localhost:${info.port}  (provider: ${c.provider}, ${c.provider === "gemini" ? c.geminiModel : c.ollamaModel}; Gemini key: ${keyNote})`);
+    if (host === "0.0.0.0" || host === "::") for (const u of info.urls) console.log(`  LAN:   ${u}   second screen: ${u}/panel`);
+  }).catch((e) => {
+    console.error("Could not start the server:", e.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { createApp, createConfig, publicConfig, updateConfig, buildPrompt, normalize, isJunk, stripSymbols };

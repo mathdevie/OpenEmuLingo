@@ -1,0 +1,115 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const C = require("../public/chinese.js");
+const { normalize, buildPrompt } = require("../server");
+const { startApp, postJSON, fakeFetch } = require("./helpers");
+
+test("tone numbers <-> tone marks", () => {
+  assert.equal(C.numberedToMarked("ni3 hao3"), "nǐ hǎo");
+  assert.equal(C.numberedToMarked("ni3hao3ma5"), "nǐ hǎo ma");
+  assert.equal(C.numberedToMarked("lv4 nu:3 xue2 dou1 liu2 gui4"), "lǜ nǚ xué dōu liú guì");
+  assert.equal(C.markedToNumbered("nǐ hǎo"), "ni3 hao3");
+  assert.equal(C.markedToNumbered("nǐhǎo"), "ni3 hao3");
+  assert.equal(C.markedToNumbered("zhōngguó"), "zhong1 guo2");
+  assert.equal(C.markedToNumbered("Xī'ān"), "xi1 an1");
+  assert.equal(C.markedToNumbered("māma"), "ma1 ma5");
+  assert.deepEqual(C.tonesOf("ni3 hao3 ma5"), [3, 3, 5]);
+  assert.equal(C.toneOf("ma0"), 5);
+});
+
+test("Zhuyin from numbered pinyin", () => {
+  assert.equal(C.toZhuyin("ni3 hao3"), "ㄋㄧˇ ㄏㄠˇ");
+  assert.equal(C.toZhuyin("zhi1 shi4"), "ㄓ ㄕˋ");
+  assert.equal(C.toZhuyin("xue2 yu3 lv4"), "ㄒㄩㄝˊ ㄩˇ ㄌㄩˋ");
+  assert.equal(C.toZhuyin("de5"), "˙ㄉㄜ");
+  assert.equal(C.toZhuyin("wo3 men5"), "ㄨㄛˇ ˙ㄇㄣ");
+  assert.equal(C.toZhuyin("jiong3 yuan2 er2"), "ㄐㄩㄥˇ ㄩㄢˊ ㄦˊ");
+});
+
+test("language helpers", () => {
+  assert.ok(C.isChineseLang("Chinese (Simplified)"));
+  assert.ok(C.isChineseLang("Chinese (Traditional)"));
+  assert.ok(C.isTraditional("Chinese (Traditional)"));
+  assert.ok(!C.isTraditional("Chinese (Simplified)"));
+  assert.ok(C.looksChinese("你好"));
+  assert.ok(!C.looksChinese("こんにちは世界"));
+  assert.deepEqual(C.hanChars("你好!"), ["你", "好"]);
+});
+
+test("completeReading fills pinyin both ways", () => {
+  assert.deepEqual(C.completeReading({ w: "你好", r: "nǐ hǎo" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
+  assert.deepEqual(C.completeReading({ w: "你好", n: "ni3hao3" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
+  assert.deepEqual(C.completeReading({ w: "你好", r: "ni3 hao3" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
+});
+
+test("normalize parses Chinese words with pinyin + tone numbers, and segmented Chinese translations", () => {
+  const raw = JSON.stringify({
+    detectedLanguage: "Chinese",
+    confidence: 0.92,
+    regions: [
+      { kind: "speaker", original: "老师", translation: "Teacher" },
+      {
+        kind: "dialogue",
+        original: "你好！我们走吧 ▼",
+        translation: "Hello! Let's go.",
+        words: [
+          { w: "你好", g: "hello", r: "nǐ hǎo" },
+          { w: "我们", g: "we", n: "wo3 men5" },
+          { w: "走", g: "go", r: "zou3" }, // tone number put in r by the model
+          { w: "吧", g: "(suggestion)", r: "ba", n: "ba5" },
+          { w: "▼", g: "", r: "" },
+        ],
+        note: "**吧** softens a suggestion.",
+        vocab: [{ term: "我们", meaning: "we", reading: "wǒmen", kind: "word" }],
+      },
+    ],
+  });
+  const out = normalize(raw);
+  assert.equal(out.regions.length, 2);
+  const d = out.regions[1];
+  assert.equal(d.original, "你好！我们走吧");
+  assert.deepEqual(d.words.map((w) => [w.w, w.r, w.n]), [
+    ["你好", "nǐ hǎo", "ni3 hao3"],
+    ["我们", "wǒ men", "wo3 men5"],
+    ["走", "zǒu", "zou3"],
+    ["吧", "ba", "ba5"],
+  ]);
+  assert.equal(d.note, "吧 softens a suggestion.");
+  assert.equal(out.regions[0].words, undefined); // speakers get no learning fields
+
+  const zhTarget = normalize(JSON.stringify({ regions: [{ kind: "dialogue", original: "Hello!", translation: "你好！", words: [{ w: "Hello", g: "你好", r: "" }], tw: [{ w: "你好", r: "nǐhǎo", g: "hello" }] }] }));
+  assert.deepEqual(zhTarget.regions[0].tw, [{ w: "你好", g: "hello", r: "nǐhǎo", n: "ni3 hao3" }]);
+  assert.equal(zhTarget.regions[0].words[0].n, undefined);
+});
+
+test("Japanese words keep furigana (k) and romaji (r)", () => {
+  const out = normalize(JSON.stringify({ regions: [{ kind: "dialogue", original: "日本へ行く", translation: "Go to Japan", words: [{ w: "日本", g: "Japan", r: "nihon", k: "にほん" }, { w: "へ", g: "to", r: "e", k: "へ" }] }] }));
+  assert.equal(out.regions[0].words[0].k, "にほん");
+  assert.equal(out.regions[0].words[1].k, undefined); // kana-only word: no furigana needed
+});
+
+test("prompts treat Chinese (Simplified/Traditional) as first-class languages", () => {
+  const simp = buildPrompt("English", "Chinese (Simplified)", true);
+  assert.match(simp, /Simplified Chinese characters/);
+  assert.match(simp, /"tw"/);
+  const trad = buildPrompt("Chinese (Traditional)", "English", true);
+  assert.match(trad, /Traditional Chinese characters/);
+  assert.match(trad, /tone numbers/);
+  assert.doesNotMatch(trad, /"tw"/);
+  const auto = buildPrompt("auto", "Spanish", true);
+  assert.match(auto, /Hanyu Pinyin/);
+  assert.match(auto, /furigana/);
+  assert.doesNotMatch(buildPrompt("auto", "Spanish", false), /Pinyin/);
+});
+
+test("/api/word returns pinyin with tone numbers for Chinese words", async () => {
+  const f = fakeFetch(() => ({ json: { message: { content: JSON.stringify({ word: "朋友", reading: "péngyou", partOfSpeech: "noun", meaning: "friend", examples: [{ text: "他是我的朋友。", translation: "He is my friend." }] }) } } }));
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/word", { word: "朋友", sentence: "你是我的朋友", sourceLanguage: "Chinese (Simplified)", targetLanguage: "English" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.reading, "péngyou");
+    assert.equal(r.json.readingNumbered, "peng2 you5");
+    assert.match(f.calls[0].body.messages[0].content, /readingNumbered/);
+  } finally { await close(); }
+});

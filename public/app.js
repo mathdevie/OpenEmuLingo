@@ -49,6 +49,24 @@ const I18N = {
     lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", clickListen: "Click to listen",
     saveVocab: "+ Save to vocabulary", saved: "✓ Saved", wordFail: "Could not get the information ({status})",
     wordTip: "Tap for meaning and examples", delTitle: "Delete this translation",
+    "lang.Chinese (Simplified)": "Chinese (Simplified)", "lang.Chinese (Traditional)": "Chinese (Traditional)",
+    sidePanel: "Side panel", show: "Show", secondScreen: "Second screen",
+    secondScreenHint: "Open this address on the AYN Thor bottom screen, or on a phone/tablet on the same Wi-Fi, to follow translations there:",
+    pairCode: "Pairing code", newCode: "New code", openPanelHere: "Open the panel in a new tab", panelNone: "no panel", panelCount: "{n} connected", serverOffline: "server offline",
+    gamepad: "Gamepad", gpLayout: "Button layout", hkTranslate: "Translate button", hkReplay: "Replay voice button", hkNone: "None",
+    gpHint: "Press any button so the browser detects the gamepad. AYN Thor: Nintendo layout (A right, B bottom). The left stick also works as the D-pad.",
+    gpNone: "not detected", gpConnected: "Gamepad connected · {name}", gpDisconnected: "Gamepad disconnected",
+    aiVoice: "AI & voice", engine: "Translation engine", geminiKey: "Gemini API key", saveKey: "Save", forgetKey: "Forget", rememberKey: "Remember on this device",
+    keyEnv: "(from GEMINI_API_KEY)", keyUi: "(set)", keyNone: "(not set)", keySaved: "Gemini key saved", keyForgot: "Gemini key removed",
+    geminiModel: "Gemini model", custom: "Custom…", voiceEngine: "Voice", browserVoice: "Browser", geminiVoice: "Gemini voice",
+    aiHint: "The key stays in the server's memory and is never shown again. Get one at aistudio.google.com. Ollama keeps working as before.",
+    configFail: "Could not save the setting: {err}", voiceSample: "Hello! This is how I will read the game text.",
+    readingAids: "Reading aids", chineseAid: "Chinese", toneColors: "Tone colors", japaneseAid: "Japanese",
+    askTutor: "Ask the tutor", askPlaceholder: "Ask about this dialogue (grammar, a word…)", ask: "Ask", thinking: "Thinking…",
+    replay: "Replay voice", remoteTranslate: "Translate requested from the second screen",
+    helpGeminiTitle: "Gemini API key needed", helpGeminiIntro: "The Gemini API is selected, but there is no valid key.",
+    stepGeminiKey: "Get a free key in Google AI Studio.", stepGeminiKeyBtn: "Open AI Studio",
+    stepGeminiPaste: "Paste it in Menu → AI & voice, or start the server with:", stepGeminiOllama: "Or switch the engine back to Ollama in Menu → AI & voice.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -89,6 +107,24 @@ const I18N = {
     lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", clickListen: "Clic para escuchar",
     saveVocab: "+ Guardar en vocabulario", saved: "✓ Guardada", wordFail: "No se pudo obtener la información ({status})",
     wordTip: "Toca para ver significado y ejemplos", delTitle: "Borrar esta traducción",
+    "lang.Chinese (Simplified)": "Chino (simplificado)", "lang.Chinese (Traditional)": "Chino (tradicional)",
+    sidePanel: "Panel lateral", show: "Mostrar", secondScreen: "Segunda pantalla",
+    secondScreenHint: "Abre esta dirección en la pantalla inferior de la AYN Thor, o en un móvil/tablet en la misma Wi-Fi, para seguir las traducciones allí:",
+    pairCode: "Código de emparejamiento", newCode: "Nuevo código", openPanelHere: "Abrir el panel en otra pestaña", panelNone: "sin panel", panelCount: "{n} conectado(s)", serverOffline: "servidor apagado",
+    gamepad: "Mando", gpLayout: "Distribución de botones", hkTranslate: "Botón de traducir", hkReplay: "Botón de repetir voz", hkNone: "Ninguno",
+    gpHint: "Pulsa cualquier botón para que el navegador detecte el mando. AYN Thor: distribución Nintendo (A derecha, B abajo). El stick izquierdo también funciona como cruceta.",
+    gpNone: "no detectado", gpConnected: "Mando conectado · {name}", gpDisconnected: "Mando desconectado",
+    aiVoice: "IA y voz", engine: "Motor de traducción", geminiKey: "Clave de la API de Gemini", saveKey: "Guardar", forgetKey: "Olvidar", rememberKey: "Recordar en este dispositivo",
+    keyEnv: "(de GEMINI_API_KEY)", keyUi: "(configurada)", keyNone: "(sin clave)", keySaved: "Clave de Gemini guardada", keyForgot: "Clave de Gemini eliminada",
+    geminiModel: "Modelo de Gemini", custom: "Otro…", voiceEngine: "Voz", browserVoice: "Navegador", geminiVoice: "Voz de Gemini",
+    aiHint: "La clave se guarda solo en la memoria del servidor y nunca se vuelve a mostrar. Consíguela en aistudio.google.com. Ollama sigue funcionando igual.",
+    configFail: "No se pudo guardar el ajuste: {err}", voiceSample: "¡Hola! Así voy a leer el texto del juego.",
+    readingAids: "Ayudas de lectura", chineseAid: "Chino", toneColors: "Colores de tono", japaneseAid: "Japonés",
+    askTutor: "Preguntar al tutor", askPlaceholder: "Pregunta sobre este diálogo (gramática, una palabra…)", ask: "Preguntar", thinking: "Pensando…",
+    replay: "Repetir voz", remoteTranslate: "Traducción pedida desde la segunda pantalla",
+    helpGeminiTitle: "Falta la clave de la API de Gemini", helpGeminiIntro: "Está elegida la API de Gemini, pero no hay una clave válida.",
+    stepGeminiKey: "Consigue una clave gratis en Google AI Studio.", stepGeminiKeyBtn: "Abrir AI Studio",
+    stepGeminiPaste: "Pégala en Menú → IA y voz, o inicia el servidor con:", stepGeminiOllama: "O vuelve a elegir Ollama en Menú → IA y voz.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -184,7 +220,10 @@ function unlockAudio() {
 ["pointerdown", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, unlockAudio));
 
 // ---------- Preferencias + menú ----------
-const DEFAULTS = { ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside" };
+const DEFAULTS = {
+  ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside",
+  side: true, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
+};
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
 try { storedPrefs = JSON.parse(localStorage.getItem("gbat-prefs") || "{}"); } catch {}
@@ -193,6 +232,8 @@ Object.assign(prefs, storedPrefs);
 // (marca voiceDefault en lo GUARDADO, no en DEFAULTS); si luego la apagas, queda apagada.
 if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
 prefs.voiceDefault = 2;
+// "Chinese" became two languages: Simplified and Traditional.
+for (const k of ["src", "dst"]) if (prefs[k] === "Chinese") prefs[k] = "Chinese (Simplified)";
 const savePrefs = () => localStorage.setItem("gbat-prefs", JSON.stringify(prefs));
 const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
 
@@ -201,6 +242,10 @@ function applyPrefs() {
   if (prefs.theme === "auto") delete root.dataset.theme; else root.dataset.theme = prefs.theme;
   root.style.setProperty("--ts", prefs.text);
   document.querySelector("main").classList.toggle("below", prefs.panel === "below");
+  document.querySelector("main").classList.toggle("noside", !prefs.side);
+  $("sidebtn").setAttribute("aria-pressed", String(!!prefs.side));
+  $("sidebtn").classList.toggle("on", !prefs.side);
+  document.querySelectorAll("[data-pref-select]").forEach((s) => { s.value = prefs[s.dataset.prefSelect]; });
   $("keybar").hidden = !prefs.keys;
   $("pad").hidden = !prefs.touch;
   if (!prefs.touch) releasePad();
@@ -236,10 +281,17 @@ function setPref(k, v) {
     renderVocab();
     syncRun();
     refreshStateInfo();
+    fillHotkeySelects();
+    renderGamepad();
+    renderConfig();
+    renderScreenInfo();
+    mountAsk();
     if (!busy) setStatus(t("ready"));
   }
   applyPrefs();
-  if (k === "gloss") renderEntry(); // las glosas cambian el aspecto de la tarjeta actual
+  if (k === "gloss" || k === "zh" || k === "ja" || k === "tones") renderEntry(); // cambian el aspecto de la tarjeta actual
+  if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay } });
+  publishState();
 }
 
 // Los idiomas De / A se recuerdan entre visitas (localStorage, dentro de gbat-prefs).
@@ -250,6 +302,8 @@ document.querySelectorAll("[data-toggle]").forEach((tile) =>
 document.querySelectorAll(".seg[data-pref] button").forEach((b) =>
   b.addEventListener("click", () => setPref(b.parentElement.dataset.pref, parseVal(b.dataset.val))));
 $("soundbtn").addEventListener("click", () => setPref("sound", !prefs.sound));
+$("sidebtn").addEventListener("click", () => setPref("side", !prefs.side));
+document.querySelectorAll("[data-pref-select]").forEach((s) => s.addEventListener("change", () => setPref(s.dataset.prefSelect, s.value)));
 $("keyclose").addEventListener("click", () => setPref("keys", false));
 $("fs").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -510,17 +564,8 @@ function captureScreen() {
   return out.toDataURL("image/png");
 }
 
-// ---------- API base: same origin when served by server.js; localhost:3000 when hosted on GitHub Pages ----------
-// Override with ?api=http://host:port (saved in localStorage); ?api= (empty) clears it.
-const API = (() => {
-  try {
-    const q = new URLSearchParams(location.search).get("api");
-    if (q !== null) { q ? localStorage.setItem("gbat-api", q) : localStorage.removeItem("gbat-api"); }
-    const saved = localStorage.getItem("gbat-api");
-    if (saved) return saved.replace(/\/+$/, "");
-  } catch {}
-  return location.hostname.endsWith(".github.io") ? "http://localhost:3000" : "";
-})();
+// ---------- API base (see lingo-common.js): same origin, or localhost:3000 on GitHub Pages, or ?api= ----------
+const API = Lingo.API;
 
 // ---------- Cliente de /api/translate ----------
 class TranslationError extends Error {
@@ -567,9 +612,12 @@ async function translateImage(imageBase64, src, dst) {
 }
 
 // ---------- UI ----------
+let lastStatus = { msg: "", err: false };
 function setStatus(msg, isErr = false) {
   $("status").textContent = msg;
   $("status").className = isErr ? "err" : "";
+  lastStatus = { msg, err: isErr };
+  publishState();
 }
 
 // ---------- Entradas con paginador, tarjetas de aprendizaje, panel de palabra y vocabulario ----------
@@ -583,6 +631,7 @@ function persist() {
     localStorage.setItem("gbat-entries", JSON.stringify(entries));
     localStorage.setItem("gbat-vocab", JSON.stringify(vocab));
   } catch { /* cuota llena: seguimos sin persistir */ }
+  publishState();
 }
 // Iconos que no son texto (▼ de "continuar", ♥, ♪, flechas...). El servidor ya los filtra, pero esto limpia también
 // lo guardado antes y lo que se pronuncia: sin ello la voz dice "triángulo apuntando hacia abajo".
@@ -629,28 +678,21 @@ function renderVocab() {
 // Exporta tabulado (frente / reverso): en Anki, Archivo → Importar.
 $("vocabcsv").addEventListener("click", () => {
   if (!vocab.length) return setStatus(t("noWordsSaved"), true);
-  const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
-  const lines = vocab.map((v) => [f(v.term + (v.reading ? " (" + v.reading + ")" : "")), f(v.meaning + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : ""))].join("\t"));
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
-  a.download = "vocabulary-anki.txt";
-  a.click();
+  Lingo.exportAnki(vocab);
 });
 $("vocabclear").addEventListener("click", () => {
   if (vocab.length && confirm(t("confirmClear"))) { vocab = []; persist(); renderVocab(); }
 });
 
-// -- pronunciación (síntesis de voz del navegador)
+// -- pronunciación: voz de Gemini (POST /api/tts) si el servidor tiene clave; si no, la del navegador
+const speaker = Lingo.createSpeaker({
+  getEngine: () => prefs.tts,
+  getVoice: () => (serverCfg && serverCfg.ttsVoice) || "",
+  serverHasTts: () => !!(serverCfg && serverCfg.tts),
+  onInfo: (e) => console.info("Gemini TTS unavailable, using the browser voice:", e.message),
+});
 function say(text, langName) {
-  text = stripSymbols(text);
-  if (!window.speechSynthesis || !text) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  // el modelo devuelve nombres como "English" o "japanese": se compara sin distinguir mayúsculas.
-  // Si no se reconoce el idioma no se fuerza ninguno y el navegador elige su voz por defecto.
-  const key = Object.keys(VOICE_LANG).find((k) => k.toLowerCase() === String(langName || "").trim().toLowerCase());
-  if (key) u.lang = VOICE_LANG[key];
-  speechSynthesis.speak(u);
+  speaker.say(text, langName);
 }
 
 // -- panel con el detalle de una palabra (significado, otros usos y ejemplos)
@@ -737,19 +779,30 @@ function card(r, speaker, e) {
   const words = (r.words || []).filter((w) => hasText(w.w)); // un icono suelto no es una palabra
   if (words.length) {
     for (const w of words) {
-      const b = el("button", "w");
-      b.type = "button";
-      if (prefs.gloss) b.append(el("span", "g", w.g || "\u00a0"));
-      b.append(el("span", "wt", w.w));
-      if (w.r) b.append(el("span", "rd", w.r));
+      const b = Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "classic", onClick: (_, btn) => openWord(w.w, r, e, btn) });
       b.title = t("wordTip");
-      b.addEventListener("click", () => openWord(w.w, r, e, b));
       o.append(b);
     }
   } else {
     o.textContent = stripSymbols(r.original);
   }
-  c.append(o, el("div", "t", stripSymbols(r.translation)));
+  c.append(o);
+  // traducción al chino: segmentada, con pinyin/zhuyin y colores de tono (para aprender chino desde otro idioma)
+  const tw = (r.tw || []).filter((w) => hasText(w.w));
+  if (tw.length) {
+    const row = el("div", "o tw");
+    const back = e.src === "auto" ? e.data.detectedLanguage || "English" : e.src;
+    const pseudoR = { original: r.translation, translation: r.original };
+    const pseudoE = { src: e.dst, dst: back, data: { detectedLanguage: e.dst } };
+    for (const w of tw) {
+      const b = Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "stack", onClick: (_, btn) => openWord(w.w, pseudoR, pseudoE, btn) });
+      b.title = t("wordTip");
+      row.append(b);
+    }
+    c.append(row, el("div", "t small", stripSymbols(r.translation)));
+  } else {
+    c.append(el("div", "t", stripSymbols(r.translation)));
+  }
   if (r.note) c.append(el("div", "note", "💡 " + r.note));
   if (r.vocab && r.vocab.length) {
     const chips = el("div", "chips");
@@ -795,11 +848,15 @@ function renderEntry() {
   }
   if (speaker) out.append(card(speaker, null, e));
   const row = el("div", "actions");
+  const rep = el("button", "ico", "🗣");
+  rep.title = t("replay");
+  rep.addEventListener("click", replayVoice);
   const del = el("button", "ico", "🗑");
   del.title = t("delTitle");
   del.addEventListener("click", () => { entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
-  row.append(del);
+  row.append(rep, del);
   out.append(row);
+  publishState();
 }
 function addEntry(data, src, dst) {
   entries.push({ at: Date.now(), src, dst, data });
@@ -826,14 +883,16 @@ async function doTranslate() {
     const img = captureScreen(); // se captura al instante, el juego sigue corriendo
     const data = await translateImage(img, $("src").value, $("dst").value);
     addEntry(data, $("src").value, $("dst").value);
-    speak(data);
+    speakEntry(entries[cur]);
     setStatus(t("done", { lang: data.detectedLanguage || "?", pct: Math.round(data.confidence * 100) }));
   } catch (e) {
     setStatus(e.message, true);
     if (["server_down", "ollama_down", "model_missing"].includes(e.code)) showHelp(e.code, e.model);
+    if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
   } finally {
     busy = false;
     $("translate").disabled = false;
+    publishState();
   }
 }
 
@@ -860,7 +919,15 @@ function showHelp(kind, model) {
   const steps = $("helpsteps");
   steps.replaceChildren();
   const pull = { cmd: "ollama pull " + model };
-  if (kind === "server_down") {
+  if (kind === "gemini") {
+    $("helptitle").textContent = t("helpGeminiTitle");
+    $("helpintro").textContent = t("helpGeminiIntro");
+    steps.append(
+      helpStep(t("stepGeminiKey"), { link: { href: "https://aistudio.google.com/apikey", label: t("stepGeminiKeyBtn") } }),
+      helpStep(t("stepGeminiPaste"), { cmd: "GEMINI_API_KEY=your_key PROVIDER=gemini node server.js" }),
+      helpStep(t("stepGeminiOllama")),
+    );
+  } else if (kind === "server_down") {
     $("helptitle").textContent = t("helpServerTitle");
     $("helpintro").textContent = t("helpServerIntro");
     steps.append(
@@ -889,17 +956,18 @@ $("helpclose").addEventListener("click", closeHelp);
 $("helpretry").addEventListener("click", () => { closeHelp(); doTranslate(); });
 $("help").addEventListener("click", (e) => { if (e.target === $("help")) closeHelp(); });
 
-// Voz automática: lee con la síntesis de voz del navegador (ver speak()).
-const VOICE_LANG = { Spanish: "es-ES", English: "en-US", French: "fr-FR", German: "de-DE", Italian: "it-IT", Portuguese: "pt-PT", Japanese: "ja-JP", Korean: "ko-KR", Chinese: "zh-CN" };
-// Lee el texto ORIGINAL del juego, con la voz del idioma de entrada (no el de la traducción): sirve para
-// oír cómo suena lo que estás aprendiendo. Con "De: Auto" se usa el idioma que detectó el modelo.
-function speak(data) {
-  if (!prefs.voice || !window.speechSynthesis) return;
-  const regions = data.regions && data.regions.length ? data.regions : [data];
+// Voz automática: lee el texto ORIGINAL del juego con la voz del idioma de entrada (no el de la traducción):
+// sirve para oír cómo suena lo que estás aprendiendo. Con "De: Auto" se usa el idioma que detectó el modelo.
+function speakEntry(e, force = false) {
+  if (!e || (!force && !prefs.voice)) return;
+  const d = e.data;
+  const regions = d.regions && d.regions.length ? d.regions : [d];
   const text = regions.filter((r) => r.kind !== "speaker").map((r) => r.original).filter(Boolean).join(". ");
   if (!text) return;
-  const src = $("src").value;
-  say(text, src === "auto" ? data.detectedLanguage : src);
+  say(text, e.src === "auto" ? d.detectedLanguage : e.src);
+}
+function replayVoice() {
+  speakEntry(entries[cur], true);
 }
 
 $("translate").addEventListener("click", doTranslate);
@@ -918,6 +986,238 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+// ---------- Ayudas de lectura (pinyin/zhuyin + colores de tono, furigana/romaji) ----------
+const aids = () => ({ zh: prefs.zh, ja: prefs.ja, tones: prefs.tones });
+
+// ---------- Mando (AYN Thor, Xbox, 8BitDo...) ----------
+// gamepad.js lee la API Gamepad (mapeo estándar W3C) y avisa de cada cambio; aquí se pulsan/sueltan los bits
+// del registro de teclas del emulador, igual que hace el teclado, así que mando, teclado y táctil conviven.
+let gpStatus = { connected: false, name: "" };
+function gpKey(name, down) {
+  if (!gba || !(name in KEYBIT)) return;
+  const m = 1 << KEYBIT[name];
+  if (down) gba.keypad.currentDown &= ~m; else gba.keypad.currentDown |= m;
+}
+const gpad = new LingoGamepad.GamepadManager({
+  layout: prefs.gpLayout,
+  hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay },
+  onKey: gpKey,
+  onHotkey: (action) => {
+    if (!$("help").hidden) return;
+    unlockAudio();
+    if (action === "translate") doTranslate();
+    else if (action === "replay") replayVoice();
+  },
+  onStatus: (s) => {
+    gpStatus = s;
+    renderGamepad();
+    setStatus(s.connected ? t("gpConnected", { name: s.name }) : t("gpDisconnected"));
+  },
+});
+function renderGamepad() {
+  const pill = $("gpstat");
+  pill.classList.toggle("on", gpStatus.connected);
+  pill.classList.toggle("off", !gpStatus.connected);
+  pill.querySelector(".pt").textContent = gpStatus.connected ? (gpStatus.name.length > 16 ? gpStatus.name.slice(0, 15) + "…" : gpStatus.name) : "";
+  pill.title = t("gamepad") + ": " + (gpStatus.connected ? gpStatus.name : t("gpNone"));
+  $("gpinfo").textContent = gpStatus.connected ? gpStatus.name : t("gpNone");
+}
+function fillHotkeySelects() {
+  document.querySelectorAll("[data-pref-select]").forEach((s) => {
+    s.replaceChildren(...LingoGamepad.HOTKEYS.map((h) => { const o = el("option", null, h === "none" ? t("hkNone") : h); o.value = h; return o; }));
+    s.value = prefs[s.dataset.prefSelect];
+  });
+}
+window.addEventListener("blur", () => gpad.releaseAll());
+
+// ---------- Configuración del servidor: motor, clave/modelo de Gemini y voz ----------
+// La clave se envía al servidor, que la guarda en memoria y nunca la devuelve. "Recordar en este dispositivo" la
+// guarda también en este navegador para reenviarla si el servidor se reinicia.
+let serverCfg = null;
+const KEY_STORE = "gbat-gemini-key";
+async function loadConfig() {
+  try {
+    const r = await fetch(API + "/api/config");
+    if (!r.ok) throw new Error(r.status);
+    serverCfg = await r.json();
+    const remembered = localStorage.getItem(KEY_STORE);
+    if (remembered && !serverCfg.hasGeminiKey) serverCfg = await Lingo.postJSON("/api/config", { geminiApiKey: remembered });
+  } catch { serverCfg = null; }
+  renderConfig();
+}
+async function saveConfig(patch) {
+  try {
+    serverCfg = await Lingo.postJSON("/api/config", patch);
+    renderConfig();
+    publishState();
+    return true;
+  } catch (e) {
+    setStatus(t("configFail", { err: e.message }), true);
+    return false;
+  }
+}
+function renderConfig() {
+  const c = serverCfg;
+  const sect = $("sect-ai");
+  sect.classList.toggle("offline", !c);
+  $("gkeyremember").checked = !!localStorage.getItem(KEY_STORE);
+  if (!c) { $("aiinfo").textContent = t("serverOffline"); $("keyinfo").textContent = ""; return; }
+  $("aiinfo").textContent = c.provider === "gemini" ? "Gemini · " + c.geminiModel : "Ollama · " + c.ollamaModel;
+  document.querySelectorAll("#provseg button").forEach((b) => b.classList.toggle("on", b.dataset.prov === c.provider));
+  $("keyinfo").textContent = c.keySource === "env" ? t("keyEnv") : c.keySource === "ui" ? t("keyUi") : t("keyNone");
+  const sel = $("gmodel");
+  const custom = !c.geminiModels.includes(c.geminiModel);
+  sel.replaceChildren(...c.geminiModels.map((m) => { const o = el("option", null, m); o.value = m; return o; }), Object.assign(el("option", null, t("custom")), { value: "custom" }));
+  sel.value = custom ? "custom" : c.geminiModel;
+  $("gmodelcustom").hidden = !custom;
+  if (custom) $("gmodelcustom").value = c.geminiModel;
+  const vs = $("gvoice");
+  vs.replaceChildren(...c.ttsVoices.map((v) => { const o = el("option", null, v); o.value = v; return o; }));
+  vs.value = c.ttsVoice;
+}
+document.querySelectorAll("#provseg button").forEach((b) => b.addEventListener("click", () => saveConfig({ provider: b.dataset.prov })));
+$("gkeyform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const k = $("gkey").value.trim();
+  if (!k) return;
+  if (await saveConfig({ geminiApiKey: k })) {
+    if ($("gkeyremember").checked) localStorage.setItem(KEY_STORE, k);
+    $("gkey").value = "";
+    setStatus(t("keySaved"));
+  }
+});
+$("gkeyclear").addEventListener("click", async () => {
+  localStorage.removeItem(KEY_STORE);
+  if (await saveConfig({ geminiApiKey: "" })) setStatus(t("keyForgot"));
+});
+$("gkeyremember").addEventListener("change", (e) => { if (!e.target.checked) localStorage.removeItem(KEY_STORE); });
+$("gmodel").addEventListener("change", (e) => {
+  if (e.target.value === "custom") { $("gmodelcustom").hidden = false; $("gmodelcustom").focus(); return; }
+  saveConfig({ geminiModel: e.target.value });
+});
+$("gmodelcustom").addEventListener("change", (e) => { const v = e.target.value.trim(); if (v) saveConfig({ geminiModel: v }); });
+$("gvoice").addEventListener("change", (e) => saveConfig({ ttsVoice: e.target.value }));
+$("voicetest").addEventListener("click", () => say(t("voiceSample"), prefs.ui === "es" ? "Spanish" : "English"));
+
+// ---------- Segunda pantalla (/panel): AYN Thor (pantalla inferior), móvil o tablet ----------
+// Esta pestaña crea una sesión con un código corto, escucha órdenes del panel por SSE (Traducir, Guardar palabra...)
+// y publica su estado (traducciones, vocabulario, estado) cada vez que cambia.
+let pairCode = "";
+try { pairCode = localStorage.getItem("gbat-pair") || ""; } catch {}
+let panelCount = 0;
+let serverUp = false;
+let events = null;
+let lanUrl = "";
+let pubTimer = 0;
+let pairing = null;
+function startPairing(fresh = false) {
+  if (pairing) return pairing;
+  pairing = (async () => {
+    try {
+      const j = await Lingo.postJSON("/api/session", { code: fresh ? "" : pairCode });
+      pairCode = j.code;
+      try { localStorage.setItem("gbat-pair", pairCode); } catch {}
+      serverUp = true;
+      connectEvents();
+      publishState(true);
+    } catch {
+      serverUp = false;
+      setTimeout(() => startPairing(), 5000); // el servidor puede arrancar después que la página
+    }
+    renderScreenInfo();
+    pairing = null;
+  })();
+  return pairing;
+}
+function connectEvents() {
+  if (events) events.close();
+  const es = (events = new EventSource(API + "/api/events?role=main&code=" + encodeURIComponent(pairCode)));
+  es.addEventListener("open", () => { serverUp = true; renderScreenInfo(); publishState(true); });
+  es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} renderScreenInfo(); });
+  es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
+  es.addEventListener("error", () => {
+    panelCount = 0;
+    serverUp = es.readyState === EventSource.OPEN;
+    renderScreenInfo();
+    // CLOSED = el servidor respondió con error (p. ej. se reinició y ya no conoce el código): se vuelve a crear
+    if (es.readyState === EventSource.CLOSED && events === es) setTimeout(() => startPairing(), 2000);
+  });
+}
+function onCommand(cmd) {
+  const d = cmd.data || {};
+  if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
+  else if (cmd.action === "replay") replayVoice();
+  else if (cmd.action === "saveWord" && d.term && !isSaved(d.term)) {
+    toggleVocab({ term: String(d.term).slice(0, 80), meaning: String(d.meaning || "").slice(0, 300), reading: String(d.reading || "").slice(0, 80), partOfSpeech: String(d.partOfSpeech || "").slice(0, 60), example: String(d.example || "").slice(0, 300), exampleTr: String(d.exampleTr || "").slice(0, 300), lang: String(d.lang || "").slice(0, 40) });
+    renderEntry();
+  } else if (cmd.action === "removeWord" && d.term && isSaved(d.term)) {
+    toggleVocab({ term: d.term });
+    renderEntry();
+  }
+}
+function publishState(now = false) {
+  if (!pairCode || !serverUp) return;
+  clearTimeout(pubTimer);
+  pubTimer = setTimeout(() => {
+    const start = Math.max(0, entries.length - 20);
+    const state = {
+      entries: entries.slice(start), cur: cur - start, total: entries.length,
+      status: lastStatus, busy, vocab: vocab.slice(0, 300),
+      src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
+      rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
+    };
+    fetch(API + "/api/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: pairCode, state }) })
+      .then((r) => { if (r.status === 404) startPairing(); })
+      .catch(() => {});
+  }, now ? 0 : 150);
+}
+async function loadNetworkInfo() {
+  try {
+    const r = await fetch(API + "/api/network-info");
+    const j = await r.json();
+    lanUrl = j.url || "";
+  } catch { lanUrl = ""; }
+  renderScreenInfo();
+}
+function panelLink() {
+  const base = lanUrl || (API || location.origin);
+  return base.replace(/\/+$/, "") + "/panel" + (pairCode ? "?code=" + pairCode : "");
+}
+function renderScreenInfo() {
+  $("paircode").textContent = pairCode || "····";
+  $("panelurl").textContent = serverUp ? panelLink() : t("serverOffline");
+  $("panelopen").href = "panel.html" + (pairCode ? "?code=" + pairCode : "") + (API ? (pairCode ? "&" : "?") + "api=" + encodeURIComponent(API) : "");
+  const info = !serverUp ? t("serverOffline") : panelCount ? t("panelCount", { n: panelCount }) : t("panelNone");
+  $("scrinfo").textContent = pairCode ? pairCode + " · " + info : info;
+  const pill = $("panelstat");
+  pill.classList.toggle("on", panelCount > 0);
+  pill.classList.toggle("off", !panelCount);
+  pill.querySelector(".pt").textContent = panelCount ? String(panelCount) : "";
+  pill.title = t("secondScreen") + ": " + info;
+}
+$("newcode").addEventListener("click", () => startPairing(true));
+$("panelcopy").addEventListener("click", async (e) => {
+  try { await navigator.clipboard.writeText(panelLink()); e.target.textContent = t("copied"); setTimeout(() => (e.target.textContent = t("copy")), 1500); } catch {}
+});
+$("panelstat").addEventListener("click", () => { openMenu(); $("sect-screen").open = true; });
+$("gpstat").addEventListener("click", () => { openMenu(); $("sect-gamepad").open = true; });
+
+// ---------- Tutor: preguntas rápidas sobre el diálogo actual (POST /api/ask) ----------
+function askContext() {
+  const e = entries[cur];
+  if (!e) return {};
+  const source = e.src === "auto" ? e.data.detectedLanguage : e.src;
+  // quien traduce al chino está aprendiendo chino: la respuesta va en el idioma de la interfaz
+  const answerLanguage = LingoChinese.isChineseLang(e.dst) ? (prefs.ui === "es" ? "Spanish" : "English") : e.dst;
+  return { original: e.data.original, translation: e.data.translation, sourceLanguage: source, targetLanguage: answerLanguage };
+}
+function mountAsk() {
+  $("askwrap").replaceChildren(Lingo.askBox({
+    getContext: askContext,
+    labels: { placeholder: t("askPlaceholder"), ask: t("ask"), thinking: t("thinking"), offline: t("noServer", { url: API || location.origin }) },
+  }));
+}
+
 applyI18n();
 // restaura los idiomas De / A elegidos en visitas anteriores (si siguen existiendo en la lista)
 for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === prefs[k])) $(k).value = prefs[k];
@@ -927,3 +1227,11 @@ renderVocab();
 applyPrefs();
 startEmulator();
 applyPrefs(); // otra vez: ahora gba existe y puede recibir volumen y velocidad
+fillHotkeySelects();
+renderGamepad();
+renderScreenInfo();
+mountAsk();
+gpad.start();
+loadConfig();
+loadNetworkInfo();
+startPairing();

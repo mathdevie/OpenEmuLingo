@@ -40,6 +40,11 @@ function GameBoyAdvanceKeypad() {
 };
 
 GameBoyAdvanceKeypad.prototype.keyboardHandler = function(e) {
+	// OpenEmuLingo: typing in a text field (API key, tutor question...) must not press GBA buttons
+	var target = e.target;
+	if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+		return;
+	}
 	var toggle = 0;
 	switch (e.keyCode) {
 	case this.KEYCODE_START:
@@ -129,10 +134,16 @@ GameBoyAdvanceKeypad.prototype.gamepadConnectHandler = function(gamepad) {
 };
 
 GameBoyAdvanceKeypad.prototype.gamepadDisconnectHandler = function(gamepad) {
-	this.gamepads = self.gamepads.filter(function(other) { return other != gamepad });
+	this.gamepads = this.gamepads.filter(function(other) { return other != gamepad });
 };
 
-GameBoyAdvanceKeypad.prototype.pollGamepads = function() {
+// OpenEmuLingo: gamepads are read by public/gamepad.js (W3C standard mapping, Nintendo/Xbox layouts,
+// analog stick, hotkeys), which presses/releases bits in currentDown like the keyboard does.
+// The original poller overwrote currentDown on every KEYINPUT read (killing keyboard and touch input as
+// soon as a pad was connected) and compared GamepadButton objects with a number, so it never worked.
+GameBoyAdvanceKeypad.prototype.pollGamepads = function() {};
+
+GameBoyAdvanceKeypad.prototype.pollGamepadsLegacy = function() {
 	var navigatorList = [];
 	if (navigator.webkitGetGamepads) {
 		navigatorList = navigator.webkitGetGamepads();

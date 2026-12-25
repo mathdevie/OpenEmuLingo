@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenEmuLingo · Second screen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1a33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23352a6b'/%3E%3Crect x='3' y='4' width='10' height='6' fill='%239bd16b'/%3E%3Crect x='3' y='12' width='10' height='1' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=__V__">
+<link rel="stylesheet" href="panel.css?v=__V__">
+</head>
+<body class="panel-page">
+<header class="ph">
+  <b class="ph-title">OpenEmuLingo</b>
+  <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
+  <button id="settingsbtn" class="ph-ico" aria-label="Settings" title="Settings">⚙</button>
+</header>
+
+<section id="pair" class="pair" hidden>
+  <h1 data-t="pairTitle"></h1>
+  <p data-t="pairIntro"></p>
+  <form id="pairform" class="pairform" autocomplete="off">
+    <input id="pairinput" maxlength="6" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM" aria-label="Pairing code">
+    <button class="btn primary" type="submit" data-t="connect"></button>
+  </form>
+  <p id="pairerr" class="pairerr" hidden></p>
+</section>
+
+<main id="app" class="pmain" hidden>
+  <div class="pactions">
+    <button id="ptranslate" class="pbig primary"><span class="pi">🌐</span><span data-t="translate"></span></button>
+    <button id="preplay" class="pbig"><span class="pi">🗣</span><span data-t="replay"></span></button>
+    <button id="psave" class="pbig" disabled><span class="pi">⭐</span><span data-t="saveWord"></span></button>
+  </div>
+  <div id="pstatus" class="pstatus"></div>
+
+  <div class="pcols">
+    <section class="pcur">
+      <div id="pnav" class="pager" hidden>
+        <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
+        <button id="plive" class="pclear" data-t="latest"></button>
+      </div>
+      <div id="pout"><p class="pempty" data-t="waiting"></p></div>
+      <div id="pword" class="wordpanel" hidden></div>
+      <details class="vocabbox askbox" id="paskbox" open>
+        <summary>💬 <span data-t="askTutor"></span></summary>
+        <div id="paskwrap"></div>
+      </details>
+    </section>
+
+    <section class="pside">
+      <details class="vocabbox" open>
+        <summary><span data-t="history"></span> (<span id="phistn">0</span>)</summary>
+        <ol id="phist" class="phist" reversed></ol>
+      </details>
+      <details class="vocabbox" id="pvocabbox">
+        <summary><span data-t="vocab"></span> (<span id="pvocabn">0</span>)</summary>
+        <div id="pvocab"></div>
+        <div class="vocabtools"><button id="panki" class="btn" data-t="exportAnki"></button></div>
+      </details>
+    </section>
+  </div>
+</main>
+
+<div id="psettings" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="psettitle">
+  <div class="modal-box">
+    <h2 id="psettitle" data-t="settings"></h2>
+    <div class="row"><span data-t="chinese"></span>
+      <div class="seg" data-ppref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-t="off"></button></div></div>
+    <div class="row"><span data-t="tones"></span>
+      <div class="seg" data-ppref="tones"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
+    <div class="row"><span data-t="japanese"></span>
+      <div class="seg" data-ppref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-t="off"></button></div></div>
+    <div class="row"><span data-t="glosses"></span>
+      <div class="seg" data-ppref="gloss"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
+    <div class="row"><span data-t="voiceOn"></span>
+      <div class="seg" data-ppref="voiceOn"><button data-val="here" data-t="thisScreen"></button><button data-val="main" data-t="mainScreen"></button></div></div>
+    <div class="row"><span data-t="textSize"></span>
+      <div class="seg" data-ppref="text"><button data-val="0.85">A-</button><button data-val="1">A</button><button data-val="1.25">A+</button><button data-val="1.5">A++</button></div></div>
+    <div class="row"><span><span data-t="pairCode"></span> <b id="pcode" class="paircode"></b></span>
+      <button id="punpair" class="btn sm" data-t="changeCode"></button></div>
+    <div class="modal-actions"><button id="psetclose" class="btn primary" data-t="close"></button></div>
+  </div>
+</div>
+
+<script src="chinese.js?v=__V__"></script>
+<script src="lingo-common.js?v=__V__"></script>
+<script src="panel.js?v=__V__"></script>
+</body>
+</html>

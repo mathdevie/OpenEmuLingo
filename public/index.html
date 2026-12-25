@@ -87,10 +87,15 @@
     </div>
 
     <div class="bar">
+      <span class="pills">
+        <span id="gpstat" class="pill off" role="status" aria-live="polite"><span class="pi">🎮</span><span class="pt"></span></span>
+        <span id="panelstat" class="pill off" role="status"><span class="pi">📟</span><span class="pt"></span></span>
+      </span>
       <button id="savestate" class="btn" data-i18n-title="saveTitle"><span class="ic">💾</span><span class="lbl" data-i18n="save"></span> <kbd>Ctrl+S</kbd></button>
       <button id="loadstate" class="btn" data-i18n-title="loadTitle"><span class="ic">📂</span><span class="lbl" data-i18n="load"></span> <kbd>Ctrl+L</kbd></button>
       <button id="translate" class="btn primary"><span class="ic">🌐</span><span data-i18n="translate"></span> <kbd data-i18n="space"></kbd></button>
       <button id="soundbtn" class="btn" data-i18n-title="sound">🔊</button>
+      <button id="sidebtn" class="btn" data-i18n-title="sidePanel" aria-pressed="true">◧</button>
       <button id="menubtn" class="btn" data-i18n-title="menu">☰<span class="lbl" data-i18n="menu"></span></button>
     </div>
 
@@ -136,6 +141,56 @@
         <div class="seg files">
           <label for="rom" data-i18n="loadRom"></label><label for="sav" data-i18n="loadSav"></label><button id="dlsave" data-i18n="downloadSav"></button>
         </div></div>
+
+      <details class="sect" id="sect-screen">
+        <summary><span>📟 <span data-i18n="secondScreen"></span></span> <small id="scrinfo"></small></summary>
+        <p class="hint" data-i18n="secondScreenHint"></p>
+        <div class="cmd"><code id="panelurl">…</code><button id="panelcopy" class="copy" data-i18n="copy"></button></div>
+        <div class="row"><span data-i18n="pairCode"></span>
+          <span class="pairrow"><b id="paircode" class="paircode">····</b><button id="newcode" class="btn sm" data-i18n="newCode"></button></span></div>
+        <div class="row"><span data-i18n="sidePanel"></span>
+          <div class="seg" data-pref="side"><button data-val="true" data-i18n="show"></button><button data-val="false" data-i18n="hide"></button></div></div>
+        <p class="hint"><a id="panelopen" class="link" href="panel.html" target="_blank" rel="noopener" data-i18n="openPanelHere"></a></p>
+      </details>
+
+      <details class="sect" id="sect-gamepad">
+        <summary><span>🎮 <span data-i18n="gamepad"></span></span> <small id="gpinfo"></small></summary>
+        <div class="row"><span data-i18n="gpLayout"></span>
+          <div class="seg" data-pref="gpLayout"><button data-val="nintendo">Nintendo</button><button data-val="xbox">Xbox</button></div></div>
+        <div class="row"><span data-i18n="hkTranslate"></span><select class="mini" data-pref-select="hkTranslate"></select></div>
+        <div class="row"><span data-i18n="hkReplay"></span><select class="mini" data-pref-select="hkReplay"></select></div>
+        <p class="hint" data-i18n="gpHint"></p>
+      </details>
+
+      <details class="sect" id="sect-ai">
+        <summary><span>🤖 <span data-i18n="aiVoice"></span></span> <small id="aiinfo"></small></summary>
+        <div class="row"><span data-i18n="engine"></span>
+          <div class="seg" id="provseg"><button data-prov="ollama">Ollama</button><button data-prov="gemini">Gemini API</button></div></div>
+        <div class="row col"><span><span data-i18n="geminiKey"></span> <small id="keyinfo"></small></span>
+          <form class="keyrow" id="gkeyform" autocomplete="off">
+            <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="Gemini API key">
+            <button id="gkeysave" class="btn sm" type="submit" data-i18n="saveKey"></button>
+            <button id="gkeyclear" class="btn sm" type="button" data-i18n="forgetKey"></button>
+          </form>
+          <label class="check"><input type="checkbox" id="gkeyremember"> <span data-i18n="rememberKey"></span></label></div>
+        <div class="row"><span data-i18n="geminiModel"></span>
+          <span class="pairrow"><select class="mini" id="gmodel"></select><input id="gmodelcustom" class="mini" placeholder="model id" hidden></span></div>
+        <div class="row"><span data-i18n="voiceEngine"></span>
+          <div class="seg" data-pref="tts"><button data-val="auto" data-i18n="auto"></button><button data-val="gemini">Gemini</button><button data-val="browser" data-i18n="browserVoice"></button></div></div>
+        <div class="row"><span data-i18n="geminiVoice"></span>
+          <span class="pairrow"><select class="mini" id="gvoice"></select><button id="voicetest" class="btn sm" data-i18n-title="listen">▶</button></span></div>
+        <p class="hint" data-i18n="aiHint"></p>
+      </details>
+
+      <details class="sect" id="sect-reading">
+        <summary><span>🈶 <span data-i18n="readingAids"></span></span></summary>
+        <div class="row"><span data-i18n="chineseAid"></span>
+          <div class="seg" data-pref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-i18n="off"></button></div></div>
+        <div class="row"><span data-i18n="toneColors"></span>
+          <div class="seg" data-pref="tones"><button data-val="true" data-i18n="on"></button><button data-val="false" data-i18n="off"></button></div></div>
+        <div class="row"><span data-i18n="japaneseAid"></span>
+          <div class="seg" data-pref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-i18n="off"></button></div></div>
+      </details>
     </div>
   </section>
 
@@ -144,12 +199,12 @@
       <label><span data-i18n="from"></span> <select id="src">
         <option value="auto"></option><option value="Japanese"></option><option value="English"></option>
         <option value="Spanish"></option><option value="French"></option><option value="German"></option><option value="Italian"></option>
-        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese"></option>
+        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
       </select></label>
       <label><span data-i18n="to"></span> <select id="dst">
         <option value="Spanish"></option><option value="English"></option><option value="Japanese"></option>
         <option value="French"></option><option value="German"></option><option value="Italian"></option>
-        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese"></option>
+        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
       </select></label>
     </div>
     <div id="status"></div>
@@ -161,6 +216,10 @@
     </div>
     <div id="out"></div>
     <div id="wordpanel" class="wordpanel" hidden></div>
+    <details id="askbox" class="vocabbox askbox">
+      <summary>💬 <span data-i18n="askTutor"></span></summary>
+      <div id="askwrap"></div>
+    </details>
     <details id="vocabbox" class="vocabbox">
       <summary><span data-i18n="vocabTitle"></span> (<span id="vocabn">0</span>)</summary>
       <div id="vocablist"></div>
@@ -182,6 +241,9 @@
 <footer class="foot">
   <a href="https://github.com/darkxex/OpenEmuLingo" target="_blank" rel="noopener" data-i18n="sourceCode"></a>
 </footer>
+<script src="chinese.js?v=__V__"></script>
+<script src="gamepad.js?v=__V__"></script>
+<script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
 </html>

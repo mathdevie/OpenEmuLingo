@@ -23,6 +23,9 @@ No accounts, no subscriptions, no cloud required.
 - A help dialog explains how to start Ollama, download the model or run the server when something can't be reached
 - Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
 - Can be hosted on GitHub Pages, using your local server for the AI (see [below](#alternative-host-the-page-on-github-pages))
+- **AYN Thor ready**: built-in controls through the Gamepad API (Nintendo/Xbox layouts, analog stick, hotkeys for Translate and Replay voice) and a **dual-screen companion panel** (`/panel`) for the bottom screen, synced live over your LAN
+- **Gemini API** as a first-class option next to Ollama: translation, natural **Gemini TTS voice** (`/api/tts`, with Web Speech fallback) and a quick **tutor Q&A** about the current dialogue
+- **Chinese (Simplified / Traditional)** as source and target languages: word segmentation, Pinyin with tone marks, tone colors and an optional Zhuyin view; furigana/romaji for Japanese
 
 ## Screenshots
 
@@ -157,7 +160,53 @@ Notes:
 - If Windows asks about the firewall the first time Node starts, allow it on **private** networks.
 - Use the `http://` address from step 4, not the GitHub Pages one: an `https` page can't call an `http://`
   server on your network, so the hosted page can play games on a phone but can't translate.
-- The server has no password. Only use this on a network you trust, and stop it when you're done.
+- The server has no password. Only use this on a network you trust, and stop it when you're done. Anyone on the
+  network can use the API and change settings (they can't read a Gemini key back, but they can use it).
+
+## AYN Thor: dual screen + gamepad
+
+The AYN Thor has two screens and built-in controls. OpenEmuLingo uses the top screen for the game and the bottom
+screen for translations, glosses and vocabulary.
+
+1. Run `node server.js` on your computer (it listens on `0.0.0.0:3000`, so other devices on your Wi-Fi can reach it).
+   The console prints the LAN address, e.g. `http://192.168.1.20:3000`.
+2. On the Thor's **top screen**, open that address in Chrome, load your ROM and press **◧** (or Menu → Second screen →
+   Side panel: Hide) so the game fills the screen.
+3. On the **bottom screen** (or any phone/tablet), open the address shown in **Menu → Second screen**, for example
+   `http://192.168.1.20:3000/panel?code=K7QM`, or open `/panel` and type the 4-letter pairing code.
+4. Play with the Thor's controls. Press **L2** to capture + translate and **R2** to hear the line again (configurable).
+
+The panel shows the live translation, the original text with tappable word glosses, Pinyin/Zhuyin with tone colors
+for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the top screen),
+**Replay voice** and **Save word**. It also has the dialogue history, a tutor box and Anki export. Sync uses
+Server-Sent Events plus small HTTP calls, with no npm dependencies. The pairing code stays the same across server
+restarts, so you can bookmark the panel URL.
+
+**Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
+8BitDo...). Press a button once so the browser detects it. The 🎮 pill in the toolbar shows whether it's connected.
+
+| Gamepad | GBA / action |
+| --- | --- |
+| D-pad or left stick | D-pad |
+| A / B | A / B (Nintendo layout: A right, B bottom, the AYN Thor default; the Xbox layout swaps them) |
+| L1 / R1 | L / R |
+| Start / Select | Start / Select |
+| L2 (configurable) | Capture + translate |
+| R2 (configurable) | Replay voice |
+
+## Gemini API (optional)
+
+Ollama is still the default and keeps working the same way. To use Google's Gemini API instead:
+
+- Get a key at <https://aistudio.google.com/apikey>, then either start the server with
+  `PROVIDER=gemini GEMINI_API_KEY=your_key node server.js`, or paste the key in **Menu → AI & voice** and pick
+  **Gemini API**. A key entered in the UI stays in the server's memory: it is never returned by the API, never logged,
+  and only kept in the browser if you tick *Remember on this device*. Never commit keys.
+- Models: `gemini-2.5-flash` (default), `gemini-2.5-flash-lite`, `gemini-2.5-pro`, or any custom model id.
+- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-2.5-flash-preview-tts`, voice selectable,
+  cached in memory). Without a key, or if it fails, the browser voice is used. Choose the engine in Menu → AI & voice.
+- **Tutor**: the *Ask the tutor* box (main page and panel) answers short grammar or vocabulary questions about the
+  current dialogue. It uses Gemini when a key is set and Ollama otherwise.
 
 ## Controls
 
@@ -189,11 +238,14 @@ Environment variables, all optional:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `3000` | Web server port |
-| `PROVIDER` | `ollama` | `ollama` or `gemini` |
+| `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` = this computer only, no LAN/second screen) |
+| `PROVIDER` | `ollama` | `ollama` or `gemini` (can also be changed in Menu → AI & voice) |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Vision model to use, e.g. `gemma4:e2b` for less memory |
-| `GEMINI_API_KEY` | – | Only for `PROVIDER=gemini` |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Only for `PROVIDER=gemini` |
+| `GEMINI_API_KEY` | – | Gemini API key (translation with `PROVIDER=gemini`, TTS voice, tutor) |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model for translation, word details and the tutor |
+| `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | Gemini model for `/api/tts` |
+| `GEMINI_TTS_VOICE` | `Kore` | Default Gemini voice (e.g. `Puck`, `Charon`, `Aoede`) |
 | `ALLOWED_ORIGINS` | `https://darkxex.github.io` | Extra web origins allowed to call the API (comma separated) |
 
 Examples:
@@ -224,14 +276,33 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
   just press Translate again if you still see it.
 - **Text is cut off**: wait for the game to finish drawing the dialog before pressing Space.
 
+## Tests
+
+```bash
+npm test          # = node --test (no dependencies to install)
+npm run check     # syntax check of the server and browser scripts
+```
+
+The tests cover the server routes, `/panel` pairing and SSE sync, Gemini request building, PCM-to-WAV TTS handling and
+caching, Chinese parsing (Pinyin, tone numbers, Zhuyin) and the gamepad mapping. The Gemini API and Ollama are
+replaced by fakes, so no key or network is needed.
+
 ## Project layout
 
 ```
-server.js        Static server + /api/translate and /api/word (Ollama or Gemini)
-public/app.js    UI, translation client, learning mode, save states, speed loop
-public/js/       gbajs emulator core (BSD-2) + savestate.js (own save-state support)
+server.js            Static server + API (translate, word, ask, tts, config, network-info, second-screen sync)
+lib/gemini.js        Gemini API calls (generateContent, native-audio TTS)
+lib/wav.js           PCM -> WAV for Gemini TTS
+lib/sessions.js      Pairing codes + Server-Sent Events between the main tab and /panel
+public/app.js        UI, translation client, learning mode, save states, speed loop, settings
+public/panel.*       Second-screen companion panel (/panel)
+public/gamepad.js    Gamepad API mapping (Nintendo/Xbox layouts, stick, hotkeys)
+public/chinese.js    Pinyin tone marks/numbers, tone colors, Zhuyin
+public/lingo-common.js  Shared browser helpers (voice with fallback, reading aids, Anki export, tutor box)
+public/js/           gbajs emulator core (BSD-2) + savestate.js (own save-state support)
 public/index.html, style.css
-docs/            Screenshots used in this README
+test/                node --test suite
+docs/                Screenshots used in this README
 .github/workflows/pages.yml   Deploys public/ to GitHub Pages
 ```
 
