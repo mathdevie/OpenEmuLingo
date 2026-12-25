@@ -272,10 +272,12 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     const translation = clean(body.translation, 400);
     const source = clean(body.sourceLanguage, 40) || "auto";
     const target = clean(body.targetLanguage, 40) || "English";
-    const key = [word, sentence, source, target, config.provider].join("|");
+    const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
+    const key = [word, sentence, source, target, config.provider, model].join("|");
     if (byWord.has(key)) return byWord.get(key);
     const lang = source === "auto" ? "the language of the sentence" : source;
-    const zh = isZh(source) || Chinese.looksChinese(word)
+    const askChinese = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || word));
+    const zh = askChinese
       ? ' For Chinese, "reading" is Hanyu Pinyin with tone marks and "readingNumbered" the same with tone numbers (ni3 hao3).'
       : "";
     const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
@@ -298,8 +300,11 @@ Give 2 or 3 examples, simple and natural.`;
         .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
         .filter((e) => e.text).slice(0, 3),
     };
-    if (Chinese.looksChinese(out.word)) {
-      const c = Chinese.completeReading({ w: out.word, r: out.reading, n: clean(d.readingNumbered, 80) });
+    const rawNumbered = clean(d.readingNumbered, 80);
+    const toned = !!rawNumbered || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(out.reading);
+    const isChineseWord = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || out.word) && toned);
+    if (isChineseWord && Chinese.looksChinese(out.word)) {
+      const c = Chinese.completeReading({ w: out.word, r: out.reading, n: rawNumbered });
       out.reading = c.r;
       if (c.n) out.readingNumbered = c.n;
     }
@@ -320,13 +325,15 @@ Give 2 or 3 examples, simple and natural.`;
     const source = clean(ctx.sourceLanguage, 40) || "auto";
     const answerLang = clean(body.answerLanguage || ctx.targetLanguage, 40) || "English";
     const lang = source === "auto" ? "the language of the game" : source;
-    const key = [question, original, source, answerLang].join("|");
+    const useGemini = !!geminiKey(config) || config.provider === "gemini";
+    const askProvider = useGemini ? "gemini" : "ollama";
+    const askModel = useGemini ? config.geminiModel : config.ollamaModel;
+    const key = [question, original, source, answerLang, askProvider, askModel].join("|");
     if (byAsk.has(key)) return byAsk.get(key);
     const prompt = `You are a friendly, concise language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
 ${original ? `Current dialogue (original): "${original}"\n` : ""}${translation ? `Translation: "${translation}"\n` : ""}Learner's question: "${question}"
 Answer in ${answerLang}, in at most 5 short sentences, plain text without markdown. When you quote words from the original that are not in Latin script, add their reading (pinyin with tone marks for Chinese, romaji for Japanese).
 Answer ONLY with JSON: {"answer":"<your answer>"}`;
-    const useGemini = !!geminiKey(config) || config.provider === "gemini";
     const raw = useGemini ? await callGemini(null, prompt) : await callOllama(null, prompt);
     const d = parseJSON(raw);
     let answer = typeof d.answer === "string" ? d.answer : "";
@@ -404,8 +411,13 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       if (size > limit) throw Object.assign(new Error("too big"), { status: 413 });
       chunks.push(c);
     }
-    try { return JSON.parse(Buffer.concat(chunks).toString() || "{}"); }
+    let parsed;
+    try { parsed = JSON.parse(Buffer.concat(chunks).toString() || "{}"); }
     catch { throw Object.assign(new Error("invalid JSON"), { status: 400 }); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw Object.assign(new Error("JSON body must be an object"), { status: 400 });
+    }
+    return parsed;
   }
 
   const POST_ROUTES = {
@@ -422,9 +434,11 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };
     applyCors(req, res);
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
-    const url = new URL(req.url, "http://x");
-    const p = url.pathname;
     try {
+      let url;
+      try { url = new URL(req.url, "http://x"); }
+      catch { throw Object.assign(new Error("invalid URL"), { status: 400 }); }
+      const p = url.pathname;
       if (req.method === "POST" && p === "/api/tts") {
         const out = await handleTts(await readJson(req, 16e3));
         res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.body.length, "Cache-Control": "private, max-age=86400", "X-TTS-Cache": out.cached ? "hit" : "miss" });
@@ -451,7 +465,9 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
       // static files
-      let f = decodeURIComponent(p);
+      let f;
+      try { f = decodeURIComponent(p); }
+      catch { throw Object.assign(new Error("invalid URL"), { status: 400 }); }
       if (f === "/") f = "/index.html";
       if (f === "/panel" || f === "/panel/") f = "/panel.html";
       const file = path.normalize(path.join(PUBLIC, f));

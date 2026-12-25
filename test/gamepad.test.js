@@ -89,3 +89,37 @@ test("pickPad prefers a standard-mapped, connected pad", () => {
   assert.equal(G.pickPad([null, gone]), null);
   assert.equal(G.prettyName("Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)"), "Xbox Wireless Controller");
 });
+
+test("GameBoyAdvanceKeypad merges keyboard, touch, and gamepad inputs without clobbering", () => {
+  const Keypad = require("../public/js/keypad.js");
+  const kp = new Keypad();
+  const isDown = (bit) => (kp.currentDown & (1 << bit)) === 0;
+
+  assert.equal(kp.currentDown, 0x03FF);
+  // Hold A on touch, then press and release A on gamepad -> A must remain held
+  kp.setSourceBit("touch", kp.A, true);
+  assert.equal(isDown(kp.A), true);
+  kp.setSourceBit("gamepad", kp.A, true);
+  kp.setSourceBit("gamepad", kp.A, false);
+  assert.equal(isDown(kp.A), true);
+
+  // Release touch A -> now A is released
+  kp.setSourceBit("touch", kp.A, false);
+  assert.equal(isDown(kp.A), false);
+
+  // Hold A on gamepad, press and release Z (A) on keyboard -> A remains held
+  kp.setSourceBit("gamepad", kp.A, true);
+  kp.keyboardHandler({ type: "keydown", keyCode: kp.KEYCODE_A, preventDefault() {} });
+  kp.keyboardHandler({ type: "keyup", keyCode: kp.KEYCODE_A, preventDefault() {} });
+  assert.equal(isDown(kp.A), true);
+
+  // Clearing keyboard source does not release gamepad A
+  kp.keyboardHandler({ type: "keydown", keyCode: kp.KEYCODE_B, preventDefault() {} });
+  assert.equal(isDown(kp.B), true);
+  kp.clearSource("keyboard");
+  assert.equal(isDown(kp.B), false);
+  assert.equal(isDown(kp.A), true);
+
+  kp.clearSource("gamepad");
+  assert.equal(kp.currentDown, 0x03FF);
+});

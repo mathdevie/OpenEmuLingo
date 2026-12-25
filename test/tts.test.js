@@ -4,10 +4,15 @@ const { startApp, postJSON, fakeFetch } = require("./helpers");
 const { pcmToWav, parsePcmMime, toPlayableAudio } = require("../lib/wav");
 const gemini = require("../lib/gemini");
 
-test("parsePcmMime reads rate/channels from Gemini's mime type", () => {
+test("parsePcmMime reads rate/channels from Gemini's mime type and rejects zero", () => {
   assert.deepEqual(parsePcmMime("audio/L16;codec=pcm;rate=24000"), { sampleRate: 24000, channels: 1, bitsPerSample: 16 });
   assert.deepEqual(parsePcmMime("audio/L16;rate=16000;channels=2"), { sampleRate: 16000, channels: 2, bitsPerSample: 16 });
+  assert.deepEqual(parsePcmMime("audio/L16;rate=0;channels=0"), { sampleRate: 24000, channels: 1, bitsPerSample: 16 });
   assert.equal(parsePcmMime("").sampleRate, 24000);
+  const wav = pcmToWav(Buffer.alloc(4), { sampleRate: 0, channels: 0, bitsPerSample: 0 });
+  assert.equal(wav.readUInt32LE(24), 24000);
+  assert.equal(wav.readUInt16LE(22), 1);
+  assert.equal(wav.readUInt16LE(34), 16);
 });
 
 test("pcmToWav writes a valid 44-byte RIFF/WAVE header", () => {

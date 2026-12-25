@@ -146,7 +146,14 @@
     if (!n && r) n = markedToNumbered(r);
     if (n) n = numberedSyllables(n).map((x) => clean(x)).join(" ");
     w.n = n;
-    w.r = n && (!r || /\d/.test(r)) ? numberedToMarked(n) : r;
+    if (n && (!r || /\d/.test(r))) {
+      w.r = numberedToMarked(n);
+    } else if (n && r && !/\s/.test(r) && numberedSyllables(n).length > 1) {
+      const parts = splitMarked(r);
+      w.r = parts.length === numberedSyllables(n).length ? parts.join(" ") : numberedToMarked(n);
+    } else {
+      w.r = r;
+    }
     return w;
   }
 

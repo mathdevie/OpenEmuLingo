@@ -36,10 +36,11 @@ test("language helpers", () => {
   assert.deepEqual(C.hanChars("你好!"), ["你", "好"]);
 });
 
-test("completeReading fills pinyin both ways", () => {
+test("completeReading fills pinyin both ways and spaces unspaced marked pinyin", () => {
   assert.deepEqual(C.completeReading({ w: "你好", r: "nǐ hǎo" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
   assert.deepEqual(C.completeReading({ w: "你好", n: "ni3hao3" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
   assert.deepEqual(C.completeReading({ w: "你好", r: "ni3 hao3" }), { w: "你好", r: "nǐ hǎo", n: "ni3 hao3" });
+  assert.deepEqual(C.completeReading({ w: "开始", r: "kāishǐ" }), { w: "开始", r: "kāi shǐ", n: "kai1 shi3" });
 });
 
 test("normalize parses Chinese words with pinyin + tone numbers, and segmented Chinese translations", () => {
@@ -78,7 +79,7 @@ test("normalize parses Chinese words with pinyin + tone numbers, and segmented C
   assert.equal(out.regions[0].words, undefined); // speakers get no learning fields
 
   const zhTarget = normalize(JSON.stringify({ regions: [{ kind: "dialogue", original: "Hello!", translation: "你好！", words: [{ w: "Hello", g: "你好", r: "" }], tw: [{ w: "你好", r: "nǐhǎo", g: "hello" }] }] }));
-  assert.deepEqual(zhTarget.regions[0].tw, [{ w: "你好", g: "hello", r: "nǐhǎo", n: "ni3 hao3" }]);
+  assert.deepEqual(zhTarget.regions[0].tw, [{ w: "你好", g: "hello", r: "nǐ hǎo", n: "ni3 hao3" }]);
   assert.equal(zhTarget.regions[0].words[0].n, undefined);
 });
 
@@ -108,8 +109,26 @@ test("/api/word returns pinyin with tone numbers for Chinese words", async () =>
   try {
     const r = await postJSON(base, "/api/word", { word: "朋友", sentence: "你是我的朋友", sourceLanguage: "Chinese (Simplified)", targetLanguage: "English" });
     assert.equal(r.status, 200);
-    assert.equal(r.json.reading, "péngyou");
+    assert.equal(r.json.reading, "péng you");
     assert.equal(r.json.readingNumbered, "peng2 you5");
     assert.match(f.calls[0].body.messages[0].content, /readingNumbered/);
+  } finally { await close(); }
+});
+
+test("/api/word does not fabricate Chinese readingNumbered for Japanese kanji words", async () => {
+  const f = fakeFetch(() => ({ json: { message: { content: JSON.stringify({ word: "先生", reading: "sensei", partOfSpeech: "noun", meaning: "teacher", examples: [{ text: "先生に聞いた。", translation: "I asked the teacher." }] }) } } }));
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/word", { word: "先生", sentence: "先生は優しいです", sourceLanguage: "Japanese", targetLanguage: "English" });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.reading, "sensei");
+    assert.equal(r.json.readingNumbered, undefined);
+    assert.doesNotMatch(f.calls[0].body.messages[0].content, /For Chinese, "reading"/);
+
+    // auto source with Japanese sentence containing kana must also not fabricate readingNumbered
+    const r2 = await postJSON(base, "/api/word", { word: "先生", sentence: "先生は優しいです", sourceLanguage: "auto", targetLanguage: "English" });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.json.reading, "sensei");
+    assert.equal(r2.json.readingNumbered, undefined);
   } finally { await close(); }
 });

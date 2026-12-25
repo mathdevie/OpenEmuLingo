@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const net = require("node:net");
 const { startApp, postJSON, fakeFetch } = require("./helpers");
 
 test("serves the main page, the /panel route and static assets", async () => {
@@ -224,5 +225,82 @@ test("POST /api/ask falls back to Ollama without a Gemini key", async () => {
     const r = await postJSON(base, "/api/ask", { question: "What does it mean?", context: { original: "Hola" } });
     assert.equal(r.status, 200);
     assert.equal(r.json.provider, "ollama");
+  } finally { await close(); }
+});
+
+test("malformed request-target and bad percent-encoding return 400 without crashing the server", async () => {
+  const { app, base, close } = await startApp();
+  try {
+    const port = app.server.address().port;
+    const rawResp = await new Promise((resolve, reject) => {
+      const sock = net.connect(port, "127.0.0.1", () => {
+        sock.write("GET http://[invalid HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+      });
+      let data = "";
+      sock.on("data", (c) => (data += c));
+      sock.on("end", () => resolve(data));
+      sock.on("error", reject);
+    });
+    assert.match(rawResp, /^HTTP\/1\.1 400 /);
+
+    // bad percent-encoding -> 400 (not 502)
+    const badPct = await fetch(base + "/%E0%A4%A");
+    assert.equal(badPct.status, 400);
+    await badPct.text();
+
+    // server stays healthy after malformed requests
+    const ok = await fetch(base + "/api/health");
+    assert.equal(ok.status, 200);
+    assert.deepEqual(await ok.json(), { ok: true });
+  } finally { await close(); }
+});
+
+test("non-object JSON bodies return 400 instead of 502", async () => {
+  const { base, close } = await startApp();
+  try {
+    for (const raw of ["null", "[]", "\"hello\"", "42"]) {
+      for (const path of ["/api/config", "/api/translate", "/api/word", "/api/ask"]) {
+        const r = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: raw });
+        assert.equal(r.status, 400, `${path} with ${raw}`);
+        await r.text();
+      }
+    }
+  } finally { await close(); }
+});
+
+test("/api/word and /api/ask cache keys include provider and model", async () => {
+  const KEY = "AIzaFAKE_cache_0000000000000000000";
+  let n = 0;
+  const f = fakeFetch(({ url }) => {
+    n++;
+    if (url.includes("/api/chat")) {
+      return { json: { message: { content: JSON.stringify({ answer: "ollama-" + n, word: "hola", meaning: "hello-" + n, examples: [] }) } } };
+    }
+    return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify({ answer: "gemini-" + n, word: "hola", meaning: "hello-" + n, examples: [] }) }] } }] } };
+  });
+  const { base, close } = await startApp({ env: {}, fetchImpl: f });
+  try {
+    // 1) /api/ask on Ollama, then add Gemini key -> must not hit Ollama cache; then change Gemini model -> must not hit flash cache
+    const a1 = await postJSON(base, "/api/ask", { question: "Q", context: { original: "Hola" } });
+    assert.equal(a1.json.provider, "ollama");
+    assert.equal(f.calls.length, 1);
+
+    await postJSON(base, "/api/config", { provider: "gemini", geminiApiKey: KEY, geminiModel: "gemini-2.5-flash" });
+    const a2 = await postJSON(base, "/api/ask", { question: "Q", context: { original: "Hola" } });
+    assert.equal(a2.json.provider, "gemini");
+    assert.equal(f.calls.length, 2);
+
+    await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-pro" });
+    const a3 = await postJSON(base, "/api/ask", { question: "Q", context: { original: "Hola" } });
+    assert.notEqual(a3.json.answer, a2.json.answer);
+    assert.equal(f.calls.length, 3);
+
+    // 2) /api/word on gemini-2.5-pro vs gemini-2.5-flash -> distinct cache entries
+    const w1 = await postJSON(base, "/api/word", { word: "hola", sentence: "Hola", sourceLanguage: "Spanish", targetLanguage: "English" });
+    assert.equal(f.calls.length, 4);
+    await postJSON(base, "/api/config", { geminiModel: "gemini-2.5-flash" });
+    const w2 = await postJSON(base, "/api/word", { word: "hola", sentence: "Hola", sourceLanguage: "Spanish", targetLanguage: "English" });
+    assert.notEqual(w2.json.meaning, w1.json.meaning);
+    assert.equal(f.calls.length, 5);
   } finally { await close(); }
 });

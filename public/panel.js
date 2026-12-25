@@ -67,8 +67,14 @@
   let code = norm(new URLSearchParams(location.search).get("code") || localStorage.getItem("gbat-panel-code") || "");
   let es = null;
   let mainOnline = false;
+  let joinTimer = 0;
+  let joinSeq = 0;
+  function cancelJoin() {
+    if (joinTimer) { clearTimeout(joinTimer); joinTimer = 0; }
+  }
 
   function showPair(err) {
+    cancelJoin();
     $("pair").hidden = false;
     $("app").hidden = true;
     $("pairinput").value = code;
@@ -85,14 +91,18 @@
   });
 
   async function join(c) {
+    cancelJoin();
+    const seq = ++joinSeq;
     code = c;
     try {
       const r = await fetch(API + "/api/session?code=" + encodeURIComponent(c));
+      if (seq !== joinSeq) return;
       if (r.status === 404) return showPair(t("badCode"));
       if (!r.ok) throw new Error();
     } catch {
+      if (seq !== joinSeq) return;
       showPair(t("offline"));
-      setTimeout(() => join(c), 4000);
+      joinTimer = setTimeout(() => { joinTimer = 0; if (seq === joinSeq && code === c) join(c); }, 4000);
       return;
     }
     localStorage.setItem("gbat-panel-code", c);
@@ -102,6 +112,7 @@
     $("pair").hidden = true;
     $("app").hidden = false;
     $("pcode").textContent = c;
+    loadConfig();
     connect();
   }
 
@@ -114,6 +125,7 @@
     if (es) es.close();
     setConn("off", t("connecting"));
     const src = (es = new EventSource(API + "/api/events?role=panel&code=" + encodeURIComponent(code)));
+    src.addEventListener("open", () => { loadConfig(); });
     src.addEventListener("state", (ev) => { try { onState(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
     src.addEventListener("presence", (ev) => {
       try { mainOnline = JSON.parse(ev.data).main > 0; } catch {}
@@ -122,7 +134,12 @@
     src.addEventListener("error", () => {
       setConn("off", t("connecting"));
       // CLOSED: the server answered with an error (unknown code after a restart, for example)
-      if (src.readyState === EventSource.CLOSED && es === src) setTimeout(() => join(code), 2500);
+      if (src.readyState === EventSource.CLOSED && es === src) {
+        cancelJoin();
+        const retryCode = code;
+        const seq = joinSeq;
+        joinTimer = setTimeout(() => { joinTimer = 0; if (seq === joinSeq && code === retryCode) join(retryCode); }, 2500);
+      }
     });
   }
 
@@ -143,11 +160,14 @@
 
   // ---- voice (local playback: the device you're touching; or ask the main tab)
   let cfg = null;
-  fetch(API + "/api/config").then((r) => r.json()).then((j) => (cfg = j)).catch(() => {});
+  function loadConfig() {
+    return fetch(API + "/api/config").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) cfg = j; }).catch(() => {});
+  }
+  loadConfig();
   const speaker = Lingo.createSpeaker({
     getEngine: () => (state && state.tts) || "auto",
-    getVoice: () => (cfg && cfg.ttsVoice) || "",
-    serverHasTts: () => !!(cfg && cfg.tts),
+    getVoice: () => (state && typeof state.ttsVoice === "string" && state.ttsVoice ? state.ttsVoice : (cfg && cfg.ttsVoice) || ""),
+    serverHasTts: () => (state && typeof state.serverTts === "boolean" ? state.serverTts : !!(cfg && cfg.tts)),
   });
   const entryLang = (e) => (e.src === "auto" ? e.data.detectedLanguage : e.src);
   function replay() {
@@ -377,8 +397,7 @@
       getContext: () => {
         const e = viewed();
         if (!e) return {};
-        const answer = LingoChinese.isChineseLang(e.dst) ? (lang() === "es" ? "Spanish" : "English") : e.dst;
-        return { original: e.data.original, translation: e.data.translation, sourceLanguage: entryLang(e), targetLanguage: answer };
+        return { original: e.data.original, translation: e.data.translation, sourceLanguage: entryLang(e), targetLanguage: e.dst };
       },
       labels: { placeholder: t("askPlaceholder"), ask: t("ask"), thinking: t("thinking"), offline: t("offline") },
     }));
@@ -391,7 +410,7 @@
   $("settingsbtn").addEventListener("click", () => { $("psettings").hidden = false; });
   $("psetclose").addEventListener("click", () => { $("psettings").hidden = true; });
   $("psettings").addEventListener("click", (e) => { if (e.target === $("psettings")) $("psettings").hidden = true; });
-  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; if (es) es.close(); localStorage.removeItem("gbat-panel-code"); showPair(""); });
+  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; localStorage.removeItem("gbat-panel-code"); showPair(""); });
 
   applyT();
   applyPP();

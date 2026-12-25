@@ -34,9 +34,32 @@ function GameBoyAdvanceKeypad() {
 	this.L = 9;
 
 	this.currentDown = 0x03FF;
+	this.heldSources = { keyboard: 0, touch: 0, gamepad: 0 };
 	this.eatInput = false;
 
 	this.gamepads = [];
+};
+
+GameBoyAdvanceKeypad.prototype.syncDown = function() {
+	var held = 0;
+	for (var source in this.heldSources) {
+		if (Object.prototype.hasOwnProperty.call(this.heldSources, source)) {
+			held |= this.heldSources[source];
+		}
+	}
+	this.currentDown = (~held) & 0x03FF;
+};
+
+GameBoyAdvanceKeypad.prototype.setSourceBit = function(source, bit, down) {
+	var mask = 1 << bit;
+	var cur = this.heldSources[source] || 0;
+	this.heldSources[source] = down ? (cur | mask) : (cur & ~mask);
+	this.syncDown();
+};
+
+GameBoyAdvanceKeypad.prototype.clearSource = function(source) {
+	this.heldSources[source] = 0;
+	this.syncDown();
 };
 
 GameBoyAdvanceKeypad.prototype.keyboardHandler = function(e) {
@@ -81,12 +104,7 @@ GameBoyAdvanceKeypad.prototype.keyboardHandler = function(e) {
 		return;
 	}
 
-	toggle = 1 << toggle;
-	if (e.type == "keydown") {
-		this.currentDown &= ~toggle;
-	} else {
-		this.currentDown |= toggle;
-	}
+	this.setSourceBit("keyboard", toggle, e.type == "keydown");
 
 	if (this.eatInput) {
 		e.preventDefault();
@@ -169,6 +187,7 @@ GameBoyAdvanceKeypad.prototype.pollGamepadsLegacy = function() {
 GameBoyAdvanceKeypad.prototype.registerHandlers = function() {
 	window.addEventListener("keydown", this.keyboardHandler.bind(this), true);
 	window.addEventListener("keyup", this.keyboardHandler.bind(this), true);
+	window.addEventListener("blur", this.clearSource.bind(this, "keyboard"), true);
 
 	window.addEventListener("gamepadconnected", this.gamepadConnectHandler.bind(this), true);
 	window.addEventListener("mozgamepadconnected", this.gamepadConnectHandler.bind(this), true);
@@ -178,3 +197,7 @@ GameBoyAdvanceKeypad.prototype.registerHandlers = function() {
 	window.addEventListener("mozgamepaddisconnected", this.gamepadDisconnectHandler.bind(this), true);
 	window.addEventListener("webkitgamepaddisconnected", this.gamepadDisconnectHandler.bind(this), true);
 };
+
+if (typeof module === "object" && module.exports) {
+	module.exports = GameBoyAdvanceKeypad;
+}

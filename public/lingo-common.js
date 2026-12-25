@@ -143,10 +143,14 @@
   function toneReading(reading, numbered, on = true, zhuyin = false) {
     const span = el("span", "rd");
     const syl = on && C && numbered ? C.numberedSyllables(numbered) : [];
-    const parts = String(reading || "").split(/\s+/).filter(Boolean);
+    let parts = String(reading || "").split(/\s+/).filter(Boolean);
+    if (syl.length && parts.length !== syl.length && !zhuyin && C && C.splitMarked) {
+      const split = C.splitMarked(reading);
+      if (split.length === syl.length) parts = split;
+    }
     if (!syl.length || parts.length !== syl.length) { span.textContent = reading; return span; }
     parts.forEach((p, i) => {
-      if (i) span.append(document.createTextNode(zhuyin ? " " : " "));
+      if (i) span.append(document.createTextNode(" "));
       span.append(el("span", "t" + C.toneOf(syl[i]), p));
     });
     return span;

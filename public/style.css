@@ -214,9 +214,11 @@ details { margin-top: 12px; color: var(--soft); }
 #sidebtn.on { background: var(--accent); color: #fff; }
 
 /* side panel hidden: the GBA screen fills the (top) screen */
+main.noside { max-width: none; }
 main.noside aside { display: none; }
 main.noside .screen-col { flex: 1 1 100%; }
-main.noside .screen-wrap { width: min(100%, calc((100vh - 96px) * 1.5)); margin: 0 auto; }
+main.noside .screen-wrap { width: min(100%, calc((100dvh - 104px) * 1.5)); margin: 0 auto; }
+main.noside:has(#keybar:not([hidden])) .screen-wrap { width: min(100%, calc((100dvh - 152px) * 1.5)); }
 
 /* menu sections */
 .sect { border-top: 1px solid var(--line); padding: 4px 0; margin: 0; color: var(--fg); }

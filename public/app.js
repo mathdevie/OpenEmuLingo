@@ -337,8 +337,7 @@ const KEYBIT = { A: 0, B: 1, SELECT: 2, START: 3, RIGHT: 4, LEFT: 5, UP: 6, DOWN
 const padHeld = new Set(); // teclas que mantiene el dedo ahora mismo
 function padKey(name, down) {
   if (!gba || !(name in KEYBIT)) return;
-  const m = 1 << KEYBIT[name];
-  if (down) gba.keypad.currentDown &= ~m; else gba.keypad.currentDown |= m;
+  gba.keypad.setSourceBit("touch", KEYBIT[name], down);
   if (down) padHeld.add(name); else padHeld.delete(name);
 }
 function releasePad() { [...padHeld].forEach((k) => padKey(k, false)); document.querySelectorAll(".pbtn.down").forEach((b) => b.classList.remove("down")); }
@@ -404,6 +403,7 @@ function syncRun() {
 }
 function openMenu() {
   menuOpen = true;
+  if (typeof gpad !== "undefined") gpad.releaseAll();
   $("menu").hidden = false;
   $("menutitle").textContent = romName || "OpenEmuLingo";
   syncRun();
@@ -948,6 +948,7 @@ function showHelp(kind, model) {
     steps.append(helpStep(t("stepPull"), pull));
   }
   steps.append(helpStep(t("stepRetry")));
+  if (typeof gpad !== "undefined") gpad.releaseAll();
   $("help").hidden = false;
   $("helpretry").focus();
 }
@@ -995,15 +996,15 @@ const aids = () => ({ zh: prefs.zh, ja: prefs.ja, tones: prefs.tones });
 let gpStatus = { connected: false, name: "" };
 function gpKey(name, down) {
   if (!gba || !(name in KEYBIT)) return;
-  const m = 1 << KEYBIT[name];
-  if (down) gba.keypad.currentDown &= ~m; else gba.keypad.currentDown |= m;
+  if (down && (menuOpen || !$("help").hidden)) return;
+  gba.keypad.setSourceBit("gamepad", KEYBIT[name], down);
 }
 const gpad = new LingoGamepad.GamepadManager({
   layout: prefs.gpLayout,
   hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay },
   onKey: gpKey,
   onHotkey: (action) => {
-    if (!$("help").hidden) return;
+    if (!$("help").hidden || menuOpen) return;
     unlockAudio();
     if (action === "translate") doTranslate();
     else if (action === "replay") replayVoice();
@@ -1044,6 +1045,7 @@ async function loadConfig() {
     if (remembered && !serverCfg.hasGeminiKey) serverCfg = await Lingo.postJSON("/api/config", { geminiApiKey: remembered });
   } catch { serverCfg = null; }
   renderConfig();
+  publishState();
 }
 async function saveConfig(patch) {
   try {
@@ -1080,8 +1082,11 @@ $("gkeyform").addEventListener("submit", async (e) => {
   e.preventDefault();
   const k = $("gkey").value.trim();
   if (!k) return;
+  const remember = $("gkeyremember").checked;
   if (await saveConfig({ geminiApiKey: k })) {
-    if ($("gkeyremember").checked) localStorage.setItem(KEY_STORE, k);
+    if (remember) localStorage.setItem(KEY_STORE, k);
+    else localStorage.removeItem(KEY_STORE);
+    $("gkeyremember").checked = remember;
     $("gkey").value = "";
     setStatus(t("keySaved"));
   }
@@ -1164,6 +1169,7 @@ function publishState(now = false) {
       entries: entries.slice(start), cur: cur - start, total: entries.length,
       status: lastStatus, busy, vocab: vocab.slice(0, 300),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
+      serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
     };
     fetch(API + "/api/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: pairCode, state }) })
@@ -1207,9 +1213,7 @@ function askContext() {
   const e = entries[cur];
   if (!e) return {};
   const source = e.src === "auto" ? e.data.detectedLanguage : e.src;
-  // quien traduce al chino está aprendiendo chino: la respuesta va en el idioma de la interfaz
-  const answerLanguage = LingoChinese.isChineseLang(e.dst) ? (prefs.ui === "es" ? "Spanish" : "English") : e.dst;
-  return { original: e.data.original, translation: e.data.translation, sourceLanguage: source, targetLanguage: answerLanguage };
+  return { original: e.data.original, translation: e.data.translation, sourceLanguage: source, targetLanguage: e.dst };
 }
 function mountAsk() {
   $("askwrap").replaceChildren(Lingo.askBox({
