@@ -18,6 +18,7 @@
       close: "Close", on: "On", off: "Off", connected: "Connected · {code}", mainOffline: "Main screen offline · {code}", connecting: "Connecting…",
       lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", remove: "Remove", noMain: "The main screen is not connected.", sent: "Sent to the main screen",
       listen: "Listen", tapWord: "Tap a word for its meaning",
+      lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
     },
     es: {
       pairTitle: "Conectar con OpenEmuLingo", pairIntro: "Escribe el código que aparece en la pantalla principal: Menú → Segunda pantalla.", connect: "Conectar",
@@ -31,6 +32,7 @@
       close: "Cerrar", on: "Sí", off: "No", connected: "Conectado · {code}", mainOffline: "Pantalla principal desconectada · {code}", connecting: "Conectando…",
       lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", remove: "Quitar", noMain: "La pantalla principal no está conectada.", sent: "Enviado a la pantalla principal",
       listen: "Escuchar", tapWord: "Toca una palabra para ver su significado",
+      lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
     },
   };
   let state = null; // last state published by the main tab
@@ -412,8 +414,20 @@
   $("psettings").addEventListener("click", (e) => { if (e.target === $("psettings")) $("psettings").hidden = true; });
   $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; localStorage.removeItem("gbat-panel-code"); showPair(""); });
 
+  const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
+  function updateLanHint() {
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(LAN_HINT_KEY) === "1"; } catch {}
+    $("planhint").hidden = dismissed || !Lingo.isInsecureLan();
+  }
+  $("planhintx").addEventListener("click", () => {
+    try { localStorage.setItem(LAN_HINT_KEY, "1"); } catch {}
+    updateLanHint();
+  });
+
   applyT();
   applyPP();
+  updateLanHint();
   mountAsk();
   if (code) join(code); else showPair("");
 })();

@@ -1,6 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const https = require("node:https");
 const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
 const { startApp, postJSON, fakeFetch } = require("./helpers");
 
 test("serves the main page, the /panel route and static assets", async () => {
@@ -50,6 +55,8 @@ test("GET /api/network-info lists LAN URLs for the second screen", async () => {
     const j = await r.json();
     assert.equal(r.status, 200);
     const port = new URL(base).port;
+    assert.equal(j.scheme, "http");
+    assert.equal(j.https, false);
     assert.deepEqual(j.urls, [`http://192.168.1.50:${port}`]); // internal 127.0.0.1 is skipped
     assert.equal(j.url, `http://192.168.1.50:${port}`);
     assert.equal(j.panelPath, "/panel");
@@ -311,4 +318,56 @@ test("/api/word and /api/ask cache keys include provider and model", async () =>
     assert.notEqual(w2.json.meaning, w1.json.meaning);
     assert.equal(f.calls.length, 5);
   } finally { await close(); }
+});
+
+test("optional HTTPS_KEY / HTTPS_CERT starts an HTTPS listener and reports https:// in /api/network-info", async () => {
+  const { createApp } = require("../server");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oel-https-test-"));
+  const keyFile = path.join(tmpDir, "key.pem");
+  const certFile = path.join(tmpDir, "cert.pem");
+  try {
+    // Reject partial or unreadable config clearly
+    assert.throws(() => createApp({ env: { HTTPS_KEY: keyFile }, log: { error() {} } }), /Both HTTPS_KEY and HTTPS_CERT/);
+    assert.throws(() => createApp({ env: { HTTPS_CERT: certFile }, log: { error() {} } }), /Both HTTPS_KEY and HTTPS_CERT/);
+    assert.throws(() => createApp({ env: { HTTPS_KEY: keyFile, HTTPS_CERT: certFile }, log: { error() {} } }), /Could not read HTTPS_KEY/);
+
+    execFileSync("openssl", [
+      "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+      "-keyout", keyFile, "-out", certFile, "-days", "1", "-subj", "/CN=localhost",
+    ], { stdio: "ignore" });
+
+    // Readable key + missing cert throws clear error
+    assert.throws(() => createApp({ env: { HTTPS_KEY: keyFile, HTTPS_CERT: path.join(tmpDir, "missing.pem") }, log: { error() {} } }), /Could not read HTTPS_CERT/);
+
+    const app = createApp({
+      env: { HTTPS_KEY: keyFile, HTTPS_CERT: certFile },
+      log: { error() {} },
+      networkInterfaces: () => ({ en0: [{ family: "IPv4", address: "192.168.1.50", internal: false }] }),
+    });
+    await app.listen(0, "127.0.0.1");
+    try {
+      const port = app.server.address().port;
+      const getJson = (reqPath) => new Promise((resolve, reject) => {
+        https.get({ host: "127.0.0.1", port, path: reqPath, rejectUnauthorized: false }, (res) => {
+          let body = "";
+          res.on("data", (c) => (body += c));
+          res.on("end", () => resolve({ status: res.statusCode, json: JSON.parse(body) }));
+        }).on("error", reject);
+      });
+      const info = await getJson("/api/network-info");
+      assert.equal(info.status, 200);
+      assert.equal(info.json.scheme, "https");
+      assert.equal(info.json.https, true);
+      assert.deepEqual(info.json.urls, [`https://192.168.1.50:${port}`]);
+      assert.equal(info.json.url, `https://192.168.1.50:${port}`);
+
+      const health = await getJson("/api/health");
+      assert.equal(health.status, 200);
+      assert.deepEqual(health.json, { ok: true });
+    } finally {
+      await app.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

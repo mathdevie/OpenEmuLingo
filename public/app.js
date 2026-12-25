@@ -67,6 +67,7 @@ const I18N = {
     helpGeminiTitle: "Gemini API key needed", helpGeminiIntro: "The Gemini API is selected, but there is no valid key.",
     stepGeminiKey: "Get a free key in Google AI Studio.", stepGeminiKeyBtn: "Open AI Studio",
     stepGeminiPaste: "Paste it in Menu → AI & voice, or start the server with:", stepGeminiOllama: "Or switch the engine back to Ollama in Menu → AI & voice.",
+    lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -125,6 +126,7 @@ const I18N = {
     helpGeminiTitle: "Falta la clave de la API de Gemini", helpGeminiIntro: "Está elegida la API de Gemini, pero no hay una clave válida.",
     stepGeminiKey: "Consigue una clave gratis en Google AI Studio.", stepGeminiKeyBtn: "Abrir AI Studio",
     stepGeminiPaste: "Pégala en Menú → IA y voz, o inicia el servidor con:", stepGeminiOllama: "O vuelve a elegir Ollama en Menú → IA y voz.",
+    lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -577,7 +579,7 @@ class TranslationError extends Error {
   }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
+const uid = () => Lingo.uuid();
 
 function post(imageBase64, requestId, src, dst) {
   return fetch(API + "/api/translate", {
@@ -906,7 +908,7 @@ function helpStep(text, { cmd, link, note } = {}) {
     const code = el("code", "", cmd);
     const b = el("button", "copy", t("copy"));
     b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(cmd); b.textContent = t("copied"); setTimeout(() => (b.textContent = t("copy")), 1500); } catch {}
+      if (await Lingo.copyText(cmd)) { b.textContent = t("copied"); setTimeout(() => (b.textContent = t("copy")), 1500); }
     });
     row.append(code, b);
     li.append(row);
@@ -1209,8 +1211,20 @@ function renderScreenInfo() {
 }
 $("newcode").addEventListener("click", () => startPairing(true));
 $("panelcopy").addEventListener("click", async (e) => {
-  try { await navigator.clipboard.writeText(panelLink()); e.target.textContent = t("copied"); setTimeout(() => (e.target.textContent = t("copy")), 1500); } catch {}
+  if (await Lingo.copyText(panelLink())) { e.target.textContent = t("copied"); setTimeout(() => (e.target.textContent = t("copy")), 1500); }
 });
+const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
+function updateLanHint() {
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(LAN_HINT_KEY) === "1"; } catch {}
+  const show = !dismissed && Lingo.isInsecureLan();
+  $("lanhint").hidden = !show;
+  $("lanhintmenu").hidden = !show;
+}
+document.querySelectorAll("[data-dismiss-lan]").forEach((b) => b.addEventListener("click", () => {
+  try { localStorage.setItem(LAN_HINT_KEY, "1"); } catch {}
+  updateLanHint();
+}));
 $("panelstat").addEventListener("click", () => { openMenu(); $("sect-screen").open = true; });
 $("gpstat").addEventListener("click", () => { openMenu(); $("sect-gamepad").open = true; });
 
@@ -1240,6 +1254,7 @@ applyPrefs(); // otra vez: ahora gba existe y puede recibir volumen y velocidad
 fillHotkeySelects();
 renderGamepad();
 renderScreenInfo();
+updateLanHint();
 mountAsk();
 gpad.start();
 loadConfig();

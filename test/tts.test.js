@@ -45,6 +45,12 @@ test("toPlayableAudio passes RIFF WAV intact without double-wrapping and wraps r
   assert.equal(outNoMime.type, "audio/wav");
   assert.equal(outNoMime.body.length, riff.length);
   assert.ok(outNoMime.body.equals(riff));
+  // Non-WAVE RIFF container (e.g. RIFF....WEBP) must NOT pass through as audio/wav
+  const webp = Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 1234", "latin1");
+  const wrappedWebp = toPlayableAudio(webp, "audio/wav");
+  assert.equal(wrappedWebp.type, "audio/wav");
+  assert.equal(wrappedWebp.body.length, 44 + webp.length);
+  assert.equal(wrappedWebp.body.subarray(8, 12).toString("ascii"), "WAVE");
   // Non-RIFF audio/wav or audio/pcm or audio/L16 gets a 44-byte WAV header
   assert.equal(toPlayableAudio(Buffer.alloc(10), "audio/L16;rate=24000").body.length, 54);
   assert.equal(toPlayableAudio(Buffer.alloc(10), "audio/pcm;rate=24000").body.length, 54);

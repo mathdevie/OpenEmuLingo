@@ -13,6 +13,7 @@
 //   POST /api/session, GET /api/events, POST /api/publish, POST /api/command   second-screen pairing + SSE sync
 //   GET  /panel           companion panel page
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -180,8 +181,9 @@ function normalize(raw, { sourceLanguage = "auto" } = {}) {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
       if (kind !== "speaker") {
-        const allowChinese = isZh(sourceLanguage) || isZh(detected)
-          || (sourceLanguage === "auto" && !Chinese.isJapaneseLang(detected) && !Chinese.isKoreanLang(detected) && Chinese.looksChinese(r.original));
+        const allowChinese = sourceLanguage !== "auto"
+          ? isZh(sourceLanguage)
+          : (isZh(detected) || (!Chinese.isJapaneseLang(detected) && !Chinese.isKoreanLang(detected) && Chinese.looksChinese(r.original)));
         const words = list(x?.words).map((p) => normWord(p, { chinese: allowChinese })).filter((p) => hasText(p.w)).slice(0, 80);
         const vocab = list(x?.vocab)
           .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
@@ -215,8 +217,28 @@ function normalize(raw, { sourceLanguage = "auto" } = {}) {
   };
 }
 
+// ---------------------------------------------------------------- optional HTTPS
+function loadTlsOptions(env = process.env) {
+  const keyPath = String(env.HTTPS_KEY || "").trim();
+  const certPath = String(env.HTTPS_CERT || "").trim();
+  if (!keyPath && !certPath) return null;
+  if (!keyPath || !certPath) {
+    throw new Error("Both HTTPS_KEY and HTTPS_CERT must be set to enable HTTPS.");
+  }
+  let key;
+  let cert;
+  try { key = fs.readFileSync(keyPath); }
+  catch (e) { throw new Error(`Could not read HTTPS_KEY (${keyPath}): ${e.message}`); }
+  try { cert = fs.readFileSync(certPath); }
+  catch (e) { throw new Error(`Could not read HTTPS_CERT (${certPath}): ${e.message}`); }
+  return { key, cert };
+}
+
 // ---------------------------------------------------------------- app
 function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, log = console } = {}) {
+  const tls = loadTlsOptions(env);
+  const isHttps = !!tls;
+  const scheme = isHttps ? "https" : "http";
   const config = createConfig(env);
   sessions = sessions || new Sessions();
   const ALLOWED = (env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
@@ -394,8 +416,8 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   }
   function networkInfo(host) {
     const ips = lanAddresses();
-    const urls = ips.map((x) => `http://${x.address}:${port}`);
-    return { host, port, hostname: os.hostname(), addresses: ips, urls, url: urls[0] || `http://localhost:${port}`, panelPath: "/panel" };
+    const urls = ips.map((x) => `${scheme}://${x.address}:${port}`);
+    return { host, port, scheme, https: isHttps, hostname: os.hostname(), addresses: ips, urls, url: urls[0] || `${scheme}://localhost:${port}`, panelPath: "/panel" };
   }
 
   // ---- HTTP plumbing
@@ -438,7 +460,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
   };
 
-  const server = http.createServer(async (req, res) => {
+  const handleRequest = async (req, res) => {
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }); res.end(JSON.stringify(obj)); };
     applyCors(req, res);
     if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -489,7 +511,9 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       const status = e.status === 429 ? 429 : e.status && e.status < 500 ? e.status : e.status === 503 ? 503 : 502;
       send(status, { error: e.message, code: e.code, model: e.model });
     }
-  });
+  };
+
+  const server = isHttps ? https.createServer(tls, handleRequest) : http.createServer(handleRequest);
 
   function listen(p = port, host = env.HOST || "0.0.0.0") {
     return new Promise((resolve, reject) => {
@@ -511,13 +535,15 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
 }
 
 if (require.main === module) {
-  const app = createApp();
+  let app;
+  try { app = createApp(); }
+  catch (e) { console.error("Could not start the server:", e.message); process.exit(1); }
   const host = process.env.HOST || "0.0.0.0";
   app.listen(Number(process.env.PORT) || 3000, host).then(() => {
     const c = app.config;
     const info = app.networkInfo(host);
     const keyNote = geminiKey(c) ? `set (${c.envKey ? "env" : "ui"})` : "not set";
-    console.log(`OpenEmuLingo  http://localhost:${info.port}  (provider: ${c.provider}, ${c.provider === "gemini" ? c.geminiModel : c.ollamaModel}; Gemini key: ${keyNote})`);
+    console.log(`OpenEmuLingo  ${info.scheme}://localhost:${info.port}  (provider: ${c.provider}, ${c.provider === "gemini" ? c.geminiModel : c.ollamaModel}; Gemini key: ${keyNote})`);
     if (host === "0.0.0.0" || host === "::") for (const u of info.urls) console.log(`  LAN:   ${u}   second screen: ${u}/panel`);
   }).catch((e) => {
     console.error("Could not start the server:", e.message);
@@ -525,4 +551,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, createConfig, publicConfig, updateConfig, buildPrompt, normalize, isJunk, stripSymbols };
+module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, buildPrompt, normalize, isJunk, stripSymbols };

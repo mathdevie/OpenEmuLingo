@@ -113,6 +113,23 @@ test("Japanese words keep furigana (k) and romaji (r), and macrons like tōkyō 
   }), { sourceLanguage: "Japanese" });
   assert.deepEqual(jpSign.regions[0].words[0], { w: "東京", g: "Tokyo", r: "tōkyō" });
   assert.equal(jpSign.regions[0].words[0].n, undefined);
+
+  // Nit #1 regression: explicit sourceLanguage="Japanese" wins even if model mislabels detectedLanguage="Chinese"
+  const jpMisdetected = normalize(JSON.stringify({
+    detectedLanguage: "Chinese",
+    confidence: 0.85,
+    regions: [{ kind: "dialogue", original: "東京", translation: "Tokyo", words: [{ w: "東京", g: "Tokyo", r: "tōkyō" }] }],
+  }), { sourceLanguage: "Japanese" });
+  assert.deepEqual(jpMisdetected.regions[0].words[0], { w: "東京", g: "Tokyo", r: "tōkyō" });
+  assert.equal(jpMisdetected.regions[0].words[0].n, undefined);
+
+  // While sourceLanguage="auto" + detectedLanguage="Chinese" still adds Chinese tone numbers
+  const autoZh = normalize(JSON.stringify({
+    detectedLanguage: "Chinese",
+    confidence: 0.9,
+    regions: [{ kind: "dialogue", original: "东京", translation: "Tokyo", words: [{ w: "东京", g: "Tokyo", r: "dōngjīng" }] }],
+  }), { sourceLanguage: "auto" });
+  assert.deepEqual(autoZh.regions[0].words[0], { w: "东京", g: "Tokyo", r: "dōng jīng", n: "dong1 jing1" });
 });
 
 test("prompts treat Chinese (Simplified/Traditional) as first-class languages", () => {

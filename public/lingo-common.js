@@ -27,6 +27,87 @@
   const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
   const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
 
+  // ---- Secure-context safe helpers (plain http:// LAN origins have isSecureContext === false)
+  function bytesToUuidV4(b) {
+    b[6] = (b[6] & 0x0f) | 0x40; // RFC 4122 version 4
+    b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant 1
+    let hex = "";
+    for (let i = 0; i < 16; i++) hex += b[i].toString(16).padStart(2, "0");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  function uuid() {
+    try {
+      const c = root.crypto || (typeof crypto !== "undefined" ? crypto : null);
+      if (c && typeof c.randomUUID === "function") return c.randomUUID();
+      if (c && typeof c.getRandomValues === "function") {
+        const b = new Uint8Array(16);
+        c.getRandomValues(b);
+        return bytesToUuidV4(b);
+      }
+    } catch {}
+    const b = new Uint8Array(16);
+    for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    return bytesToUuidV4(b);
+  }
+
+  async function copyText(text) {
+    const str = String(text ?? "");
+    try {
+      const nav = root.navigator || (typeof navigator !== "undefined" ? navigator : null);
+      if (root.isSecureContext !== false && nav && nav.clipboard && typeof nav.clipboard.writeText === "function") {
+        await nav.clipboard.writeText(str);
+        return true;
+      }
+    } catch {}
+    try {
+      const doc = root.document || (typeof document !== "undefined" ? document : null);
+      if (!doc || !doc.body || typeof doc.execCommand !== "function") return false;
+      const ta = doc.createElement("textarea");
+      ta.value = str;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+      doc.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      if (typeof ta.setSelectionRange === "function") ta.setSelectionRange(0, str.length);
+      const ok = !!doc.execCommand("copy");
+      doc.body.removeChild(ta);
+      return ok;
+    } catch { return false; }
+  }
+
+  function isLocalHost(host) {
+    const h = String(host || "").toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".localhost");
+  }
+
+  function isInsecureLan(win = root) {
+    try {
+      if (!win || win.isSecureContext !== false) return false;
+      const loc = win.location || {};
+      if (loc.protocol && loc.protocol !== "http:") return false;
+      return !isLocalHost(loc.hostname);
+    } catch { return false; }
+  }
+
+  // Safe feature detection for restricted APIs (never throws when isSecureContext === false or API is absent).
+  function capabilities(win = root) {
+    const nav = (win && win.navigator) || {};
+    const c = (win && win.crypto) || {};
+    const secure = !!(win && win.isSecureContext);
+    const has = (fn) => { try { return !!fn(); } catch { return false; } };
+    return {
+      secureContext: secure,
+      gamepad: has(() => typeof nav.getGamepads === "function"),
+      wakeLock: has(() => secure && !!nav.wakeLock && typeof nav.wakeLock.request === "function"),
+      serviceWorker: has(() => secure && !!nav.serviceWorker && typeof nav.serviceWorker.register === "function"),
+      storage: has(() => !!nav.storage && typeof nav.storage.persist === "function"),
+      subtle: has(() => secure && !!c.subtle),
+      clipboard: has(() => secure && !!nav.clipboard && typeof nav.clipboard.writeText === "function"),
+    };
+  }
+
   async function postJSON(path, body) {
     const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -221,5 +302,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, readingFor, toneText, toneReading, wordButton, exportAnki, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, readingFor, toneText, toneReading, wordButton, exportAnki, askBox };
 })(window);

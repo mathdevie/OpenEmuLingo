@@ -68,3 +68,88 @@ test("Lingo.createSpeaker reads updated voice and serverHasTts dynamically", asy
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.voice, "Puck");
 });
+
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+test("Lingo.uuid generates valid RFC 4122 v4 UUIDs with randomUUID, getRandomValues, and fallback", () => {
+  // 1) crypto.randomUUID present
+  const L1 = loadLingo({ crypto: { randomUUID: () => "12345678-1234-4123-8123-123456789abc" } });
+  assert.equal(L1.uuid(), "12345678-1234-4123-8123-123456789abc");
+
+  // 2) crypto.randomUUID undefined -> crypto.getRandomValues fallback
+  let grvCalled = 0;
+  const L2 = loadLingo({
+    crypto: {
+      getRandomValues(arr) {
+        grvCalled++;
+        for (let i = 0; i < arr.length; i++) arr[i] = (i * 17 + 5) & 0xff;
+        return arr;
+      },
+    },
+  });
+  const id2 = L2.uuid();
+  assert.equal(grvCalled, 1);
+  assert.match(id2, UUID_V4_RE);
+
+  // 3) no crypto at all -> non-throwing fallback still valid RFC 4122 v4
+  const L3 = loadLingo({ crypto: undefined });
+  const id3 = L3.uuid();
+  assert.match(id3, UUID_V4_RE);
+});
+
+test("Lingo.copyText uses navigator.clipboard in secure context and falls back to execCommand('copy')", async () => {
+  // 1) Secure context with navigator.clipboard.writeText
+  let written = "";
+  const L1 = loadLingo({
+    isSecureContext: true,
+    navigator: { clipboard: { writeText: async (s) => { written = s; } } },
+  });
+  assert.equal(await L1.copyText("http://192.168.1.20:3000/panel?code=K7QM"), true);
+  assert.equal(written, "http://192.168.1.20:3000/panel?code=K7QM");
+
+  // 2) Insecure LAN context where navigator.clipboard is undefined -> textarea + document.execCommand('copy')
+  const appended = [];
+  const removed = [];
+  let copiedVal = "";
+  const doc = {
+    body: {
+      appendChild(n) { appended.push(n); },
+      removeChild(n) { removed.push(n); },
+    },
+    createElement(tag) {
+      return {
+        tagName: tag, value: "", style: {}, attrs: {},
+        setAttribute(k, v) { this.attrs[k] = v; },
+        focus() {},
+        select() { copiedVal = this.value; },
+        setSelectionRange() {},
+      };
+    },
+    execCommand(cmd) { return cmd === "copy" && copiedVal.length > 0; },
+  };
+  const L2 = loadLingo({ isSecureContext: false, navigator: {}, document: doc });
+  assert.equal(await L2.copyText("node server.js"), true);
+  assert.equal(copiedVal, "node server.js");
+  assert.equal(appended.length, 1);
+  assert.equal(removed.length, 1);
+
+  // 3) Neither available -> returns false without throwing
+  const L3 = loadLingo({ isSecureContext: false, navigator: {}, document: {} });
+  assert.equal(await L3.copyText("nope"), false);
+});
+
+test("Lingo.isInsecureLan and Lingo.capabilities guard restricted APIs safely", () => {
+  const L1 = loadLingo({ isSecureContext: false, location: { protocol: "http:", hostname: "192.168.1.50" }, navigator: {}, crypto: {} });
+  assert.equal(L1.isInsecureLan(), true);
+  assert.deepEqual({ ...L1.capabilities() }, {
+    secureContext: false, gamepad: false, wakeLock: false, serviceWorker: false, storage: false, subtle: false, clipboard: false,
+  });
+
+  const L2 = loadLingo({ isSecureContext: false, location: { protocol: "http:", hostname: "localhost" }, navigator: {} });
+  assert.equal(L2.isInsecureLan(), false);
+
+  const L3 = loadLingo({ isSecureContext: true, location: { protocol: "https:", hostname: "192.168.1.50" }, navigator: { getGamepads: () => [] }, crypto: { subtle: {} } });
+  assert.equal(L3.isInsecureLan(), false);
+  assert.equal(L3.capabilities().gamepad, true);
+  assert.equal(L3.capabilities().subtle, true);
+});

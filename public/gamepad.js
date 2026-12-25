@@ -88,7 +88,11 @@
   //   onStatus({connected, id, name, mapping})
   class GamepadManager {
     constructor({ getPads, onKey = () => {}, onHotkey = () => {}, onStatus = () => {}, layout = "nintendo", hotkeys = DEFAULT_HOTKEYS } = {}) {
-      this.getPads = getPads || (() => (typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : []));
+      this.getPads = getPads || (() => {
+        try {
+          return typeof navigator !== "undefined" && typeof navigator.getGamepads === "function" ? (navigator.getGamepads() || []) : [];
+        } catch { return []; }
+      });
       this.onKey = onKey;
       this.onHotkey = onHotkey;
       this.onStatus = onStatus;

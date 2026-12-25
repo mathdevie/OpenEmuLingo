@@ -163,10 +163,14 @@ GameBoyAdvanceKeypad.prototype.pollGamepads = function() {};
 
 GameBoyAdvanceKeypad.prototype.pollGamepadsLegacy = function() {
 	var navigatorList = [];
-	if (navigator.webkitGetGamepads) {
-		navigatorList = navigator.webkitGetGamepads();
-	} else if (navigator.getGamepads) {
-		navigatorList = navigator.getGamepads();
+	try {
+		if (typeof navigator !== "undefined" && typeof navigator.webkitGetGamepads === "function") {
+			navigatorList = navigator.webkitGetGamepads() || [];
+		} else if (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function") {
+			navigatorList = navigator.getGamepads() || [];
+		}
+	} catch (e) {
+		navigatorList = [];
 	}
 
 	// Let's all give a shout out to Chrome for making us get the gamepads EVERY FRAME

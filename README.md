@@ -194,6 +194,39 @@ restarts, so you can bookmark the panel URL.
 | L2 (configurable) | Capture + translate |
 | R2 (configurable) | Replay voice |
 
+### LAN HTTPS setup (AYN Thor)
+
+Plain `http://192.168.x.x:3000` works on your LAN (UUID generation and copy-to-clipboard degrade gracefully), but
+browsers treat non-localhost `http://` as an **insecure context**, which restricts full Gamepad API access, Wake Lock,
+Service Workers, and PWA install. Pick one of these three setups on an AYN Thor:
+
+1. **Tailscale Serve (recommended):** Run `tailscale serve --bg 3000` on your host computer, then open
+   `https://<machine>.<tailnet>.ts.net` on the Thor. Tailscale provisions a trusted Let's Encrypt certificate
+   automatically (unlocking PWA install, Wake Lock, and Gamepad API) and works away from home too.
+2. **Offline LAN HTTPS (`mkcert` + `HTTPS_KEY` / `HTTPS_CERT`):**
+   - Generate a local CA and cert for your PC's LAN IP with [mkcert](https://github.com/FiloSottile/mkcert):
+     ```bash
+     mkcert -install
+     mkcert 192.168.1.20 localhost 127.0.0.1
+     ```
+   - Copy `rootCA.pem` (from `mkcert -CAROOT`) to the AYN Thor and install it in Android **Settings → Security →
+     Encryption & credentials → Install a certificate → CA certificate** so Chrome trusts the cert and allows Service
+     Workers / PWA install.
+   - Start OpenEmuLingo with HTTPS enabled (never commit certificates or private keys):
+     ```bash
+     HTTPS_KEY=./192.168.1.20+2-key.pem HTTPS_CERT=./192.168.1.20+2.pem node server.js
+     ```
+     `/api/network-info` and the startup log automatically switch to `https://` URLs.
+3. **Quick LAN testing (no cert setup):**
+   - In Chrome on the Thor, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add
+     `http://192.168.1.20:3000`, enable it, and relaunch Chrome; **or**
+   - Connect via USB and run `adb reverse tcp:3000 tcp:3000`, then open `http://localhost:3000` on the Thor
+     (`localhost` is always a secure context).
+
+> **Storage note:** Browser storage (`localStorage` and `IndexedDB` — save states, preferences, and saved vocabulary)
+> is isolated per origin, so data does **not** carry over automatically when switching from `http://` to `https://`.
+> Download your `.sav` and export your Anki vocabulary before switching origins.
+
 ## Gemini API (optional)
 
 Ollama is still the default and keeps working the same way. To use Google's Gemini API instead:
@@ -239,6 +272,8 @@ Environment variables, all optional:
 | --- | --- | --- |
 | `PORT` | `3000` | Web server port |
 | `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` = this computer only, no LAN/second screen) |
+| `HTTPS_KEY` | – | Optional path to a PEM private key file (requires `HTTPS_CERT`; switches server to HTTPS) |
+| `HTTPS_CERT` | – | Optional path to a PEM certificate file (requires `HTTPS_KEY`) |
 | `PROVIDER` | `ollama` | `ollama` or `gemini` (can also be changed in Menu → AI & voice) |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Vision model to use, e.g. `gemma4:e2b` for less memory |
