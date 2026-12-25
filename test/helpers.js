@@ -3,7 +3,8 @@ const http = require("http");
 const { createApp } = require("../server");
 
 async function startApp(opts = {}) {
-  const app = createApp({ log: { error() {} }, networkInterfaces: () => ({ en0: [{ family: "IPv4", address: "192.168.1.50", internal: false }], lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }] }), ...opts });
+  const env = { TTS_CACHE_DIR: "", ...(opts.env || {}) };
+  const app = createApp({ log: { error() {} }, networkInterfaces: () => ({ en0: [{ family: "IPv4", address: "192.168.1.50", internal: false }], lo0: [{ family: "IPv4", address: "127.0.0.1", internal: true }] }), ...opts, env });
   await app.listen(0, "127.0.0.1");
   const base = "http://127.0.0.1:" + app.server.address().port;
   return { app, base, close: () => app.close() };

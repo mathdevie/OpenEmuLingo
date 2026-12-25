@@ -25,7 +25,7 @@ test("serves the main page, the /panel route and static assets", async () => {
     r = await fetch(base + "/panel?code=ABCD");
     assert.equal(r.status, 200);
 
-    for (const f of ["/app.js", "/panel.js", "/gamepad.js", "/chinese.js", "/lingo-common.js", "/panel.css"]) {
+    for (const f of ["/app.js", "/panel.js", "/gamepad.js", "/chinese.js", "/roi.js", "/lingo-common.js", "/panel.css"]) {
       r = await fetch(base + f);
       assert.equal(r.status, 200, f);
       await r.arrayBuffer();
@@ -370,4 +370,56 @@ test("optional HTTPS_KEY / HTTPS_CERT starts an HTTPS listener and reports https
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("SHA-256 translation cache distinguishes identical-length/same-tail images, isolates params, and bounds entries", async () => {
+  const KEY = "AIzaFAKE_sha256_000000000000000000";
+  let n = 0;
+  const f = fakeFetch(() => {
+    n++;
+    return {
+      json: {
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ detectedLanguage: "English", confidence: 0.9, regions: [{ kind: "dialogue", original: "line-" + n, translation: "tr-" + n }] }) }] } }],
+      },
+    };
+  });
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: KEY }, translateCacheMax: 2, fetchImpl: f });
+  try {
+    const tail = "A".repeat(64);
+    const img1 = "1111" + tail;
+    const img2 = "2222" + tail; // same length & identical last 64 chars as img1!
+    const img3 = "3333" + tail;
+
+    // 1) img1 vs img2 -> distinct SHA-256 digest (cache miss, must call model twice)
+    const r1 = await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "English", targetLanguage: "Spanish", learn: true });
+    const r2 = await postJSON(base, "/api/translate", { imageBase64: img2, sourceLanguage: "English", targetLanguage: "Spanish", learn: true });
+    assert.equal(f.calls.length, 2);
+    assert.notEqual(r1.json.translation, r2.json.translation);
+
+    // 2) identical request -> cache hit (no new model call)
+    const r1Hit = await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "English", targetLanguage: "Spanish", learn: true });
+    assert.equal(f.calls.length, 2);
+    assert.equal(r1Hit.json.translation, r1.json.translation);
+
+    // 3) changing targetLanguage / sourceLanguage / learn / model -> cache misses
+    await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "English", targetLanguage: "French", learn: true });
+    assert.equal(f.calls.length, 3);
+    await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "auto", targetLanguage: "French", learn: true });
+    assert.equal(f.calls.length, 4);
+    await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "auto", targetLanguage: "French", learn: false });
+    assert.equal(f.calls.length, 5);
+    await postJSON(base, "/api/config", { geminiModel: "gemini-3.8-flash" });
+    await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "auto", targetLanguage: "French", learn: false });
+    assert.equal(f.calls.length, 6);
+
+    // 4) LRU eviction with translateCacheMax = 2:
+    // Fill cache with img2 then img3 (both on gemini-3.8-flash), then re-request img1 -> evicted, must miss!
+    await postJSON(base, "/api/translate", { imageBase64: img2, sourceLanguage: "auto", targetLanguage: "French", learn: false });
+    assert.equal(f.calls.length, 7);
+    await postJSON(base, "/api/translate", { imageBase64: img3, sourceLanguage: "auto", targetLanguage: "French", learn: false });
+    assert.equal(f.calls.length, 8);
+    // img1 was evicted when img3 was added (cap = 2: img2, img3)
+    await postJSON(base, "/api/translate", { imageBase64: img1, sourceLanguage: "auto", targetLanguage: "French", learn: false });
+    assert.equal(f.calls.length, 9);
+  } finally { await close(); }
 });

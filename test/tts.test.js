@@ -1,7 +1,11 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { startApp, postJSON, fakeFetch } = require("./helpers");
 const { pcmToWav, parsePcmMime, toPlayableAudio } = require("../lib/wav");
+const { TtsCache, ttsCacheKey } = require("../lib/tts-cache");
 const gemini = require("../lib/gemini");
 
 test("parsePcmMime reads rate/channels from Gemini's mime type and rejects zero", () => {
@@ -153,4 +157,79 @@ test("POST /api/tts surfaces Gemini failures as JSON errors", async () => {
     assert.equal(r.status, 502);
     assert.equal(r.json.code, "tts_empty");
   } finally { await close(); }
+});
+
+test("persistent disk TTS cache survives server restarts, evicts oldest, and recovers from corrupt/unwritable disk", async () => {
+  const KEY = "AIzaFAKE_tts_disk_00000000000000000";
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oel-tts-cache-"));
+  const cacheDir = path.join(tmpDir, "tts");
+  try {
+    // 1) Server #1 synthesizes & writes audio to disk
+    const f1 = fakeFetch(() => ttsWavReply());
+    const s1 = await startApp({ env: { GEMINI_API_KEY: KEY, TTS_CACHE_DIR: cacheDir }, fetchImpl: f1 });
+    try {
+      const r1 = await fetch(s1.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "你好，世界", language: "Chinese (Simplified)" }) });
+      assert.equal(r1.status, 200);
+      assert.equal(r1.headers.get("x-tts-cache"), "miss");
+      const b1 = Buffer.from(await r1.arrayBuffer());
+      assert.ok(b1.equals(WAV_RIFF));
+      assert.equal(f1.calls.length, 1);
+    } finally { await s1.close(); }
+
+    // 2) Fresh Server #2 with empty RAM loads from disk with zero Gemini calls
+    const f2 = fakeFetch(() => ttsWavReply());
+    const s2 = await startApp({ env: { GEMINI_API_KEY: KEY, TTS_CACHE_DIR: cacheDir }, fetchImpl: f2 });
+    try {
+      const r2 = await fetch(s2.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "你好，世界", language: "Chinese (Simplified)" }) });
+      assert.equal(r2.status, 200);
+      assert.equal(r2.headers.get("x-tts-cache"), "hit");
+      const b2 = Buffer.from(await r2.arrayBuffer());
+      assert.ok(b2.equals(WAV_RIFF));
+      assert.equal(f2.calls.length, 0);
+    } finally { await s2.close(); }
+
+    // 3) Corrupt disk file is discarded and falls back cleanly to synthesis
+    const key = ttsCacheKey({ text: "你好，世界", voice: "Kore", language: "Chinese (Simplified)", model: "gemini-3.8-flash-lite-tts", style: "" });
+    fs.writeFileSync(path.join(cacheDir, key + ".wav"), Buffer.from("CORRUPT_DATA"));
+    const f3 = fakeFetch(() => ttsWavReply());
+    const s3 = await startApp({ env: { GEMINI_API_KEY: KEY, TTS_CACHE_DIR: cacheDir }, fetchImpl: f3 });
+    try {
+      const r3 = await fetch(s3.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "你好，世界", language: "Chinese (Simplified)" }) });
+      assert.equal(r3.status, 200);
+      assert.equal(r3.headers.get("x-tts-cache"), "miss");
+      const b3 = Buffer.from(await r3.arrayBuffer());
+      assert.ok(b3.equals(WAV_RIFF));
+      assert.equal(f3.calls.length, 1);
+    } finally { await s3.close(); }
+
+    // 4) Unwritable disk cache path (pointing at an existing file) falls back gracefully without failing the request
+    const blockingFile = path.join(tmpDir, "not-a-dir");
+    fs.writeFileSync(blockingFile, "x");
+    const f4 = fakeFetch(() => ttsWavReply());
+    const s4 = await startApp({ env: { GEMINI_API_KEY: KEY, TTS_CACHE_DIR: blockingFile }, fetchImpl: f4 });
+    try {
+      const r4 = await fetch(s4.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Fallback test" }) });
+      assert.equal(r4.status, 200);
+      assert.ok(Buffer.from(await r4.arrayBuffer()).equals(WAV_RIFF));
+    } finally { await s4.close(); }
+
+    // 5) Eviction enforces maxEntries and maxBytes caps on disk
+    const evictDir = path.join(tmpDir, "evict");
+    const cache = new TtsCache({ dir: evictDir, maxEntries: 2, maxBytes: WAV_RIFF.length * 2 + 100 });
+    const k1 = ttsCacheKey({ text: "one", voice: "Kore", model: "m" });
+    const k2 = ttsCacheKey({ text: "two", voice: "Kore", model: "m" });
+    const k3 = ttsCacheKey({ text: "three", voice: "Kore", model: "m" });
+    cache.set(k1, { body: WAV_RIFF, type: "audio/wav" });
+    fs.utimesSync(path.join(evictDir, k1 + ".wav"), new Date(1000), new Date(1000));
+    cache.set(k2, { body: WAV_RIFF, type: "audio/wav" });
+    fs.utimesSync(path.join(evictDir, k2 + ".wav"), new Date(2000), new Date(2000));
+    cache.set(k3, { body: WAV_RIFF, type: "audio/wav" });
+    const files = fs.readdirSync(evictDir).filter((n) => n.endsWith(".wav"));
+    assert.equal(files.length, 2);
+    assert.equal(files.includes(k1 + ".wav"), false); // oldest evicted
+    assert.equal(files.includes(k2 + ".wav"), true);
+    assert.equal(files.includes(k3 + ".wav"), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

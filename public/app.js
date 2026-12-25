@@ -68,6 +68,8 @@ const I18N = {
     stepGeminiKey: "Get a free key in Google AI Studio.", stepGeminiKeyBtn: "Open AI Studio",
     stepGeminiPaste: "Paste it in Menu → AI & voice, or start the server with:", stepGeminiOllama: "Or switch the engine back to Ollama in Menu → AI & voice.",
     lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
+    roiTitle: "Textbox crop (ROI)", roiPreset: "Capture area", roiFull: "Full Screen", roiBottom: "Bottom Dialog", roiTop: "Top Dialog", roiCustom: "Custom", roiReset: "Reset",
+    roiHint: "Crop the 240×160 GBA frame to the dialog box for faster, cleaner OCR. Invalid bounds fall back to Full Screen.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -127,6 +129,8 @@ const I18N = {
     stepGeminiKey: "Consigue una clave gratis en Google AI Studio.", stepGeminiKeyBtn: "Abrir AI Studio",
     stepGeminiPaste: "Pégala en Menú → IA y voz, o inicia el servidor con:", stepGeminiOllama: "O vuelve a elegir Ollama en Menú → IA y voz.",
     lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
+    roiTitle: "Recorte de diálogo (ROI)", roiPreset: "Zona de captura", roiFull: "Pantalla completa", roiBottom: "Diálogo inferior", roiTop: "Diálogo superior", roiCustom: "Personalizado", roiReset: "Restablecer",
+    roiHint: "Recorta el cuadro GBA de 240×160 al cuadro de diálogo para un OCR más rápido y preciso. Si los límites no son válidos se usa pantalla completa.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -225,6 +229,7 @@ function unlockAudio() {
 const DEFAULTS = {
   ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside",
   side: true, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
+  roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
 };
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
@@ -287,12 +292,14 @@ function setPref(k, v) {
     renderGamepad();
     renderConfig();
     renderScreenInfo();
+    renderRoi();
     mountAsk();
     if (!busy) setStatus(t("ready"));
   }
   applyPrefs();
   if (k === "gloss" || k === "zh" || k === "ja" || k === "tones") renderEntry(); // cambian el aspecto de la tarjeta actual
   if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay } });
+  if (k === "roiPreset" || k === "roiCustom") renderRoi();
   publishState();
 }
 
@@ -410,11 +417,13 @@ function openMenu() {
   $("menutitle").textContent = romName || "OpenEmuLingo";
   syncRun();
   refreshStateInfo();
+  if (typeof renderRoi === "function") renderRoi();
 }
 function closeMenu() {
   menuOpen = false;
   $("menu").hidden = true;
   syncRun();
+  if (typeof renderRoi === "function") renderRoi();
   canvas.focus();
 }
 $("menubtn").addEventListener("click", () => (menuOpen ? closeMenu() : openMenu()));
@@ -554,15 +563,51 @@ $("menusave").addEventListener("click", async () => { await saveManual(); refres
 $("menuload").addEventListener("click", loadManual);
 $("restart").addEventListener("click", restartGame);
 
-// ---------- Captura ----------
+// ---------- Captura (con recorte ROI opcional) ----------
+function currentRoi() {
+  return LingoRoi.resolveRoi({ preset: prefs.roiPreset, custom: prefs.roiCustom });
+}
+function renderRoi() {
+  const r = currentRoi();
+  const isFull = LingoRoi.isFull(r);
+  const labelKey = prefs.roiPreset === "bottom" ? "roiBottom" : prefs.roiPreset === "top" ? "roiTop" : prefs.roiPreset === "custom" ? "roiCustom" : "roiFull";
+  $("roiinfo").textContent = isFull ? t("roiFull") : `${t(labelKey)} · ${r.w}×${r.h}`;
+  $("roicustom").hidden = prefs.roiPreset !== "custom";
+  const c = LingoRoi.clampRoi(prefs.roiCustom) || LingoRoi.PRESETS.bottom;
+  if ($("roix") && document.activeElement !== $("roix")) $("roix").value = c.x;
+  if ($("roiy") && document.activeElement !== $("roiy")) $("roiy").value = c.y;
+  if ($("roiw") && document.activeElement !== $("roiw")) $("roiw").value = c.w;
+  if ($("roih") && document.activeElement !== $("roih")) $("roih").value = c.h;
+  const ov = $("roioverlay");
+  const box = $("roibox");
+  const showBox = !isFull || (menuOpen && prefs.roiPreset === "custom");
+  ov.hidden = !showBox;
+  if (showBox) {
+    box.style.left = (r.x / LingoRoi.GBA_W) * 100 + "%";
+    box.style.top = (r.y / LingoRoi.GBA_H) * 100 + "%";
+    box.style.width = (r.w / LingoRoi.GBA_W) * 100 + "%";
+    box.style.height = (r.h / LingoRoi.GBA_H) * 100 + "%";
+  }
+}
+for (const id of ["roix", "roiy", "roiw", "roih"]) {
+  $(id).addEventListener("change", () => {
+    const next = LingoRoi.clampRoi({
+      x: $("roix").value,
+      y: $("roiy").value,
+      w: $("roiw").value,
+      h: $("roih").value,
+    });
+    if (next) setPref("roiCustom", next);
+    else renderRoi();
+  });
+}
+$("roireset").addEventListener("click", () => {
+  prefs.roiCustom = { ...LingoRoi.PRESETS.bottom };
+  setPref("roiPreset", "full");
+});
+
 function captureScreen() {
-  const src = frameCanvas;
-  const out = document.createElement("canvas");
-  out.width = 720; // 3x entero => píxeles nítidos para el OCR
-  out.height = 480;
-  const ctx = out.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(src, 0, 0, out.width, out.height);
+  const { canvas: out } = LingoRoi.cropCanvas(frameCanvas, { preset: prefs.roiPreset, custom: prefs.roiCustom }, { scale: 3 });
   return out.toDataURL("image/png");
 }
 
@@ -1254,6 +1299,7 @@ applyPrefs(); // otra vez: ahora gba existe y puede recibir volumen y velocidad
 fillHotkeySelects();
 renderGamepad();
 renderScreenInfo();
+renderRoi();
 updateLanHint();
 mountAsk();
 gpad.start();

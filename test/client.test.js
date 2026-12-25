@@ -133,7 +133,29 @@ test("Lingo.copyText uses navigator.clipboard in secure context and falls back t
   assert.equal(appended.length, 1);
   assert.equal(removed.length, 1);
 
-  // 3) Neither available -> returns false without throwing
+  // 3) execCommand('copy') throws -> still removes the temporary <textarea> in finally and returns false
+  const appendedThrow = [];
+  const removedThrow = [];
+  const docThrow = {
+    body: {
+      appendChild(n) { appendedThrow.push(n); },
+      removeChild(n) { removedThrow.push(n); },
+    },
+    createElement(tag) {
+      return {
+        tagName: tag, value: "", style: {},
+        setAttribute() {}, focus() {}, select() {}, setSelectionRange() {},
+      };
+    },
+    execCommand() { throw new Error("copy blocked"); },
+  };
+  const LThrow = loadLingo({ isSecureContext: false, navigator: {}, document: docThrow });
+  assert.equal(await LThrow.copyText("should clean up"), false);
+  assert.equal(appendedThrow.length, 1);
+  assert.equal(removedThrow.length, 1);
+  assert.equal(removedThrow[0], appendedThrow[0]);
+
+  // 4) Neither available -> returns false without throwing
   const L3 = loadLingo({ isSecureContext: false, navigator: {}, document: {} });
   assert.equal(await L3.copyText("nope"), false);
 });

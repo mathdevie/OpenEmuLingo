@@ -1,0 +1,64 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const Roi = require("../public/roi.js");
+
+test("ROI presets cover Full Screen, Bottom Dialog (~38%), and Top Dialog (~38%)", () => {
+  assert.deepEqual(Roi.resolveRoi({ preset: "full" }), { x: 0, y: 0, w: 240, h: 160 });
+  assert.deepEqual(Roi.resolveRoi({ preset: "bottom" }), { x: 0, y: 99, w: 240, h: 61 });
+  assert.deepEqual(Roi.resolveRoi({ preset: "top" }), { x: 0, y: 0, w: 240, h: 61 });
+  assert.equal(Roi.isFull(Roi.PRESETS.full), true);
+  assert.equal(Roi.isFull(Roi.PRESETS.bottom), false);
+});
+
+test("clampRoi clamps custom bounds to 240x160 and rejects invalid/empty regions", () => {
+  assert.deepEqual(Roi.clampRoi({ x: 10, y: 100, w: 200, h: 50 }), { x: 10, y: 100, w: 200, h: 50 });
+  assert.deepEqual(Roi.clampRoi({ x: -10, y: 120, w: 500, h: 100 }), { x: 0, y: 120, w: 240, h: 40 });
+  assert.deepEqual(Roi.clampRoi({ x: 10.4, y: 99.6, w: 120.2, h: 40.7 }), { x: 10, y: 100, w: 120, h: 41 });
+  assert.equal(Roi.clampRoi(null), null);
+  assert.equal(Roi.clampRoi({ x: 0, y: 0, w: 0, h: 50 }), null);
+  assert.equal(Roi.clampRoi({ x: 0, y: 0, w: 10, h: 50 }), null); // narrower than MIN_W
+  assert.equal(Roi.clampRoi({ x: 0, y: 0, w: 50, h: 8 }), null); // shorter than MIN_H
+  assert.equal(Roi.clampRoi({ x: "abc", y: 0, w: 100, h: 50 }), null);
+});
+
+test("resolveRoi falls back safely to Full Screen when custom ROI is invalid or empty", () => {
+  assert.deepEqual(Roi.resolveRoi({ preset: "custom", custom: { x: 0, y: 0, w: 0, h: 0 } }), { x: 0, y: 0, w: 240, h: 160 });
+  assert.deepEqual(Roi.resolveRoi({ preset: "custom", custom: null }), { x: 0, y: 0, w: 240, h: 160 });
+  assert.deepEqual(Roi.resolveRoi({ preset: "unknown" }), { x: 0, y: 0, w: 240, h: 160 });
+  assert.deepEqual(Roi.resolveRoi({ preset: "custom", custom: { x: 8, y: 96, w: 224, h: 56 } }), { x: 8, y: 96, w: 224, h: 56 });
+});
+
+test("cropCanvas crops source canvas to clamped ROI at 3x scale with pixel-crisp smoothing off", () => {
+  const draws = [];
+  const makeCanvas = () => ({
+    width: 0,
+    height: 0,
+    getContext() {
+      return {
+        imageSmoothingEnabled: true,
+        drawImage(...args) { draws.push({ smoothing: this.imageSmoothingEnabled, args }); },
+      };
+    },
+  });
+  const src = { tag: "gba-frame" };
+
+  const full = Roi.cropCanvas(src, { preset: "full" }, { scale: 3, createCanvas: makeCanvas });
+  assert.equal(full.width, 720);
+  assert.equal(full.height, 480);
+  assert.deepEqual(draws[0], { smoothing: false, args: [src, 0, 0, 240, 160, 0, 0, 720, 480] });
+
+  const bottom = Roi.cropCanvas(src, { preset: "bottom" }, { scale: 3, createCanvas: makeCanvas });
+  assert.equal(bottom.width, 720);
+  assert.equal(bottom.height, 183);
+  assert.deepEqual(draws[1], { smoothing: false, args: [src, 0, 99, 240, 61, 0, 0, 720, 183] });
+
+  const custom = Roi.cropCanvas(src, { preset: "custom", custom: { x: 20, y: 100, w: 200, h: 50 } }, { scale: 3, createCanvas: makeCanvas });
+  assert.equal(custom.width, 600);
+  assert.equal(custom.height, 150);
+  assert.deepEqual(draws[2], { smoothing: false, args: [src, 20, 100, 200, 50, 0, 0, 600, 150] });
+
+  // Invalid custom ROI falls back to full 720x480
+  const fallback = Roi.cropCanvas(src, { preset: "custom", custom: { x: 0, y: 0, w: -5, h: 50 } }, { scale: 3, createCanvas: makeCanvas });
+  assert.equal(fallback.width, 720);
+  assert.equal(fallback.height, 480);
+});

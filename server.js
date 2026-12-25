@@ -12,6 +12,7 @@
 //   GET  /api/network-info  LAN URLs for the second screen (AYN Thor bottom screen, phone, tablet)
 //   POST /api/session, GET /api/events, POST /api/publish, POST /api/command   second-screen pairing + SSE sync
 //   GET  /panel           companion panel page
+const crypto = require("crypto");
 const http = require("http");
 const https = require("https");
 const fs = require("fs");
@@ -19,6 +20,7 @@ const os = require("os");
 const path = require("path");
 const { Sessions, isValidCode, normalizeCode } = require("./lib/sessions");
 const gemini = require("./lib/gemini");
+const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
 
 const PUBLIC = path.join(__dirname, "public");
@@ -234,13 +236,26 @@ function loadTlsOptions(env = process.env) {
   return { key, cert };
 }
 
+function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provider, model }) {
+  return crypto.createHash("sha256")
+    .update(JSON.stringify({ v: 1, provider, model, sourceLanguage, targetLanguage, learn: !!learn }))
+    .update("\0")
+    .update(b64)
+    .digest("hex");
+}
+
 // ---------------------------------------------------------------- app
-function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, log = console } = {}) {
+function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, ttsCache, translateCacheMax = 200, log = console } = {}) {
   const tls = loadTlsOptions(env);
   const isHttps = !!tls;
   const scheme = isHttps ? "https" : "http";
   const config = createConfig(env);
   sessions = sessions || new Sessions();
+  ttsCache = ttsCache || new TtsCache({
+    dir: env.TTS_CACHE_DIR !== undefined ? env.TTS_CACHE_DIR : path.join(__dirname, ".cache", "tts"),
+    maxEntries: Number(env.TTS_CACHE_MAX_ENTRIES) || 200,
+    maxBytes: Number(env.TTS_CACHE_MAX_BYTES) || 64 * 1024 * 1024,
+  });
   const ALLOWED = (env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
   let port = Number(env.PORT) || 3000;
 
@@ -274,8 +289,9 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
   const callGemini = (b64, prompt) => gemini.generate({ key: geminiKey(config), model: config.geminiModel, prompt, imageBase64: b64, fetchImpl });
   const callModel = (b64, prompt) => (config.provider === "gemini" ? callGemini(b64, prompt) : callOllama(b64, prompt));
 
-  // ---- /api/translate (cached per image; an empty result isn't cached so it can be retried)
+  // ---- /api/translate (SHA-256 content-hash LRU cache; empty results aren't cached so they can be retried)
   const byImage = new Map();
+  const maxImageCache = Math.max(1, Number(translateCacheMax) || 200);
   async function handleTranslate(body) {
     const { imageBase64, sourceLanguage = "auto", targetLanguage = "English" } = body;
     const learn = body.learn === true;
@@ -284,11 +300,18 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     const dst = String(targetLanguage).slice(0, 40);
     const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
     const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
-    const key = [b64.length, b64.slice(-64), src, dst, learn, config.provider, model].join(":");
-    if (byImage.has(key)) return byImage.get(key);
+    const key = translateCacheKey({ b64, sourceLanguage: src, targetLanguage: dst, learn, provider: config.provider, model });
+    if (byImage.has(key)) {
+      const hit = byImage.get(key);
+      byImage.delete(key);
+      byImage.set(key, hit);
+      return hit;
+    }
     const out = normalize(await callModel(b64, buildPrompt(src, dst, learn)), { sourceLanguage: src });
-    if (out.regions.length > 0) byImage.set(key, out);
-    if (byImage.size > 200) byImage.delete(byImage.keys().next().value);
+    if (out.regions.length > 0) {
+      byImage.set(key, out);
+      while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);
+    }
     return out;
   }
 
@@ -376,28 +399,19 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     return out;
   }
 
-  // ---- /api/tts: Gemini native audio, cached in memory (count + bytes bounded)
-  const byTts = new Map();
-  let ttsBytes = 0;
+  // ---- /api/tts: Gemini native audio, cached in memory + bounded disk cache
   async function handleTts(body) {
     const text = stripSymbols(body.text).slice(0, 1000);
     if (!text || !hasText(text)) throw Object.assign(new Error("text required"), { status: 400 });
     if (!geminiKey(config)) throw Object.assign(new Error("Gemini TTS needs a Gemini API key; using the browser voice instead."), { status: 503, code: "tts_unavailable" });
     const voice = gemini.TTS_VOICES.includes(body.voice) ? body.voice : config.ttsVoice;
-    const key = [voice, config.ttsModel, text].join("|");
-    if (byTts.has(key)) {
-      const hit = byTts.get(key);
-      byTts.delete(key); byTts.set(key, hit); // LRU refresh
-      return { ...hit, cached: true };
-    }
+    const language = clean(body.language, 40);
+    const style = clean(body.style, 80);
+    const key = ttsCacheKey({ text, voice, language, model: config.ttsModel, style });
+    const cached = ttsCache.get(key);
+    if (cached) return { ...cached, cached: true };
     const audio = await gemini.tts({ key: geminiKey(config), text, voice, model: config.ttsModel, fetchImpl });
-    byTts.set(key, audio);
-    ttsBytes += audio.body.length;
-    while (byTts.size > 150 || ttsBytes > 40e6) {
-      const [k, v] = byTts.entries().next().value;
-      byTts.delete(k);
-      ttsBytes -= v.body.length;
-    }
+    ttsCache.set(key, audio);
     return { ...audio, cached: false };
   }
 
@@ -531,7 +545,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     return new Promise((resolve) => server.close(() => resolve()));
   }
 
-  return { server, listen, close, config, sessions, networkInfo, handlers: { handleTranslate, handleWord, handleAsk, handleTts } };
+  return { server, listen, close, config, sessions, ttsCache, networkInfo, handlers: { handleTranslate, handleWord, handleAsk, handleTts } };
 }
 
 if (require.main === module) {
@@ -551,4 +565,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, buildPrompt, normalize, isJunk, stripSymbols };
+module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, translateCacheKey, buildPrompt, normalize, isJunk, stripSymbols };

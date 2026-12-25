@@ -68,12 +68,14 @@
       ta.setAttribute("readonly", "");
       ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
       doc.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      if (typeof ta.setSelectionRange === "function") ta.setSelectionRange(0, str.length);
-      const ok = !!doc.execCommand("copy");
-      doc.body.removeChild(ta);
-      return ok;
+      try {
+        ta.focus();
+        ta.select();
+        if (typeof ta.setSelectionRange === "function") ta.setSelectionRange(0, str.length);
+        return !!doc.execCommand("copy");
+      } finally {
+        doc.body.removeChild(ta);
+      }
     } catch { return false; }
   }
 

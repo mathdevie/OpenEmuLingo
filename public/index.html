@@ -52,6 +52,7 @@
   <section class="screen-col">
     <div class="screen-wrap">
       <canvas id="screen" width="240" height="160"></canvas>
+      <div id="roioverlay" class="roi-overlay" hidden aria-hidden="true"><div id="roibox" class="roi-box"></div></div>
       <div id="boost" class="boost" hidden>▶▶ 2×</div>
       <label id="empty" for="rom"><span data-i18n="empty1"></span><br><small data-i18n="empty2"></small></label>
     </div>
@@ -197,6 +198,27 @@
         <div class="row"><span data-i18n="japaneseAid"></span>
           <div class="seg" data-pref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-i18n="off"></button></div></div>
       </details>
+
+      <details class="sect" id="sect-roi">
+        <summary><span>✂️ <span data-i18n="roiTitle"></span></span> <small id="roiinfo"></small></summary>
+        <div class="row"><span data-i18n="roiPreset"></span>
+          <div class="seg" data-pref="roiPreset">
+            <button data-val="full" data-i18n="roiFull"></button>
+            <button data-val="bottom" data-i18n="roiBottom"></button>
+            <button data-val="top" data-i18n="roiTop"></button>
+            <button data-val="custom" data-i18n="roiCustom"></button>
+          </div></div>
+        <div id="roicustom" class="row col" hidden>
+          <div class="roi-grid">
+            <label><span>X</span><input id="roix" type="number" min="0" max="224" step="1"></label>
+            <label><span>Y</span><input id="roiy" type="number" min="0" max="148" step="1"></label>
+            <label><span>W</span><input id="roiw" type="number" min="16" max="240" step="1"></label>
+            <label><span>H</span><input id="roih" type="number" min="12" max="160" step="1"></label>
+            <button id="roireset" class="btn sm" type="button" data-i18n="roiReset"></button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="roiHint"></p>
+      </details>
     </div>
   </section>
 
@@ -253,6 +275,7 @@
 </footer>
 <script src="chinese.js?v=__V__"></script>
 <script src="gamepad.js?v=__V__"></script>
+<script src="roi.js?v=__V__"></script>
 <script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
