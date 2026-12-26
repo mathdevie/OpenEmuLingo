@@ -497,6 +497,7 @@
     if (wrap.dataset.lang === lang()) return;
     wrap.dataset.lang = lang();
     wrap.replaceChildren(Lingo.askBox({
+      inputId: "paskinput",
       getContext: () => {
         const e = viewed();
         if (!e) return {};

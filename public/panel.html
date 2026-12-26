@@ -21,7 +21,7 @@
   <h1 data-t="pairTitle"></h1>
   <p data-t="pairIntro"></p>
   <form id="pairform" class="pairform" autocomplete="off">
-    <input id="pairinput" maxlength="6" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM" aria-label="Pairing code">
+    <input id="pairinput" name="pairCode" maxlength="6" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM" aria-label="Pairing code">
     <button class="btn primary" type="submit" data-t="connect"></button>
   </form>
   <p id="pairerr" class="pairerr" hidden></p>
@@ -70,9 +70,9 @@
         <details class="ankicfg" id="pankicfg">
           <summary data-t="ankiConnectSettings"></summary>
           <div class="ac-grid">
-            <label><span data-t="acUrl"></span><input id="pacurl" type="url" placeholder="http://127.0.0.1:8765"></label>
-            <label><span data-t="acDeck"></span><input id="pacdeck" type="text" placeholder="OpenEmuLingo"></label>
-            <label><span data-t="acModel"></span><input id="pacmodel" type="text" placeholder="Basic"></label>
+            <label><span data-t="acUrl"></span><input id="pacurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
+            <label><span data-t="acDeck"></span><input id="pacdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
+            <label><span data-t="acModel"></span><input id="pacmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
           </div>
           <p class="hint" data-t="acHint"></p>
         </details>

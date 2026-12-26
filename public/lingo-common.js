@@ -306,12 +306,15 @@
   }
 
   // ---- Tutor Q&A box (POST /api/ask)
-  function askBox({ getContext, labels = {} }) {
+  function askBox({ getContext, labels = {}, inputId = "askinput" }) {
     const box = el("form", "ask");
     const input = el("input");
     input.type = "text";
+    input.id = inputId;
+    input.name = inputId;
     input.maxLength = 500;
     input.placeholder = labels.placeholder || "Ask about this dialogue…";
+    input.setAttribute("aria-label", input.placeholder);
     input.setAttribute("enterkeyhint", "send");
     const btn = el("button", "btn", labels.ask || "Ask");
     btn.type = "submit";

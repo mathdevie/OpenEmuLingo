@@ -334,3 +334,96 @@ test("importBundle uses quota-safe vocab persistence and never misreports succes
   assert.equal(fullRes.ok, false);
   assert.match(fullRes.error, /storage full/i);
 });
+
+test("importBundle keeps gbat-pair and active pairCode consistent via preservePairCode (Nit #1)", async () => {
+  const incoming = {
+    schemaVersion: 1,
+    app: "OpenEmuLingo",
+    vocab: [],
+    history: [],
+    settings: { prefs: { ui: "en" }, pairCode: "K7QM" },
+    saves: { sram: [], states: [] },
+  };
+
+  // 1) Active session code "B8JK" preserved -> localStorage["gbat-pair"] stays "B8JK" (no divergence from live SSE session)
+  const liveStorage = makeStorage({ "gbat-pair": "B8JK" });
+  const liveRes = await Backup.importBundle(incoming, {
+    mode: "replace",
+    storage: liveStorage,
+    statesStore: makeStatesStore(),
+    preservePairCode: "B8JK",
+  });
+  assert.equal(liveRes.ok, true);
+  assert.equal(liveRes.pairCode, "B8JK");
+  assert.equal(liveStorage.getItem("gbat-pair"), "B8JK");
+
+  // 2) No active session code -> bundle's pairCode "K7QM" is restored cleanly
+  const coldStorage = makeStorage();
+  const coldRes = await Backup.importBundle(incoming, {
+    mode: "merge",
+    storage: coldStorage,
+    statesStore: makeStatesStore(),
+    preservePairCode: "",
+  });
+  assert.equal(coldRes.ok, true);
+  assert.equal(coldRes.pairCode, "K7QM");
+  assert.equal(coldStorage.getItem("gbat-pair"), "K7QM");
+});
+
+test("pickAllowed validates enums, numeric ranges, ROI bounds, and URL shapes on import (Nit #2)", async () => {
+  const dirtyPrefs = {
+    ui: "fr", // invalid enum (only en/es)
+    src: "Klingon", // invalid enum
+    dst: "English", // valid
+    theme: "neon", // invalid enum
+    panel: "floating", // invalid enum
+    gpLayout: "atari", // invalid enum
+    hkTranslate: "Z99", // invalid enum
+    hkReplay: "R2", // valid
+    tts: "whisper", // invalid enum
+    zh: "bopomofo", // invalid enum
+    ja: "kanji", // invalid enum
+    roiPreset: "diagonal", // invalid enum
+    roiCustom: { x: -10, y: 0, w: 300, h: 10 }, // out of 240x160 bounds
+    speed: 99, // out of allowed speed set
+    text: -5, // out of [0.5, 2] range
+    sound: "yes", // wrong type (must be boolean)
+    tones: true, // valid boolean
+    acUrl: "javascript:alert(1)", // dangerous non-http(s) URL
+    acDeck: "   ", // blank string
+    acModel: "Basic\nInjected", // control char rejected
+  };
+  const clean = Backup.pickAllowed(dirtyPrefs, Backup.PREFS_ALLOWLIST);
+  assert.deepEqual(clean, { dst: "English", hkReplay: "R2", tones: true });
+
+  // Also test non-URL strings, file:// URLs, and NaN/Infinity
+  const badUrls = Backup.pickAllowed({ acUrl: "not-a-url", speed: Infinity, text: NaN }, Backup.PREFS_ALLOWLIST);
+  assert.deepEqual(badUrls, {});
+  const fileUrl = Backup.pickAllowed({ acUrl: "file:///etc/passwd" }, Backup.PREFS_ALLOWLIST);
+  assert.deepEqual(fileUrl, {});
+  const goodUrl = Backup.pickAllowed({ acUrl: "http://192.168.1.20:8765", speed: 2, text: 1.25, roiCustom: { x: 8, y: 96, w: 224, h: 60 } }, Backup.PREFS_ALLOWLIST);
+  assert.deepEqual(goodUrl, { acUrl: "http://192.168.1.20:8765", speed: 2, text: 1.25, roiCustom: { x: 8, y: 96, w: 224, h: 60 } });
+
+  // Invalid values in an imported bundle fall back safely to existing/default prefs without writing raw junk to localStorage
+  const storage = makeStorage({ "gbat-prefs": JSON.stringify({ ui: "es", speed: 1, text: 1, roiPreset: "bottom", acUrl: "http://127.0.0.1:8765" }) });
+  const res = await Backup.importBundle({
+    schemaVersion: 1,
+    app: "OpenEmuLingo",
+    vocab: [],
+    history: [],
+    settings: {
+      prefs: dirtyPrefs,
+      server: { provider: "openai", geminiModel: "bad model with spaces", ttsVoice: "123invalid" },
+    },
+    saves: { sram: [], states: [] },
+  }, { mode: "merge", storage, statesStore: makeStatesStore() });
+  assert.equal(res.ok, true);
+  const stored = JSON.parse(storage.getItem("gbat-prefs"));
+  assert.equal(stored.ui, "es");
+  assert.equal(stored.speed, 1);
+  assert.equal(stored.text, 1);
+  assert.equal(stored.roiPreset, "bottom");
+  assert.equal(stored.acUrl, "http://127.0.0.1:8765");
+  assert.equal(stored.dst, "English");
+  assert.deepEqual(res.serverSettings, {});
+});

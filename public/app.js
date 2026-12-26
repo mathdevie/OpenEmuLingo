@@ -699,11 +699,13 @@ $("backupimport").addEventListener("change", async (e) => {
       mode: backupMode,
       storage: localStorage,
       defaultPrefs: DEFAULTS,
+      preservePairCode: pairCode,
     });
     if (!res.ok) {
       setBackupStatus(t("backupErr", { err: res.error }), true);
       return;
     }
+    if (!pairCode && res.pairCode) pairCode = res.pairCode;
     vocab = res.vocab;
     vocabVer++;
     entries = res.history;
@@ -1518,6 +1520,7 @@ function askContext() {
 function mountAsk() {
   $("askwrap").replaceChildren(Lingo.askBox({
     getContext: askContext,
+    inputId: "askinput",
     labels: { placeholder: t("askPlaceholder"), ask: t("ask"), thinking: t("thinking"), offline: t("noServer", { url: API || location.origin }) },
   }));
 }

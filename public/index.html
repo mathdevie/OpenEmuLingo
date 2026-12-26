@@ -57,8 +57,8 @@
       <div id="boost" class="boost" hidden>▶▶ 2×</div>
       <label id="empty" for="rom"><span data-i18n="empty1"></span><br><small data-i18n="empty2"></small></label>
     </div>
-    <input id="rom" type="file" accept=".gba" hidden>
-    <input id="sav" type="file" accept=".sav" hidden>
+    <input id="rom" name="rom" type="file" accept=".gba" hidden>
+    <input id="sav" name="sav" type="file" accept=".sav" hidden>
 
     <div id="keybar" class="keybar">
       <span><kbd>Z</kbd><b class="dot">A</b></span>
@@ -163,8 +163,8 @@
         <summary><span>🎮 <span data-i18n="gamepad"></span></span> <small id="gpinfo"></small></summary>
         <div class="row"><span data-i18n="gpLayout"></span>
           <div class="seg" data-pref="gpLayout"><button data-val="nintendo">Nintendo</button><button data-val="xbox">Xbox</button></div></div>
-        <div class="row"><span data-i18n="hkTranslate"></span><select class="mini" data-pref-select="hkTranslate"></select></div>
-        <div class="row"><span data-i18n="hkReplay"></span><select class="mini" data-pref-select="hkReplay"></select></div>
+        <div class="row"><label for="hktranslate" data-i18n="hkTranslate"></label><select id="hktranslate" name="hkTranslate" class="mini" data-pref-select="hkTranslate"></select></div>
+        <div class="row"><label for="hkreplay" data-i18n="hkReplay"></label><select id="hkreplay" name="hkReplay" class="mini" data-pref-select="hkReplay"></select></div>
         <p class="hint" data-i18n="gpHint"></p>
       </details>
 
@@ -172,21 +172,21 @@
         <summary><span>🤖 <span data-i18n="aiVoice"></span></span> <small id="aiinfo"></small></summary>
         <div class="row"><span data-i18n="engine"></span>
           <div class="seg" id="provseg"><button data-prov="ollama">Ollama</button><button data-prov="gemini">Gemini API</button></div></div>
-        <div class="row col"><span><span data-i18n="geminiKey"></span> <small id="keyinfo"></small></span>
+        <div class="row col"><label for="gkey"><span data-i18n="geminiKey"></span> <small id="keyinfo"></small></label>
           <form class="keyrow" id="gkeyform" autocomplete="off">
-            <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="Gemini API key">
+            <input id="gkey" name="geminiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="Gemini API key">
             <button id="gkeysave" class="btn sm" type="submit" data-i18n="saveKey"></button>
             <button id="gkeyclear" class="btn sm" type="button" data-i18n="forgetKey"></button>
           </form>
-          <label class="check"><input type="checkbox" id="gkeyremember"> <span data-i18n="rememberKey"></span></label></div>
-        <div class="row"><span data-i18n="geminiModel"></span>
-          <span class="pairrow"><select class="mini" id="gmodel"></select><input id="gmodelcustom" class="mini" placeholder="model id" hidden></span></div>
+          <label class="check"><input type="checkbox" id="gkeyremember" name="geminiKeyRemember"> <span data-i18n="rememberKey"></span></label></div>
+        <div class="row"><label for="gmodel" data-i18n="geminiModel"></label>
+          <span class="pairrow"><select class="mini" id="gmodel" name="geminiModel"></select><input id="gmodelcustom" name="geminiModelCustom" class="mini" placeholder="model id" aria-label="Custom Gemini model" hidden></span></div>
         <div class="row"><span data-i18n="voiceEngine"></span>
           <div class="seg" data-pref="tts"><button data-val="auto" data-i18n="auto"></button><button data-val="gemini">Gemini</button><button data-val="browser" data-i18n="browserVoice"></button></div></div>
-        <div class="row"><span data-i18n="geminiTtsModel"></span>
-          <select class="mini" id="gttsmodel"></select></div>
-        <div class="row"><span data-i18n="geminiVoice"></span>
-          <span class="pairrow"><select class="mini" id="gvoice"></select><button id="voicetest" class="btn sm" data-i18n-title="listen">▶</button></span></div>
+        <div class="row"><label for="gttsmodel" data-i18n="geminiTtsModel"></label>
+          <select class="mini" id="gttsmodel" name="geminiTtsModel"></select></div>
+        <div class="row"><label for="gvoice" data-i18n="geminiVoice"></label>
+          <span class="pairrow"><select class="mini" id="gvoice" name="geminiVoice"></select><button id="voicetest" class="btn sm" data-i18n-title="listen">▶</button></span></div>
         <p class="hint" data-i18n="aiHint"></p>
       </details>
 
@@ -211,10 +211,10 @@
           </div></div>
         <div id="roicustom" class="row col" hidden>
           <div class="roi-grid">
-            <label><span>X</span><input id="roix" type="number" min="0" max="224" step="1"></label>
-            <label><span>Y</span><input id="roiy" type="number" min="0" max="148" step="1"></label>
-            <label><span>W</span><input id="roiw" type="number" min="16" max="240" step="1"></label>
-            <label><span>H</span><input id="roih" type="number" min="12" max="160" step="1"></label>
+            <label><span>X</span><input id="roix" name="roiX" type="number" min="0" max="224" step="1"></label>
+            <label><span>Y</span><input id="roiy" name="roiY" type="number" min="0" max="148" step="1"></label>
+            <label><span>W</span><input id="roiw" name="roiW" type="number" min="16" max="240" step="1"></label>
+            <label><span>H</span><input id="roih" name="roiH" type="number" min="12" max="160" step="1"></label>
             <button id="roireset" class="btn sm" type="button" data-i18n="roiReset"></button>
           </div>
         </div>
@@ -233,7 +233,7 @@
             <button id="backupexport" type="button" data-i18n="backupExport"></button>
             <label for="backupimport" data-i18n="backupImport"></label>
           </div></div>
-        <input id="backupimport" type="file" accept=".json,application/json" hidden>
+        <input id="backupimport" name="backupImport" type="file" accept=".json,application/json" hidden>
         <div id="backupstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
         <p class="hint" data-i18n="backupHint"></p>
       </details>
@@ -242,12 +242,12 @@
 
   <aside>
     <div class="opts">
-      <label><span data-i18n="from"></span> <select id="src">
+      <label><span data-i18n="from"></span> <select id="src" name="sourceLanguage">
         <option value="auto"></option><option value="Japanese"></option><option value="English"></option>
         <option value="Spanish"></option><option value="French"></option><option value="German"></option><option value="Italian"></option>
         <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
       </select></label>
-      <label><span data-i18n="to"></span> <select id="dst">
+      <label><span data-i18n="to"></span> <select id="dst" name="targetLanguage">
         <option value="Spanish"></option><option value="English"></option><option value="Japanese"></option>
         <option value="French"></option><option value="German"></option><option value="Italian"></option>
         <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
@@ -283,9 +283,9 @@
       <details class="ankicfg" id="ankicfg">
         <summary data-i18n="ankiConnectSettings"></summary>
         <div class="ac-grid">
-          <label><span data-i18n="acUrl"></span><input id="acurl" type="url" placeholder="http://127.0.0.1:8765"></label>
-          <label><span data-i18n="acDeck"></span><input id="acdeck" type="text" placeholder="OpenEmuLingo"></label>
-          <label><span data-i18n="acModel"></span><input id="acmodel" type="text" placeholder="Basic"></label>
+          <label><span data-i18n="acUrl"></span><input id="acurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
+          <label><span data-i18n="acDeck"></span><input id="acdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
+          <label><span data-i18n="acModel"></span><input id="acmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
         </div>
         <p class="hint" data-i18n="acHint"></p>
       </details>

@@ -23,8 +23,10 @@ No accounts, no subscriptions, no cloud required.
 - A help dialog explains how to start Ollama, download the model or run the server when something can't be reached
 - Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
 - Can be hosted on GitHub Pages, using your local server for the AI (see [below](#alternative-host-the-page-on-github-pages))
-- **AYN Thor ready**: built-in controls through the Gamepad API (Nintendo/Xbox layouts, analog stick, hotkeys for Translate and Replay voice) and a **dual-screen companion panel** (`/panel`) for the bottom screen, synced live over your LAN
-- **Gemini API** as a first-class option next to Ollama: translation, natural **Gemini TTS voice** (`/api/tts`, with Web Speech fallback) and a quick **tutor Q&A** about the current dialogue
+- **AYN Thor ready**: built-in controls through the Gamepad API (Nintendo/Xbox layouts, analog stick, L2/R2 analog axis trigger fallback, configurable hotkeys for Translate and Replay voice), 120 Hz-safe GBA frame pacing (`59.73 fps`), Android multi-resume handling, and a **dual-screen companion panel** (`/panel`) for the bottom screen synced live over SSE
+- **Textbox crop (ROI) & SHA-256 translation cache**: crop the 240×160 GBA frame to `Full Screen`, `Bottom Dialog`, `Top Dialog`, or custom bounds for faster, cleaner OCR, backed by a bounded content-hash cache
+- **Full backup & restore (`.json`)**: single-file origin migration for vocabulary, dialogue history, non-secret settings, and GBA saves/save states (Merge or Replace mode; API keys are never exported)
+- **Gemini API** as a first-class option next to Ollama: translation (`gemini-3.5-flash-lite` / `3.6` / `3.8`), natural **Gemini TTS voice** (`/api/tts`, WAV/PCM + bounded persistent disk cache, Web Speech fallback) and a quick **tutor Q&A** about the current dialogue
 - **Chinese (Simplified / Traditional)** as source and target languages: word segmentation, Pinyin with tone marks, tone colors and an optional Zhuyin view; furigana/romaji for Japanese
 
 ## Screenshots
@@ -179,11 +181,22 @@ screen for translations, glosses and vocabulary.
 The panel shows the live translation, the original text with tappable word glosses, Pinyin/Zhuyin with tone colors
 for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the top screen),
 **Replay voice** and **Save word**. It also has the dialogue history, a tutor box and Anki export. Sync uses
-Server-Sent Events plus small HTTP calls, with no npm dependencies. The pairing code stays the same across server
-restarts, so you can bookmark the panel URL.
+Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
+small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
+the panel URL.
+
+**Android Chrome & 120 Hz tips:**
+
+- The emulator uses a time-accumulated frame pacer (`59.73 fps`) so games run at normal speed even on 120 Hz screens.
+- In Android multi-window / multi-resume mode, tapping `/panel` on the bottom screen does **not** pause the GBA on the
+  top screen (a subtle focus hint appears until you tap the top screen again). On visibility/resume/online transitions,
+  both tabs automatically resync via `GET /api/session/:code` + `Last-Event-ID`.
+- Use **Menu → Textbox crop (ROI)** (`Full Screen`, `Bottom Dialog`, `Top Dialog`, or `Custom`) to send only the dialog
+  box to the vision model for faster, cleaner OCR. Identical frames hit a bounded SHA-256 translation cache on the server.
 
 **Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
-8BitDo...). Press a button once so the browser detects it. The 🎮 pill in the toolbar shows whether it's connected.
+8BitDo...), including Android controllers that expose L2/R2 triggers on analog axes (`0..1` or resting at `-1`) instead
+of digital buttons. Press a button once so the browser detects it. The 🎮 pill in the toolbar shows whether it's connected.
 
 | Gamepad | GBA / action |
 | --- | --- |
@@ -240,7 +253,8 @@ to move everything in one file:
    cards/history/saves and adds/enriches from the bundle) or **Replace** (overwrites from the bundle), and click
    **Import Backup**.
 3. OpenEmuLingo immediately reloads vocabulary, dialogue history, settings, textbox ROI, and saves, and syncs the
-   restored state to `/panel`.
+   restored state to `/panel`. If a pairing session is already active, its pairing code is preserved so any connected
+   `/panel` stays live; otherwise the backup's pairing code is restored.
 
 What is included:
 
@@ -312,8 +326,11 @@ OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/
      **File → Import…** (media columns stay empty for text-only TSV).
 3. **AnkiConnect (optional, on-demand only):**
    - Never called automatically — only runs when you click **AnkiConnect** in Saved vocabulary.
-   - Automatically ensures the target deck exists (`createDeck`) before uploading media (`storeMediaFile`) and notes
-     (`addNote`), and reports added, duplicate, and failed counts (with error details).
+   - Verifies the target note type (`modelNames`) and ensures the target deck exists (`createDeck`) before uploading
+     media (`storeMediaFile`) and notes (`addNote`), preventing orphaned media files and reporting added, duplicate,
+     and failed counts (with error details).
+   - *(Note: OpenEmuLingo exports `.zip`, `.tsv`, and optional AnkiConnect rather than binary `.apkg` SQLite databases
+     in order to maintain zero runtime npm dependencies.)*
    - **Desktop browser on the same PC:** use the default `http://127.0.0.1:8765` and add your OpenEmuLingo origin
      (e.g. `http://localhost:3000`) to AnkiConnect's `webCorsOriginList`.
    - **AYN Thor / phone on LAN:** in AnkiConnect's add-on config on your PC, set `"webBindAddress": "0.0.0.0"` and add
@@ -372,6 +389,23 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
   just press Translate again if you still see it.
 - **Text is cut off**: wait for the game to finish drawing the dialog before pressing Space.
 
+## How to try it
+
+1. **Local desktop (Ollama):**
+   ```bash
+   ollama pull gemma4:e4b
+   node server.js
+   ```
+   Open <http://localhost:3000>, load a `.gba` ROM you legally own, and press **Space** (or **Translate**).
+2. **LAN / AYN Thor dual screen:**
+   - Start `node server.js` (or with `HTTPS_KEY` + `HTTPS_CERT` / `tailscale serve --bg 3000` for secure-context LAN HTTPS).
+   - Open the printed LAN URL on the top screen and `/panel?code=<CODE>` (from **Menu → Second screen**) on the bottom screen.
+3. **Optional Gemini API (cloud vision + native TTS + tutor):**
+   ```bash
+   PROVIDER=gemini GEMINI_API_KEY=your_key node server.js
+   ```
+   Or start `node server.js` without env vars and enter a key in **Menu → AI & voice**.
+
 ## Tests
 
 ```bash
@@ -379,21 +413,34 @@ npm test          # = node --test (no dependencies to install)
 npm run check     # syntax check of the server and browser scripts
 ```
 
-The tests cover the server routes, `/panel` pairing and SSE sync, Gemini request building, PCM-to-WAV TTS handling and
-caching, Chinese parsing (Pinyin, tone numbers, Zhuyin) and the gamepad mapping. The Gemini API and Ollama are
-replaced by fakes, so no key or network is needed.
+### Verified vs. Untested
+
+- **Verified automatically (Node `node --test` + Chrome DevTools browser E2E with local mocks and a synthetic ARM-loop test ROM):**
+  - Server HTTP/HTTPS routes, CORS, input validation, SHA-256 translation cache, `/panel` pairing and SSE sync (`: ping`, `Last-Event-ID` header/query precedence, lightweight heartbeats).
+  - Gemini request shapes, WAV/PCM TTS handling, persistent bounded disk TTS cache, and `cacheOnly: true` export reads.
+  - Chinese parsing (Pinyin, tone numbers, Zhuyin), gamepad layout/axis-trigger mapping, 120 Hz frame pacer, textbox ROI cropping, rich Anki `.zip`/TSV/AnkiConnect flows, and full backup/restore (vocab, history, validated settings, SRAM, and IndexedDB save states) across `/` (`1920×1080`) and `/panel` (`1240×1080`).
+- **Not verified live (requires user hardware/keys/desktop apps):**
+  - Physical AYN Thor hardware (dual displays, built-in controls, Android Chrome multi-resume in the wild).
+  - Live Google Gemini API (`GEMINI_API_KEY` is never set or stored in automated runs).
+  - Live Ollama vision model inference (`gemma4:e4b` / `gemma4:e2b`).
+  - Live desktop Anki / AnkiConnect add-on import.
 
 ## Project layout
 
 ```
 server.js            Static server + API (translate, word, ask, tts, config, network-info, second-screen sync)
 lib/gemini.js        Gemini API calls (generateContent, native-audio TTS)
-lib/wav.js           PCM -> WAV for Gemini TTS
+lib/wav.js           PCM -> WAV for Gemini TTS (passes RIFF WAV intact)
+lib/tts-cache.js     Bounded persistent disk + memory TTS audio cache
 lib/sessions.js      Pairing codes + Server-Sent Events between the main tab and /panel
 public/app.js        UI, translation client, learning mode, save states, speed loop, settings
 public/panel.*       Second-screen companion panel (/panel)
-public/gamepad.js    Gamepad API mapping (Nintendo/Xbox layouts, stick, hotkeys)
+public/gamepad.js    Gamepad API mapping (Nintendo/Xbox layouts, stick, L2/R2 axis fallback, hotkeys)
 public/chinese.js    Pinyin tone marks/numbers, tone colors, Zhuyin
+public/roi.js        Textbox ROI crop presets & clamping (240x160 GBA frame)
+public/pacer.js      120 Hz-safe GBA frame pacer (59.73 fps) & multi-resume lifecycle state
+public/anki.js       Rich Anki TSV/ZIP bundle builder, storage-bounded persistence, optional AnkiConnect
+public/backup.js     Full JSON backup/restore bundle (vocab, history, validated settings, SRAM & IndexedDB saves)
 public/lingo-common.js  Shared browser helpers (voice with fallback, reading aids, Anki export, tutor box)
 public/js/           gbajs emulator core (BSD-2) + savestate.js (own save-state support)
 public/index.html, style.css

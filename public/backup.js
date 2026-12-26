@@ -160,12 +160,72 @@
     return val;
   }
 
-  // ---- Preference filtering (strict allowlist + secret denylist)
+  const ENUM_SETS = {
+    ui: new Set(["en", "es"]),
+    src: new Set(["auto", "Japanese", "English", "Spanish", "French", "German", "Italian", "Portuguese", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"]),
+    dst: new Set(["Spanish", "English", "Japanese", "French", "German", "Italian", "Portuguese", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"]),
+    theme: new Set(["auto", "light", "dark"]),
+    panel: new Set(["beside", "below"]),
+    gpLayout: new Set(["nintendo", "xbox"]),
+    hkTranslate: new Set(["none", "L2", "R2", "X", "Y", "L3", "R3"]),
+    hkReplay: new Set(["none", "L2", "R2", "X", "Y", "L3", "R3"]),
+    tts: new Set(["auto", "gemini", "browser"]),
+    zh: new Set(["pinyin", "zhuyin", "off"]),
+    ja: new Set(["furigana", "romaji", "off"]),
+    roiPreset: new Set(["full", "bottom", "top", "custom"]),
+    voiceOn: new Set(["here", "main"]),
+    provider: new Set(["ollama", "gemini"]),
+  };
+  const BOOL_KEYS = new Set(["sound", "voice", "learn", "gloss", "keys", "touch", "side", "tones"]);
+  const SPEED_VALUES = new Set([0.5, 1, 2, 3]);
+  const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{1,80}$/;
+  const VOICE_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+
+  // ---- Preference filtering (strict allowlist + secret denylist + enum/range/URL validation)
   function sanitizeRoiCustom(v) {
     if (!isPlainObject(v)) return null;
     const x = Number(v.x), y = Number(v.y), w = Number(v.w), h = Number(v.h);
     if (![x, y, w, h].every(Number.isFinite)) return null;
-    return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+    const rx = Math.round(x), ry = Math.round(y), rw = Math.round(w), rh = Math.round(h);
+    if (rx < 0 || ry < 0 || rw < 16 || rh < 12 || rx + rw > 240 || ry + rh > 160) return null;
+    return { x: rx, y: ry, w: rw, h: rh };
+  }
+
+  function sanitizeHttpUrl(v) {
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    if (!s || s.length > 200) return null;
+    try {
+      const u = new URL(s);
+      if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return null;
+      return s;
+    } catch { return null; }
+  }
+
+  function sanitizeShortText(v, max = 120) {
+    if (typeof v !== "string") return null;
+    const s = v.trim();
+    if (!s || s.length > max || /[\x00-\x1f\x7f]/.test(s)) return null;
+    return s;
+  }
+
+  function validateSetting(k, v) {
+    if (v === undefined || v === null || typeof v === "function") return undefined;
+    if (k === "roiCustom") return sanitizeRoiCustom(v) ?? undefined;
+    if (ENUM_SETS[k]) return typeof v === "string" && ENUM_SETS[k].has(v) ? v : undefined;
+    if (BOOL_KEYS.has(k)) return typeof v === "boolean" ? v : undefined;
+    if (k === "speed") return typeof v === "number" && Number.isFinite(v) && SPEED_VALUES.has(v) ? v : undefined;
+    if (k === "text") return typeof v === "number" && Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : undefined;
+    if (k === "voiceDefault") return typeof v === "number" && Number.isInteger(v) && (v === 1 || v === 2) ? v : undefined;
+    if (k === "acUrl") return sanitizeHttpUrl(v) ?? undefined;
+    if (k === "acDeck" || k === "acModel") return sanitizeShortText(v, 120) ?? undefined;
+    if (k === "geminiModel" || k === "ttsModel") {
+      return typeof v === "string" && MODEL_ID_RE.test(v.trim()) ? v.trim() : undefined;
+    }
+    if (k === "ttsVoice") {
+      return typeof v === "string" && VOICE_NAME_RE.test(v.trim()) ? v.trim() : undefined;
+    }
+    return undefined;
   }
 
   function pickAllowed(src, allowlist) {
@@ -174,14 +234,8 @@
     for (const k of allowlist) {
       if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
       if (SECRET_KEY_RE.test(k)) continue;
-      const v = src[k];
-      if (v === undefined || typeof v === "function") continue;
-      if (k === "roiCustom") {
-        const clean = sanitizeRoiCustom(v);
-        if (clean) out[k] = clean;
-      } else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
-        out[k] = v;
-      }
+      const valid = validateSetting(k, src[k]);
+      if (valid !== undefined) out[k] = valid;
     }
     return out;
   }
@@ -634,6 +688,7 @@
     storage = typeof localStorage !== "undefined" ? localStorage : null,
     statesStore,
     defaultPrefs = {},
+    preservePairCode = "",
     maxBytes = MAX_BUNDLE_CHARS,
   } = {}) {
     if (mode !== "merge" && mode !== "replace") {
@@ -710,9 +765,18 @@
         settingsRestored += Object.keys(bundle.settings.panelPrefs).length;
       }
     }
-    if (bundle.settings.pairCode) {
+    // Keep active pairing session code consistent when caller preserves it; otherwise restore bundle's code.
+    let restoredPairCode = "";
+    const activePair = typeof preservePairCode === "string" ? preservePairCode.trim().toUpperCase() : "";
+    if (PAIR_CODE_RE.test(activePair)) {
+      restoredPairCode = activePair;
       if (storage) {
-        try { storageSet(storage, "gbat-pair", bundle.settings.pairCode); settingsRestored++; }
+        try { storageSet(storage, "gbat-pair", activePair); } catch {}
+      }
+    } else if (bundle.settings.pairCode) {
+      restoredPairCode = bundle.settings.pairCode;
+      if (storage) {
+        try { storageSet(storage, "gbat-pair", restoredPairCode); settingsRestored++; }
         catch {}
       } else {
         settingsRestored++;
@@ -767,7 +831,7 @@
       vocab: finalVocab,
       history: savedHistory,
       prefs: nextPrefs,
-      pairCode: bundle.settings.pairCode || "",
+      pairCode: restoredPairCode,
       serverSettings: bundle.settings.server || null,
     };
   }
