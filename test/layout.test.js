@@ -111,3 +111,20 @@ test("Thor viewports fit the controls, word Save stays reachable, dark speaker n
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+test("C6 N3 README includes both scale-2 Thor layouts and identifies the hardware uncertainty", () => {
+  const root = path.join(__dirname, "..");
+  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+  assert.match(readme, /simulate \*\*scale 2\*\*/);
+  assert.match(readme, /actual display scale on a physical Thor\s+has not been verified/);
+  for (const width of [1240, 1920]) {
+    assert.ok(readme.includes((width / 2) + " × 540"));
+    for (const screen of ["game", "panel"]) {
+      const file = "docs/thor-" + screen + "-" + width + ".png";
+      assert.ok(readme.includes("(" + file + ")"));
+      const png = fs.readFileSync(path.join(root, file));
+      assert.equal(png.toString("ascii", 12, 16), "IHDR");
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, 1080]);
+    }
+  }
+});

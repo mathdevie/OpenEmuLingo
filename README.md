@@ -184,7 +184,9 @@ for translations, glosses and vocabulary. The game fits the available height as 
 ### Choose reading aids
 
 Enable **Learning mode**. Use **Menu → Reading aids** on the game screen and the gear on the
-other screen. Each screen keeps its own reading preferences.
+other screen. Each screen keeps its own reading preferences. In the panel settings, choose
+**Text size → Normal, Large or Extra large**. The panel remembers the size after a reload.
+It enlarges the original, readings, glosses and translation while keeping the toolbar compact.
 
 | Game text | From | Reading aid |
 | --- | --- | --- |
@@ -197,8 +199,9 @@ A game’s file name or region code can differ from its dialogue language.
 
 ### Both Thor layouts
 
-These browser screenshots use original mock scenes, dialogue and model answers. Open an image
-to see it at full resolution.
+These browser screenshots simulate **scale 2** with original mock scenes, dialogue and model answers.
+The viewports are 960 × 540 and 620 × 540 CSS pixels. The actual display scale on a physical Thor
+has not been verified. Open an image to see it at full resolution.
 
 | 1920 × 1080 | 1240 × 1080 |
 | --- | --- |
@@ -210,9 +213,10 @@ controller. Press **◧** to override the side panel setting or use the touch co
 Choose **Automatic**, **Show** or **Hide** for each in **Menu → Second screen**. Older settings and
 backups migrate saved visible defaults to **Automatic** and retain hidden controls. New choices persist.
 
-The panel shows the live translation, the original text with tappable word glosses, Pinyin/Zhuyin with tone colors
-for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the game screen),
-**Replay voice** and **Save word**. It also has the dialogue history, a tutor box and Anki export. Sync uses
+The panel puts the original above the translation, with colored Pinyin or Zhuyin for Chinese and
+furigana or romaji for Japanese. **Translate**, **Voice** and **Save** stay at the top as you scroll.
+Tap a word for its reading, meaning and **Save** in one row. Longer explanations and examples
+scroll below that row. The panel also has dialogue history, a tutor box and Anki export. Sync uses
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
 the panel URL.
@@ -234,7 +238,8 @@ the panel URL.
 - **Conversation context** is off by default. Enabling it sends the current provider up to three
   prior original dialogue lines with speaker names when available. Each line allows 96 Unicode
   characters including up to 24 for the name. The context resets on a game change, restart,
-  save/state load, language change, history deletion or reload. Saved history never seeds a new
+  save/state load, language change, history clear or reload. Removing one line discards context
+  through that line and preserves later, unrelated joins. Saved history never seeds a new
   conversation. A language change or single deletion lets an active request finish in its original
   language pair.
 - When context is on, a confirmed continuation can span two or three pages. The app checks
@@ -245,8 +250,9 @@ the panel URL.
   page again to refresh the whole translation.
 - **Original first** is optional in **Menu** or the panel settings. Tap to show readings.
   Tap a word to look it up while the sentence translation stays hidden. Tap **Show meaning**
-  to reveal the sentence. When the selected aids have no readings to display, the first tap
-  goes straight to the meaning. Both screens share the reveal stage. Auto voice waits for
+  to reveal the sentence. Kana-only Japanese still has a word lookup step, even with furigana
+  selected. Only lines without tappable words or languages without readings skip that step.
+  Both screens share the reveal stage. Auto voice waits for
   the first reveal. The standard view still shows everything immediately.
   Press **R3** to reveal with a controller. If R3 already has a shortcut, use **L3**.
   If both are assigned, tap the card instead. Neither stick click maps to a GBA button.
@@ -516,7 +522,9 @@ the browser executable if needed. This test skips when the browser is unavailabl
 For the optional dual-screen regression check, make Playwright available to Node and install Chrome.
 Run `node scripts/check-thor.cjs` for a synthetic frame, or pass paths to private copies of your own GBA
 games as arguments. Each supplied game runs in both screen assignments at scales 1, 1.5, 2 and 2.5 using a mock
-provider and a virtual gamepad. It runs locally and does not save captures.
+provider and a virtual gamepad. The synthetic run also checks short and long Chinese and Japanese
+lines at all three text sizes, including reloads, wrapping and word lookups. The script runs locally
+and does not save captures.
 
 ### Verified vs. Untested
 
