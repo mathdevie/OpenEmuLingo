@@ -328,3 +328,19 @@ test("C6 N1 kana-only lines keep tappable words without adding unwanted readings
   study.children.at(-1).click();
   assert.equal(revealed, 2);
 });
+
+test("E3 examples and dictionary forms follow the reading settings", () => {
+  const Lingo = loadLingo();
+  const shown = (ex, aids) => Lingo.exampleRow(ex, aids, () => {}, "Listen").children.map((c) => c.textContent);
+  const zh = { text: "你好。", reading: "nǐ hǎo", translation: "Hello." }, ja = { text: "月が出る。", reading: "つきがでる。", translation: "The moon comes out." };
+  assert.deepEqual(shown(zh, { zh: "pinyin", ja: "off" }), ["你好。", "nǐ hǎo", "Hello."]);
+  assert.deepEqual(shown(zh, { zh: "zhuyin" }), ["你好。", "ㄋㄧˇ ㄏㄠˇ", "Hello."]);
+  assert.deepEqual(shown(zh, { zh: "off" }), ["你好。", "Hello."]);
+  assert.deepEqual(shown(ja, { zh: "off", ja: "furigana" }), ["月が出る。", "つきがでる。", "The moon comes out."]);
+  assert.deepEqual(shown(ja, { ja: "off" }), ["月が出る。", "The moon comes out."]);
+  assert.deepEqual(shown({ text: "Hola." }, {}), ["Hola."]);
+  const detail = { base: "出る", baseKana: "でる" };
+  assert.equal(Lingo.baseForm({ w: "出た" }, detail, { ja: "furigana" }, "from {form}"), "from 出る（でる）");
+  assert.equal(Lingo.baseForm({ w: "出た", b: "出る" }, {}, { ja: "romaji" }, "from {form}"), "from 出る");
+  assert.equal(Lingo.baseForm({ w: "出る" }, detail, {}, "from {form}"), "");
+});

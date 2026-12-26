@@ -15,7 +15,7 @@ No accounts, no subscriptions, no cloud required.
 - GBA emulation in the browser ([gbajs](https://github.com/endrift/gbajs)) with sound
 - Manual, on-demand screen translation; the original text can be read aloud
 - Translation history with a pager; delete one dialog or all of them with **Delete all**
-- Learning mode: click a word for its meaning, reading, example sentences and notes
+- Learning mode: tap a word for its meaning, reading, dictionary form and two short examples with pinyin or kana
 - Vocabulary list with rich Anki sentence-mining export: downloadable `.zip` bundle (`deck.tsv` + game screenshots + cached TTS audio), plain `.tsv`, and optional on-demand AnkiConnect push
 - Manual save states, `.sav` import/export, `Ctrl+S` / `Ctrl+L`
 - Game speed ½×–3×, hold `Alt` for 2× turbo
@@ -262,6 +262,15 @@ If the game is open in two tabs, the panel follows the one you used last.
   Press **R3** to reveal with a controller. If R3 already has a shortcut, use **L3**.
   If both are assigned, tap the card instead. Neither stick click maps to a GBA button.
 
+### What the learner sees
+
+- Japanese lines are split at every particle. A particle shows its job, such as "marks topic". A verb keeps its
+  endings, and its card shows the dictionary form.
+- Pinyin uses dictionary tones: 不要 is always bù yào. 儿 is a final r only where it is spoken so (哪儿 nǎr, 女儿 nǚ ér).
+  A reading that does not match its characters is left out.
+- A line has at most one note of 15 words.
+- The language model writes the readings, meanings and notes. The app checks their form, not every fact.
+
 ### Measured overhead and known limits
 
 - In desktop Chrome with four games and a mock provider, the time from Translate to capture
@@ -381,7 +390,7 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
   and only kept in the browser if you tick *Remember on this device*. Never commit keys.
 - Models: `gemini-3.5-flash-lite` (default), `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, or any custom model id.
 - **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. After a billing warning, Auto voice uses the browser for the rest of the page session. Manual replay can still retry the selected engine. Choose the engine in Menu → AI & voice.
-- **Tutor**: the **Tutor** box (main page and panel) answers short grammar or vocabulary questions about the
+- **Tutor**: the **Tutor** box (main page and panel) answers grammar or vocabulary questions in at most three sentences about the
   current dialogue. It uses Gemini when a key is set and Ollama otherwise.
 - *Note:* Live Gemini API calls are not tested automatically without a `GEMINI_API_KEY`; automated tests cover request shapes, WAV/PCM TTS handling, and error paths using local mocks.
 

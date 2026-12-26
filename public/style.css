@@ -116,6 +116,7 @@ details { margin-top: 12px; color: var(--soft); }
 .wp-other { color: var(--soft); font-size: .9em; margin-bottom: 4px; }
 .wp-ex { padding: 6px 0; border-top: 1px solid #8883; }
 .wp-ext { font-weight: 700; cursor: pointer; }
+.wp-exr { color: var(--gold); font-size: .85em; }
 .wp-exm { color: var(--soft); font-size: .9em; }
 .wp-body.err { color: var(--gold); }
 .btn.save { padding: 8px 10px; max-width: 52%; min-height: 40px; background: var(--accent); color: #fff; }

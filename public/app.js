@@ -43,7 +43,7 @@ const I18N = {
     checking: "Checking…", checkFailed: "Check failed. {reason}", tryStrong: "Use check model",
     translating: "Translating…", vocabEmpty: "Tap a word, then Save.", noWordsSaved: "No words yet.",
     confirmClear: "Delete all {n} words?", remove: "Remove", listen: "Listen", close: "Close",
-    lookingUp: "Looking up…", also: "Also: ", saveVocab: "Save", saved: "Saved",
+    lookingUp: "Looking up…", also: "Also: ", baseForm: "from {form}", saveVocab: "Save", saved: "Saved",
     delTitle: "Delete line", sidePanel: "Side panel", show: "Show", secondScreen: "Second screen",
     secondScreenHint: "Open this address on the other screen:", pairCode: "Code", newCode: "New code",
     openPanelHere: "Open in a new tab", panelOn: "connected", serverOffline: "offline", gamepad: "Gamepad",
@@ -117,7 +117,7 @@ const I18N = {
     checkFailed: "Falló la revisión. {reason}", tryStrong: "Usar modelo de revisión", translating: "Traduciendo…",
     vocabEmpty: "Toca una palabra y luego Guardar.", noWordsSaved: "Aún no hay palabras.",
     confirmClear: "¿Borrar las {n} palabras?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
-    lookingUp: "Buscando…", also: "También: ", saveVocab: "Guardar", saved: "Guardada",
+    lookingUp: "Buscando…", also: "También: ", baseForm: "de {form}", saveVocab: "Guardar", saved: "Guardada",
     delTitle: "Borrar línea", sidePanel: "Panel lateral", show: "Mostrar", secondScreen: "Segunda pantalla",
     secondScreenHint: "Abre esta dirección en la otra pantalla:", pairCode: "Código", newCode: "Nuevo código",
     openPanelHere: "Abrir en otra pestaña", panelOn: "conectada", serverOffline: "sin conexión", gamepad: "Mando",
@@ -1224,21 +1224,11 @@ async function openWord(token, r, e, btn) {
     body.replaceChildren();
     item = card(d);
     refresh();
-    const meta = [item.reading, d.partOfSpeech].filter(Boolean).join(" · ");
+    const meta = [item.reading, d.partOfSpeech, Lingo.baseForm(token, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
     if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
-    if (d.examples.length) {
-      for (const ex of d.examples) {
-        const row = el("div", "wp-ex");
-        const line = el("div", "wp-ext", ex.text);
-        line.title = t("listen");
-        line.addEventListener("click", () => say(ex.text, lang));
-        row.append(line);
-        if (ex.translation) row.append(el("div", "wp-exm", ex.translation));
-        body.append(row);
-      }
-    }
+    for (const ex of d.examples) body.append(Lingo.exampleRow(ex, aids(), () => say(ex.text, lang), t("listen")));
     if (d.note) body.append(el("div", "note", d.note));
     panel.scrollIntoView({ block: "nearest" });
   } catch (err) {

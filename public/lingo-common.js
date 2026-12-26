@@ -322,6 +322,29 @@
       { ...region, words: plain ? [] : words.map(token) }, entry, detail, history);
   }
 
+  // "from 出る（でる）" when the line has another form of the word.
+  function baseForm(w, detail, aids = {}, label) {
+    const base = w.b || detail.base;
+    if (!base || base === w.w) return "";
+    const kana = aids.ja === "furigana" && base === detail.base && detail.baseKana;
+    return label.replace("{form}", base + (kana ? `（${kana}）` : ""));
+  }
+
+  // An example with its pinyin, zhuyin or kana. A tap on the sentence reads it aloud.
+  function exampleRow(ex, aids = {}, onListen, label) {
+    const chinese = C.looksChinese(ex.text);
+    const reading = !ex.reading || (KANA.test(ex.reading) ? aids.ja : chinese && aids.zh) === "off" ? ""
+      : chinese && aids.zh === "zhuyin" ? C.toZhuyin(C.markedToNumbered(ex.reading)) : ex.reading;
+    const row = el("div", "wp-ex");
+    const line = el("div", "wp-ext", ex.text);
+    line.title = label;
+    line.addEventListener("click", onListen);
+    row.append(line);
+    if (reading) row.append(el("div", "wp-exr", reading));
+    if (ex.translation) row.append(el("div", "wp-exm", ex.translation));
+    return row;
+  }
+
   // One request for each word in its line, also when it is tapped twice.
   const lookups = new Map();
   function lookupWord(w, region, language, target) {
@@ -578,5 +601,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, baseForm, exampleRow, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

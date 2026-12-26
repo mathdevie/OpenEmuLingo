@@ -62,6 +62,14 @@
     return (word.r || "").replace(literal, sound);
   }
 
+  // One kana that does a grammatical job, not a short noun (歯, 蛾, 荷, 戸).
+  function isParticle(word) {
+    const text = word.w || "";
+    if (!/^[はがをにへでともの]$/u.test(text) || /noun|sustantivo|名詞|名词/i.test(word.pos || "")) return false;
+    const noun = lexicalGloss[text] || { "が": /^(?:a |the )?(?:moth|polilla)$/iu, "に": /^(?:two|load|baggage|dos|carga)$/iu, "と": /^(?:a |the )?(?:door|puerta)$/iu }[text];
+    return !noun?.test(String(word.g || "").trim());
+  }
+
   const MARKS = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
   const UNMARK = {}; // "ǎ" -> ["a", 3]
   for (const base of Object.keys(MARKS)) [...MARKS[base]].forEach((ch, i) => { UNMARK[ch] = [base, i + 1]; });
@@ -225,6 +233,35 @@
     return syllables.map((s, i) => han[i] === "不" ? s.replace(/^bu2$/, "bu4") : han[i] === "一" ? s.replace(/^yi[24]$/, "yi1") : s);
   }
 
+  // 儿 is a syllable of its own in 女儿, and only a final r in 哪儿.
+  const OWN_ER = /(?:[女幼婴嬰孤胎少健男宠寵育弃棄]|混血|新生)[儿兒]$/u;
+  const FINAL_R = /[这這那哪点點会會玩事花][儿兒]$/u;
+  const isRhotic = (s) => /r[0-5]$/.test(s) && !/^er[0-5]$/.test(s);
+  function erSyllables(word, syllables) {
+    const out = [...syllables], count = hanChars(word).length, last = out.length - 1;
+    if (!/[儿兒]$/.test(word) || last < 0) return out;
+    if (OWN_ER.test(word)) {
+      if (out.length === count - 1) {
+        if (isRhotic(out[last])) out[last] = out[last].replace(/r([0-5])$/, "$1");
+        out.push("er2");
+      }
+    } else if (out.length === count && FINAL_R.test(word) && /^er[0-5]$/.test(out[last])) {
+      out.pop();
+      if (last > 0 && !isRhotic(out[last - 1])) out[last - 1] = out[last - 1].replace(/([0-5])$/, "r$1");
+    } else if (out.length === count - 1 && !/r[0-5]$/.test(out[last])) {
+      out[last] = out[last].replace(/([0-5])$/, "r$1");
+    }
+    return out;
+  }
+
+  // Does the pinyin have one syllable for each character? Words with other letters or digits cannot tell.
+  function readingFits(word) {
+    const text = String(word.w || "").replace(/[\p{P}\s]/gu, "");
+    const syllables = numberedSyllables(word.n);
+    if (!syllables.length || !/^\p{Script=Han}+$/u.test(text)) return true;
+    return [...text].length === syllables.length + syllables.filter(isRhotic).length;
+  }
+
   // Completes a word {w, r (pinyin with marks), n (numbered)} so both forms exist and agree.
   // The marked pinyin is what the learner sees, so its tones win over the numbered ones.
   function completeReading(word) {
@@ -247,15 +284,13 @@
         const spelled = numberedSyllables(r);
         if (spelled.at(-1) === "er2" && spelled.length === hanChars(w.w).length &&
             syllables.length < spelled.length) syllables = spelled.map(clean);
-        const last = syllables.length - 1;
-        if (last >= 0 && hanChars(w.w).length === syllables.length + 1 && !/r[0-5]$/.test(syllables[last])) {
-          syllables[last] = syllables[last].replace(/([0-5])$/, "r$1");
-        }
+        syllables = erSyllables(w.w, syllables);
       }
-      const shown = /\d/.test(r) || r === stripToneMarks(r) ? [] : splitMarked(r).map(unmarkSyllable).filter(Boolean);
+      const written = /\d/.test(r) || r === stripToneMarks(r) ? [] : splitMarked(r).map(unmarkSyllable).filter(Boolean);
+      const shown = erSyllables(w.w, written);
       if (shown.length === syllables.length) syllables = shown;
       const dictionary = dictionaryTones(w.w, syllables);
-      changed = dictionary.some((s, i) => s !== syllables[i]) || r === stripToneMarks(r);
+      changed = dictionary.join() !== written.join() && (shown.length === dictionary.length || r === stripToneMarks(r));
       n = dictionary.join(" ");
     }
     w.n = n;
@@ -271,7 +306,7 @@
   }
 
   return {
-    normalizeLanguageName, particleReading, stripSymbols,
+    normalizeLanguageName, particleReading, isParticle, readingFits, stripSymbols,
     isHan, hanChars, looksChinese, isChineseLang, isTraditional, isJapaneseLang, isKoreanLang,
     markSyllable, unmarkSyllable, numberedSyllables, numberedToMarked, markedToNumbered, splitMarked,
     toneOf, tonesOf, zhuyinSyllable, toZhuyin, completeReading,

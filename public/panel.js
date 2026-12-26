@@ -18,7 +18,7 @@
       acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
       zipExported: "Words exported: {n}", vocabEmpty: "Tap a word, then Save.", normal: "Normal",
       textSize: "Text size", pairCode: "Code", close: "Close", on: "On", off: "Off", lookingUp: "Looking up…",
-      also: "Also: ", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
+      also: "Also: ", baseForm: "from {form}", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
       pairIntro: "Enter the code from the main screen: Menu → Second screen.", connect: "Connect",
       badCode: "This code is not active.", tooMany: "Too many wrong codes. Wait one minute.",
       offline: "No connection.", connecting: "Connecting…", mainOffline: "Main screen offline",
@@ -40,7 +40,7 @@
       acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
       zipExported: "Palabras exportadas: {n}", vocabEmpty: "Toca una palabra y luego Guardar.", normal: "Normal",
       textSize: "Tamaño de texto", pairCode: "Código", close: "Cerrar", on: "Sí", off: "No", lookingUp: "Buscando…",
-      also: "También: ", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
+      also: "También: ", baseForm: "de {form}", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
       pairTitle: "Conectar", pairIntro: "Escribe el código de la pantalla principal: Menú → Segunda pantalla.",
       connect: "Conectar", badCode: "Este código no está activo.",
       tooMany: "Demasiados códigos incorrectos. Espera un minuto.", offline: "Sin conexión.",
@@ -504,18 +504,10 @@
         body.append(el("div", "wp-detail", selected.meaning));
         meaning.textContent = w.g;
       }
-      if (d.partOfSpeech) body.append(el("div", "wp-other", d.partOfSpeech));
+      const kind = [d.partOfSpeech, Lingo.baseForm(w, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
+      if (kind) body.append(el("div", "wp-other", kind));
       if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
-      if (d.examples && d.examples.length) {
-        for (const ex of d.examples) {
-          const row = el("div", "wp-ex");
-          const line = el("div", "wp-ext", ex.text);
-          line.addEventListener("click", () => speaker.say(ex.text, wl));
-          row.append(line);
-          if (ex.translation) row.append(el("div", "wp-exm", ex.translation));
-          body.append(row);
-        }
-      }
+      for (const ex of d.examples || []) body.append(Lingo.exampleRow(ex, aids(), () => speaker.say(ex.text, wl), t("listen")));
       if (d.note) body.append(el("div", "note", d.note));
     } catch (err) {
       if (id !== wordReq) return;

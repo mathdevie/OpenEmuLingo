@@ -108,10 +108,12 @@ function chineseScript(lang) {
   return Chinese.isTraditional(lang) ? "Traditional Chinese characters (繁體字)" : "Simplified Chinese characters (简体字)";
 }
 
+const PINYIN = 'Hanyu Pinyin with tone marks, one syllable for each character, one space between syllables, always the dictionary tones (不要 = "bù yào", 一个 = "yī gè"). Write 儿 as a final r only when it is pronounced so (哪儿 = "nǎr", but 女儿 = "nǚ ér")';
+
 // Reading aids asked for in "words" depend on the language of the game text.
 function readingRules(source) {
-  const zh = '- Chinese text: "r" = Hanyu Pinyin with tone marks, one space between syllables (e.g. "nǐ hǎo"), and "n" = the same with tone numbers (e.g. "ni3 hao3"; neutral tone = 5). Split Chinese into real words (词), not single characters.';
-  const ja = '- Japanese text: split particles は, へ, を as individual words, read wa, e, o. "r" = Hepburn romaji, and "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k").';
+  const zh = '- Chinese text: "r" = ' + PINYIN + ', and "n" = the same with tone numbers (e.g. "ni3 hao3", "nar3"; neutral tone = 5). "r" and "n" must belong to exactly the characters in "w". Split Chinese into real words (词), not single characters.';
+  const ja = '- Japanese text: EVERY particle is its own word (は, が, を, に, へ, で, と, の, も, か, ね, よ, から, まで); the particles は, へ, を read wa, e, o. Keep a verb or adjective together with its endings (食べました, 行かなかった, 見ている). "r" = Hepburn romaji, "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k"), and "b" = the dictionary form if it is different from "w" (食べました: 食べる), else "".';
   const ko = '- Korean text: "r" = Revised Romanization.';
   const latin = '- Latin-script text: "r" = "".';
   if (source === "auto") return [zh, ja, ko, latin].join("\n");
@@ -128,10 +130,9 @@ function learnPrompt(source, target) {
     : "";
   return `
 For every "dialogue" and "choice" region ALSO add these fields (never for "speaker"). Write all explanations in ${target}:
-- "words": the original text split, in order, into words or short fixed expressions: [{"w":"<exact original word>","g":"<very short ${target} gloss, meaning in this context>","r":"<reading, see below>"}]
+- "words": the original text split, in order, into words or short fixed expressions: [{"w":"<exact original word>","g":"<${target} meaning in this line, 1 to 3 words>","r":"<reading, see below>"}]. For a particle or another grammar word, "g" is its job in 1 to 3 ${target} words, like "marks topic".
 ${readingRules(source)}
-- "note": ONE short tip (max 2 sentences) about an idiom, grammar point or cultural detail useful for someone learning ${lang}. It MUST be written in ${target}, not in ${lang}, and in plain text without markdown. Use "" if nothing is worth noting.
-- "vocab": 2 to 4 useful words or phrases taken from the text, as [{"term":"<in the original language>","meaning":"<${target}>","reading":"<romanization/pinyin if not Latin script, else \\"\\">","kind":"word|expression","partOfSpeech":"<noun, verb, adjective...>"}]. Prefer content words and set phrases over "the", "a", "is".${zhTarget}`;
+- "note": the ONE grammar or usage point that someone learning ${lang} needs to understand this line, at most 15 words, written in ${target}, not in ${lang}, plain text without markdown. Use "" for a simple line.${zhTarget}`;
 }
 
 function buildPrompt(source, target, learn) {
@@ -149,7 +150,7 @@ List each distinct piece of text only ONCE; never repeat an entry. Ignore pictur
 Translate each region into ${target}.${zhOut} Source language: ${source === "auto" ? "detect it" : source}.${zhIn}${learn ? learnPrompt(source, target) : ""}
 Answer ONLY with JSON in this shape:
 {"detectedLanguage":"<English language name, e.g. Japanese, English, Spanish, Chinese (Simplified)>","confidence":<0..1>,
- "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"...","r":"..."}],"note":"...","vocab":[{"term":"...","meaning":"..."}]' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
+ "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"...","r":"..."}],"note":"..."' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
 If there is no readable text, return {"detectedLanguage":"","confidence":0,"regions":[]}.`;
 }
 
@@ -174,6 +175,38 @@ const list = (a) => (Array.isArray(a) ? a : []);
 
 const { normalizeLanguageName } = Chinese;
 
+const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}";
+const WORDS = new RegExp(`[${CJK}ー]{1,2}|[^\\s${CJK}\\p{P}\\p{S}][^\\s${CJK}]*`, "gu"); // two characters count as one word
+const sentences = (s) => s.split(/(?<=[。！？])|(?<=[.!?]["”»')]?)(?<!\b(?:e\.g|i\.e|etc|vs|p\. ?ej|Mr|Mrs|Dr|Sr|Sra)\.)\s+(?=[^\p{Ll}])/u).map((x) => x.trim()).filter(Boolean);
+
+// A note is one short point. A long one keeps its first sentence, or goes.
+function shortNote(text) {
+  const fits = (s) => (s.match(WORDS) || []).length <= 15;
+  return fits(text) ? text : [sentences(text)[0]].find((s) => s && fits(s)) || "";
+}
+
+// Small models like to praise the question first. "Hello!" stays: it can be the answer.
+const PRAISE = /^(?:what an? |that(?:'s| is) an? )?¡?(?:great|good|excellent|interesting|buena|gran|excelente|muy buena) (?:question|pregunta)[^.!?]{0,30}[.!]\s*/i;
+function tutorAnswer(text) {
+  let out = text.replace(/[*#`]/g, "").replace(/\s+/g, " ").trim();
+  out = out.replace(PRAISE, "") || out;
+  return sentences(out).slice(0, 3).reduce((a, b) => a + (/[。！？]$/.test(a) ? "" : " ") + b, "").trim().slice(0, 900);
+}
+
+// The reading of an example: pinyin for Chinese, kana for Japanese. A reading that does not fit is left out.
+function exampleReading(text, reading) {
+  if (!reading || reading === text) return "";
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text + reading)) {
+    return /\p{Script=Han}/u.test(text) && !/[\p{Script=Han}\p{Script=Latin}]/u.test(reading) ? reading : "";
+  }
+  if (!Chinese.looksChinese(text)) return reading;
+  const word = Chinese.completeReading({ w: text, r: reading });
+  return word.n && Chinese.readingFits(word) ? word.r : "";
+}
+
+// Dictionary form of a Japanese word, only when it is another form.
+const baseForm = (word, base) => (base && base !== word && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+$/u.test(base) ? base : "");
+
 // One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
 function normWord(p, { chinese = false } = {}) {
   let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
@@ -186,11 +219,14 @@ function normWord(p, { chinese = false } = {}) {
   const toned = !!n || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(w.r);
   if (chinese && Chinese.looksChinese(w.w) && !kanaInK && toned) {
     w = Chinese.completeReading({ ...w, n });
+    if (!Chinese.readingFits(w)) w.r = w.n = ""; // no reading is better than one of another word
     if (!w.n) delete w.n;
   } else if (k && k !== w.w && Chinese.isHan(w.w) && kanaInK && !Chinese.isHan(k)) {
     // Japanese furigana is valid ONLY as kana reading for a word that actually contains kanji.
     w.k = k;
   }
+  const b = chinese ? "" : baseForm(w.w, sanitize(p?.b, 60));
+  if (b) w.b = b;
   return w;
 }
 
@@ -208,13 +244,16 @@ function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
         const words = list(x?.words).map((p) => normWord(p, { chinese: allowChinese })).filter((p) => hasText(p.w)).slice(0, 80);
         if (Chinese.isJapaneseLang(sourceLanguage === "auto" ? detected : sourceLanguage) ||
             (sourceLanguage === "auto" && !detected && /[ぁ-んァ-ン]/u.test(r.original))) {
-          for (const word of words) word.r = Chinese.particleReading(word);
+          for (const word of words) {
+            word.r = Chinese.particleReading(word);
+            if (!word.pos && Chinese.isParticle(word)) word.pos = "particle"; // a line can go on after it
+          }
         }
         const vocab = list(x?.vocab)
           .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
           .filter((p) => hasText(p.term)).slice(0, 5);
         const tw = list(x?.tw).map((p) => normWord(p, { chinese: true })).filter((p) => hasText(p.w)).slice(0, 80);
-        const note = sanitize(x?.note, 300);
+        const note = shortNote(sanitize(x?.note, 300));
         if (words.length) r.words = words;
         if (tw.length) r.tw = tw;
         if (vocab.length) r.vocab = vocab;
@@ -384,17 +423,21 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     return once("word|" + key, async () => {
       const lang = source === "auto" ? "the language of the sentence" : source;
       const askChinese = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || word));
-      const zh = askChinese
-        ? ' For Chinese, "reading" is Hanyu Pinyin with tone marks and "readingNumbered" the same with tone numbers (ni3 hao3).'
-        : "";
-      const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
+      const askJapanese = Chinese.isJapaneseLang(source) || (source === "auto" && /[ぁ-んァ-ン]/u.test(sentence + word));
+      const rules = askChinese
+        ? `"reading" is ${PINYIN}, and "readingNumbered" the same with tone numbers (ni3 hao3). The "reading" of each example is its pinyin in the same style.`
+        : askJapanese
+          ? '"reading" is Hepburn romaji and "kana" the same in hiragana. "base" is the dictionary form if it is different from the word (食べました: 食べる), else "", and "baseKana" its hiragana. The "reading" of each example is the whole sentence in hiragana, without kanji or romaji.'
+          : 'The "reading" of each example is its romanization, or "" for Latin script.';
+      const prompt = `The learner is studying ${lang} through a video game.
 Explain the word or expression "${word}" as used in this sentence: "${sentence}"${translation ? ` (translation: "${translation}")` : ""}.${reading ? ` Here it is read "${reading}".` : ""}${meaning ? ` Here it means "${meaning}".` : ""}
-Write every explanation in ${target}; write the example sentences in ${lang}.${zh}
+Write every explanation in ${target}; write the example sentences in ${lang}. ${rules}
+Be brief. No greeting, no praise, no filler.
 Answer ONLY with JSON:
-{"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>","readingNumbered":"<pinyin with tone numbers, only for Chinese>","partOfSpeech":"<noun, verb, idiom...>",
- "meaning":"<what it means in THIS sentence>","otherMeanings":"<other common meanings, short, or empty>",
- "examples":[{"text":"<new example sentence using it>","translation":"<in ${target}>"}],"note":"<short usage tip or empty>"}
-Give 2 or 3 examples, simple and natural.`;
+{"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>",${askChinese ? '"readingNumbered":"<pinyin with tone numbers>",' : ""}${askJapanese ? '"kana":"<hiragana>","base":"<dictionary form or empty>","baseKana":"<its hiragana or empty>",' : ""}"partOfSpeech":"<noun, verb, particle...>",
+ "meaning":"<what it means in THIS sentence, at most 6 words; for a particle its job in 1 to 3 words, like 'marks topic'>","otherMeanings":"<other common meanings, short, or empty>",
+ "examples":[{"text":"<new sentence using it>","reading":"<its reading>","translation":"<in ${target}>"}],"note":"<one usage point, at most 15 words, or empty>"}
+Give exactly 2 examples: short, natural, with common everyday words.`;
       const d = parseJSON(await callModel(null, prompt));
       const out = {
         word: clean(d.word, 80) || word,
@@ -402,18 +445,27 @@ Give 2 or 3 examples, simple and natural.`;
         partOfSpeech: clean(d.partOfSpeech, 60),
         meaning: clean(d.meaning, 300),
         otherMeanings: clean(d.otherMeanings, 300),
-        note: clean(d.note, 300),
+        note: shortNote(clean(d.note, 300)),
         examples: list(d.examples)
-          .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
-          .filter((e) => e.text).slice(0, 3),
+          .map((e) => ({ text: clean(e?.text, 200), reading: clean(e?.reading, 300), translation: clean(e?.translation, 200) }))
+          .filter((e) => e.text).slice(0, 2)
+          .map(({ reading: r, ...e }) => { const shown = exampleReading(e.text, r); return shown ? { ...e, reading: shown } : e; }),
       };
+      if (askJapanese) {
+        const kana = (v) => (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(v) ? v : "");
+        const own = kana(clean(d.kana, 80)), base = baseForm(word, clean(d.base, 80)), baseKana = base && kana(clean(d.baseKana, 80));
+        if (own && Chinese.hanChars(out.word).length) out.kana = own;
+        if (base) out.base = base;
+        if (baseKana && baseKana !== base) out.baseKana = baseKana;
+      }
       const rawNumbered = clean(d.readingNumbered, 80);
       const toned = !!rawNumbered || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(out.reading);
       const isChineseWord = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || out.word) && toned);
       if (isChineseWord && Chinese.looksChinese(out.word)) {
         const c = Chinese.completeReading({ w: out.word, r: out.reading, n: rawNumbered });
-        out.reading = c.r;
-        if (c.n) out.readingNumbered = c.n;
+        const fits = Chinese.readingFits(c);
+        out.reading = fits ? c.r : "";
+        if (fits && c.n) out.readingNumbered = c.n;
       }
       if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
       byWord.set(key, out);
@@ -439,15 +491,15 @@ Give 2 or 3 examples, simple and natural.`;
     const key = JSON.stringify([question, original, source, answerLang, askProvider, askModel]);
     if (byAsk.has(key)) return byAsk.get(key);
     return once("ask|" + key, async () => {
-      const prompt = `You are a friendly, concise language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
+      const prompt = `You are a language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
 ${original ? `Current dialogue (original): "${original}"\n` : ""}${translation ? `Translation: "${translation}"\n` : ""}Learner's question: "${question}"
-Answer in ${answerLang}, in at most 5 short sentences, plain text without markdown. When you quote words from the original that are not in Latin script, add their reading (pinyin with tone marks for Chinese, romaji for Japanese).
+Answer in ${answerLang}, directly, in at most 3 short sentences, plain text without markdown. No greeting, no praise, no offer of more help. If you are not sure, say so. When you quote Chinese, add pinyin with tone marks. When you quote Japanese with kanji, add its reading in kana, not romaji.
 Answer ONLY with JSON: {"answer":"<your answer>"}`;
       const raw = useGemini ? await callGemini(null, prompt) : await callOllama(null, prompt);
       const d = parseJSON(raw);
       let answer = typeof d.answer === "string" ? d.answer : "";
       if (!answer && raw && !/^\s*[{[]/.test(raw)) answer = raw; // a model that ignored the JSON format
-      answer = answer.replace(/[*#`]/g, "").trim().slice(0, 1500);
+      answer = tutorAnswer(answer);
       if (!answer) throw Object.assign(new Error("The tutor returned no answer. Try rephrasing."), { status: 502 });
       const out = { answer, provider: useGemini ? "gemini" : "ollama" };
       byAsk.set(key, out);
@@ -669,4 +721,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, translateCacheKey, buildPrompt, normalize, normalizeLanguageName, isJunk, stripSymbols };
+module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, translateCacheKey, buildPrompt, normalize, shortNote, tutorAnswer, normalizeLanguageName, isJunk, stripSymbols };
