@@ -1183,7 +1183,14 @@ function renderEntry(keepWord = false) {
   rep.addEventListener("click", replayVoice);
   const del = el("button", "ico", "🗑");
   del.title = t("delTitle");
-  del.addEventListener("click", () => { clearContext(); entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
+  del.addEventListener("click", () => {
+    contextVersion++; // Ignore in-flight capture context that may include the deleted line.
+    conversation.forget(entries[cur], entries);
+    entries.splice(cur, 1);
+    cur = Math.min(cur, entries.length - 1);
+    persist();
+    renderEntry();
+  });
   if (captures.has(e)) {
     const check = el("button", "btn sm recheck", t("checkAgain"));
     check.disabled = busy || !!checking;
@@ -1201,7 +1208,9 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
     const visibleJoin = entries[cur]?.data.joined;
     previous.data = LingoLearning.withWordHelp(data, previous.data);
     previous.checked = true;
-    if (snapshot && prefs.context && shot.contextVersion === contextVersion) conversation.remember(previous, snapshot, previous, entries);
+    // A deletion during a check can shorten the saved prompt, and a reset removes it.
+    const current = conversation.snapshots.get(previous);
+    if (current && prefs.context) conversation.remember(previous, current, previous, entries);
     captures.set(previous, shot);
     persist();
     if (previous === entries[cur] || visibleJoin !== entries[cur]?.data.joined) renderEntry(true);
@@ -1212,6 +1221,14 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   // The check may even have corrected the transcription. An identical image still
   // belongs to the reviewed entry. A normal recapture must not downgrade it.
   const key = LingoBackup.historyKey(fresh);
+  // Movement can defeat the pixel comparison. Once the text is known,
+  // a repeat of the last joined page still belongs to its original prompt.
+  const last = conversation.pages.at(-1);
+  if (prefs.context && shot.contextVersion === contextVersion && last?.data.joined &&
+      LingoBackup.historyKey(last) === key) {
+    snapshot = conversation.snapshots.get(last);
+    fresh.data = { ...data, continuesPrevious: true, joinedTranslation: last.data.joinedTranslation };
+  }
   const retained = !check && entries.find((e) => {
     if (!e.checked && e !== checking) return false;
     if (LingoBackup.historyKey(e) === key) return true;

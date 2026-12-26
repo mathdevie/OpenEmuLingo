@@ -234,3 +234,21 @@ test("C5 N2 checked translations gain missing word help only from matching text"
   other.regions[0].original = "雪";
   assert.equal(Learning.withWordHelp(checked, other).regions[0].words, undefined);
 });
+
+test("N2 deleting unrelated history preserves the prompt for a join, deleting a source breaks it", () => {
+  const c = new Learning.Conversation();
+  const old = page(1, "晴天。", "Clear.", "a");
+  const first = page(2, "下雨，", "If it rains,", "b");
+  const end = page(3, "回家。", "go home.", "c", true);
+  const history = [old, first, end, page(4, "四。", "Four."), page(5, "五。", "Five.")];
+  for (const entry of history) c.remember(entry, c.snapshot());
+  c.forget(old, history);
+  assert.deepEqual(c.snapshots.get(end).lines, ["下雨，"]);
+  end.data = page(3, "回家。", "go home.", "c", true).data;
+  c.remember(end, c.snapshots.get(end), end, history);
+  assert.equal(end.data.joined.original, "下雨，回家。");
+  c.forget(first, history);
+  assert.equal(end.data.joined, undefined);
+  assert.deepEqual(c.snapshots.get(end).lines, []);
+  assert.deepEqual(c.snapshots.get(history[3]).lines, ["回家。"]);
+});

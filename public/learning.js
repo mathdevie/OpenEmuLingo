@@ -160,6 +160,26 @@
       return snapshotOf(this.pages);
     }
 
+    forget(entry, history) {
+      // Deletion breaks adjacency. Only pages after the gap may still be
+      // used together, including in the saved prompts for later checks.
+      const afterGap = (pages) => pages.slice(pages.findIndex((p) => p.at === entry.at) + 1);
+      this.pages = afterGap(this.pages);
+      this.snapshots.delete(entry);
+      for (const later of history) {
+        const saved = this.snapshots.get(later);
+        if (!saved) continue;
+        const remaining = afterGap(saved.pages);
+        if (remaining.length === saved.pages.length) continue;
+        this.snapshots.set(later, snapshotOf(remaining));
+        if (later.data.joined?.sourcePages.includes(entry.at)) {
+          delete later.data.joined;
+          delete later.data.joinedTranslation;
+          delete later.data.continuesPrevious;
+        }
+      }
+    }
+
     remember(entry, snapshot, replaced, history = this.pages) {
       this.snapshots.set(entry, snapshot);
       rebuildJoin(entry, snapshot);

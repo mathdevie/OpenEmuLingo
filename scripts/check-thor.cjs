@@ -214,9 +214,23 @@ async function study(main, panel, rom) {
   assert.equal(await main.evaluate(() => vocab[0].exampleTr), "Go home if it rains.");
 
   if (!rom) {
+    // N2. Make the frame comparison miss a repeat, before and after a review.
+    const move = (x) => main.evaluate(async (left) => {
+      frameCanvas.getContext("2d").fillRect(left, 120, 45, 10);
+      await doTranslate();
+      return entries[cur].data.joined?.original;
+    }, x);
+    assert.equal(await move(70), "下雨，回家。");
+    assert.match(requests.at(-1).prompt, /下雨，.*回家。/);
+    await main.click("#pfirst");
+    await main.click("#out .actions button:last-child");
+    await main.click("#plast");
     await main.click("#out .recheck");
     await main.waitForFunction(() => entries[cur].checked && !checking);
-    assert.ok(await main.isVisible("#out .t"));
+    assert.equal(await main.textContent("#out .t"), "Go home if it rains.");
+    assert.match(requests.at(-1).prompt, /\["下雨，"\]/);
+    assert.equal(await move(130), "下雨，回家。");
+    assert.ok(await main.evaluate(() => entries[cur].checked));
     await main.evaluate(() => doTranslate());
     assert.ok(await main.isVisible("#out .t"));
     await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at,

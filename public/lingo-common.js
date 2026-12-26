@@ -312,8 +312,12 @@
   }
 
   function nextStage(data, stage, aids) {
+    // Kana need no furigana, but the learner can still tap them before
+    // revealing the sentence. Reading preferences only affect the annotation.
+    const language = data.detectedLanguage;
+    const supportsReadings = C?.isJapaneseLang(language) || C?.isChineseLang(language) || C?.isKoreanLang(language);
     return stage === 0 && displayRegions(data).some((r) =>
-      r.words?.some((w) => readingFor(w, aids))) ? 1 : 2;
+      r.words?.some((w) => hasText(w.w) && (supportsReadings || KANA.test(w.w) || w.n || w.k || readingFor(w, aids)))) ? 1 : 2;
   }
 
   function renderDialogue(out, data, { stage, reveal, aids, t, card, openWord }) {
