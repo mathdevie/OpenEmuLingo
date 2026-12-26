@@ -12,8 +12,24 @@
 </head>
 <body class="panel-page">
 <header class="ph">
-  <b class="ph-title">OpenEmuLingo</b>
-  <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
+  <div class="identity">
+    <b class="ph-title">OpenEmuLingo</b>
+    <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
+  </div>
+  <div class="pactions">
+    <button id="ptranslate" class="pbig primary">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13M8 2v3m4 0C11 11 7 15 3 17m2-9 6 7m1 6 5-13 5 13m-8-4h6"/></svg>
+      <span data-t="translate"></span>
+    </button>
+    <button id="preplay" class="pbig">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q6 7 0 14"/></svg>
+      <span data-t="replay"></span>
+    </button>
+    <button id="psave" class="pbig" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-5z"/></svg>
+      <span data-t="saveWord"></span>
+    </button>
+  </div>
   <button id="settingsbtn" class="ph-ico" aria-label="Settings" title="Settings">⚙</button>
 </header>
 
@@ -28,11 +44,6 @@
 </section>
 
 <main id="app" class="pmain" hidden>
-  <div class="pactions">
-    <button id="ptranslate" class="pbig primary"><span class="pi">🌐</span><span data-t="translate"></span></button>
-    <button id="preplay" class="pbig"><span class="pi">🗣</span><span data-t="replay"></span></button>
-    <button id="psave" class="pbig" disabled><span class="pi">⭐</span><span data-t="saveWord"></span></button>
-  </div>
   <div id="pstatus" class="pstatus" role="status"></div>
   <div id="pretry" class="retry" hidden>
     <button id="ptryagain" class="btn sm" data-t="tryAgain"></button>
@@ -43,19 +54,14 @@
     <p data-t="billing"></p>
     <a class="link" id="pbillinglink" target="_blank" rel="noopener" data-t="billingLink"></a>
   </dialog>
-  <div id="planhint" class="lan-hint" hidden role="note">
-    <span data-t="lanHttpsHint"></span>
-    <button id="planhintx" class="x" type="button" aria-label="Dismiss">×</button>
-  </div>
-
   <div class="pcols">
     <section class="pcur">
+      <div id="pout"><p class="pempty" data-t="waiting"></p></div>
+      <div id="pword" class="wordpanel" hidden></div>
       <div id="pnav" class="pager" hidden>
         <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
         <button id="plive" class="pclear" data-t="latest"></button>
       </div>
-      <div id="pout"><p class="pempty" data-t="waiting"></p></div>
-      <div id="pword" class="wordpanel" hidden></div>
       <details class="vocabbox askbox" id="paskbox" open>
         <summary>💬 <span data-t="askTutor"></span></summary>
         <div id="paskwrap"></div>
@@ -88,6 +94,10 @@
       </details>
     </section>
   </div>
+  <div id="planhint" class="lan-hint" hidden role="note">
+    <span data-t="lanHttpsHint"></span>
+    <button id="planhintx" class="x" type="button" aria-label="Dismiss">×</button>
+  </div>
 </main>
 
 <div id="psettings" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="psettitle">
@@ -105,7 +115,7 @@
     <div class="row"><span data-t="voiceOn"></span>
       <div class="seg" data-ppref="voiceOn"><button data-val="here" data-t="thisScreen"></button><button data-val="main" data-t="mainScreen"></button></div></div>
     <div class="row"><span data-t="textSize"></span>
-      <div class="seg" data-ppref="text"><button data-val="0.85">A-</button><button data-val="1">A</button><button data-val="1.25">A+</button><button data-val="1.5">A++</button></div></div>
+      <div class="seg" data-ppref="text"><button data-val="1" data-t="normal"></button><button data-val="1.25" data-t="large"></button><button data-val="1.5" data-t="extraLarge"></button></div></div>
     <div class="row"><span><span data-t="pairCode"></span> <b id="pcode" class="paircode"></b></span>
       <button id="punpair" class="btn sm" data-t="changeCode"></button></div>
     <div class="modal-actions"><button id="psetclose" class="btn primary" data-t="close"></button></div>

@@ -445,6 +445,97 @@ async function checkRecovery(main, panel) {
   assert.equal(await main.evaluate(() => reviews.length), 5);
 }
 
+// Exercise the paired panel at the actual CSS viewport and device pixel ratio.
+async function readability(main, panel) {
+  const fixtures = [
+    ["Chinese (Simplified)", [{ w: "灯塔", r: "dēng tǎ", n: "deng1 ta3", g: "lighthouse" },
+      { w: "旁边", r: "páng biān", n: "pang2 bian1", g: "beside" }, { w: "有", r: "yǒu", n: "you3", g: "there is" },
+      { w: "小路", r: "xiǎo lù", n: "xiao3 lu4", g: "path" }]],
+    ["Japanese", [{ w: "山", r: "yama", k: "やま", g: "mountain" }, { w: "に", r: "ni", g: "on" },
+      { w: "月", r: "tsuki", k: "つき", g: "moon" }, { w: "が", r: "ga", g: "subject" },
+      { w: "出た", r: "deta", k: "でた", g: "appeared" }]],
+  ];
+  await panel.route("**/api/word", (route) => {
+    const { word } = route.request().postDataJSON();
+    const item = fixtures.flatMap(([, words]) => words).find((w) => w.w === word);
+    const meaning = word === "小路" ? "A narrow path next to the lighthouse. ".repeat(7) : item.g;
+    return route.fulfill({ json: { word, reading: item.r, meaning, examples: [
+      { text: "An example. ".repeat(24), translation: "A translation. ".repeat(18) },
+    ] } });
+  });
+  const sizes = '[data-ppref="text"] button';
+  for (const [index, size] of [1, 1.25, 1.5].entries()) {
+    await panel.click("#settingsbtn");
+    assert.deepEqual(await panel.locator(sizes).allTextContents(), ["Normal", "Large", "Extra large"]);
+    await panel.locator(sizes).nth(index).click();
+    await panel.click("#psetclose");
+    await panel.reload();
+    await panel.waitForSelector("#app");
+    assert.equal(await panel.locator(sizes + ".on").getAttribute("data-val"), String(size));
+    for (const [lang, words] of fixtures) {
+      for (const count of [1, 10]) {
+        const at = await main.evaluate(({ lang, words, count }) => {
+          setPref("originalFirst", false);
+          const original = (words.map((w) => w.w).join("") + "。").repeat(count);
+          const translation = "A short line. ".repeat(count).trim();
+          const region = { kind: "dialogue", original, translation, words: Array(count).fill(words).flat() };
+          const data = { detectedLanguage: lang, original, translation, confidence: 0.87, regions: [region] };
+          const at = Date.now();
+          entries = [entries.at(-1) || { at: 1, data }, { at, src: lang, dst: "English", data }];
+          cur = 1;
+          setStatus(t("done", { lang, pct: 87 }), false, true);
+          publishState(true);
+          return at;
+        }, { lang, words, count });
+        await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at, at);
+        await panel.evaluate(() => window.scrollTo(0, 0));
+        await panel.evaluate(({ size, count }) => {
+          const get = (s) => document.querySelector(s);
+          const rect = (s) => get(s).getBoundingClientRect();
+          const font = (s) => parseFloat(getComputedStyle(get(s)).fontSize);
+          if (rect("#pout .region").top > 70 || !get("#pstatus").hidden || document.body.innerText.includes("87%"))
+            throw Error("Status crowds dialogue");
+          if (font(".wt") < 33 * size || font(".rd") < 23 * size || font(".g") < 17 * size ||
+              font(".rd") <= font("#pout .t") || font(".rd") >= font(".wt")) throw Error("Reading size");
+          if (document.documentElement.scrollWidth > innerWidth ||
+              [...document.querySelectorAll("#pout .w")].some((w) => w.scrollWidth > w.clientWidth + 1))
+            throw Error("Horizontal overflow");
+          if (count > 1 && rect("#pout .o").height <= 2 * rect("#pout .w").height) throw Error("Missing wraps");
+          for (const mark of document.querySelectorAll("#pout .separator")) {
+            const word = mark.previousElementSibling?.querySelector(".wt")?.getBoundingClientRect();
+            const r = mark.getBoundingClientRect();
+            if (!word || r.top > word.bottom || r.bottom < word.top) throw Error("Detached punctuation");
+          }
+        }, { size, count });
+        const tokens = panel.locator("#pout .w");
+        for (const i of count === 1 ? [0] : [0, words.length * count - 1]) {
+          await tokens.nth(i).tap();
+          await panel.waitForSelector("#pword .wp-ex");
+          const word = words[i % words.length];
+          if (word.w === "小路") {
+            assert.match(await panel.textContent("#pword"), /A narrow path/);
+            if (await panel.locator(".wp-detail").count()) assert.equal(await panel.textContent(".wp-meaning"), word.g);
+          } else assert.equal(await panel.textContent(".wp-meaning"), word.g);
+          assert.equal(await panel.textContent(".wp-meta"), word.r);
+          await panel.evaluate(() => {
+            const rect = (s) => document.querySelector(s).getBoundingClientRect();
+            const middle = (r) => r.y + r.height / 2;
+            for (const s of [".wp-word", ".wp-meaning", ".wp-meta", "#pword .save", "#ptranslate", "#preplay", "#psave"]) {
+              const r = rect(s);
+              const row = s.startsWith(".wp") || s === "#pword .save" ? ".wp-head" : ".ph";
+              if (r.top < 0 || r.bottom > innerHeight || r.right > innerWidth || r.left < 0 ||
+                  Math.abs(middle(r) - middle(rect(row))) > 2 ||
+                  !document.elementFromPoint(r.x + r.width / 2, middle(r))?.closest(s))
+                throw Error("Off screen or obscured: " + s);
+            }
+          });
+        }
+        await panel.locator("#pword .ico").last().click();
+      }
+    }
+  }
+}
+
 async function scenario(browser, base, width, scale, rom) {
   const main = await page(browser, width, scale);
   const panel = await page(browser, width === 1920 ? 1240 : 1920, scale);
@@ -470,6 +561,7 @@ async function scenario(browser, base, width, scale, rom) {
     await panel.click("#ptranslate");
     await panel.waitForSelector("#pout .w");
     assert.equal(requests.length, 1);
+    assert.doesNotMatch(await main.textContent("#status"), /confidence|confianza|%/i);
     assert.equal(await panel.textContent("#pout .separator"), "！");
     await card(panel, "#pword", "#pout .w");
     await main.waitForFunction(() => vocab.length === 1);
@@ -539,6 +631,7 @@ async function scenario(browser, base, width, scale, rom) {
       await reviewChecks(main, panel);
       await checkRecovery(main, panel);
     }
+    if (!rom) await readability(main, panel);
     assert.deepEqual(errors, []);
     console.log("Passed", width, "x 1080 at scale", scale);
   } finally {

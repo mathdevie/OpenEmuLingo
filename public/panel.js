@@ -12,7 +12,7 @@
       badCode: "That code is not active. Check the code on the main screen (Menu → Second screen).", offline: "Can't reach the server.",
       checkAgain: "Check again (slower)", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
       billing: "Gemini credit is used up.", billingLink: "Open AI Studio billing",
-      translate: "Translate", replay: "Replay voice", saveWord: "Save word", savedWord: "Saved", latest: "Latest",
+      translate: "Translate", replay: "Voice", saveWord: "Save", savedWord: "Saved", latest: "Latest",
       waiting: "Waiting for the first translation… Press Translate here or on the main screen.",
       askTutor: "Ask the tutor", askPlaceholder: "Ask about this dialogue (grammar, a word…)", ask: "Ask", thinking: "Thinking…",
       history: "Dialogue history", vocab: "Saved vocabulary", exportAnki: "Export for Anki",
@@ -21,8 +21,9 @@
       acHint: "On-demand only (never called automatically). Configure AnkiConnect webCorsOriginList or use Export Anki (.zip).",
       acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acPartial: "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).", acErr: "AnkiConnect failed: {err}",
       zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
-      vocabEmpty: "Tap a word, then Save word.",
+      vocabEmpty: "Tap a word, then Save.",
       settings: "Panel settings", chinese: "Chinese reading", tones: "Tone colors", japanese: "Japanese reading", glosses: "Glosses",
+      normal: "Normal", large: "Large", extraLarge: "Extra large",
       voiceOn: "Voice plays on", thisScreen: "This screen", mainScreen: "Main screen", textSize: "Text size", pairCode: "Code", changeCode: "Change code",
       close: "Close", on: "On", off: "Off", connected: "Connected · {code}", mainOffline: "Main screen offline · {code}", connecting: "Connecting…",
       lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", remove: "Remove", noMain: "The main screen is not connected.", sent: "Sent to the main screen",
@@ -35,7 +36,7 @@
       badCode: "Ese código no está activo. Revisa el código en la pantalla principal (Menú → Segunda pantalla).", offline: "No se puede conectar con el servidor.",
       checkAgain: "Revisar (más lento)", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
       billing: "Se agotó el crédito de Gemini.", billingLink: "Abrir facturación de AI Studio",
-      translate: "Traducir", replay: "Repetir voz", saveWord: "Guardar palabra", savedWord: "Guardada", latest: "Última",
+      translate: "Traducir", replay: "Voz", saveWord: "Guardar", savedWord: "Guardada", latest: "Última",
       waiting: "Esperando la primera traducción… Pulsa Traducir aquí o en la pantalla principal.",
       askTutor: "Preguntar al tutor", askPlaceholder: "Pregunta sobre este diálogo (gramática, una palabra…)", ask: "Preguntar", thinking: "Pensando…",
       history: "Historial de diálogos", vocab: "Vocabulario guardado", exportAnki: "Exportar para Anki",
@@ -44,8 +45,9 @@
       acHint: "Solo bajo demanda (nunca se llama automáticamente). Configura webCorsOriginList en AnkiConnect o usa Exportar Anki (.zip).",
       acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acPartial: "AnkiConnect: {added} añadidas, {dup} duplicadas, {failed} fallidas ({err}).", acErr: "Error de AnkiConnect: {err}",
       zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
-      vocabEmpty: "Toca una palabra y luego Guardar palabra.",
+      vocabEmpty: "Toca una palabra y luego Guardar.",
       settings: "Ajustes del panel", chinese: "Lectura del chino", tones: "Colores de tono", japanese: "Lectura del japonés", glosses: "Glosas",
+      normal: "Normal", large: "Grande", extraLarge: "Muy grande",
       voiceOn: "La voz suena en", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal", textSize: "Tamaño de texto", pairCode: "Código", changeCode: "Cambiar código",
       close: "Cerrar", on: "Sí", off: "No", connected: "Conectado · {code}", mainOffline: "Pantalla principal desconectada · {code}", connecting: "Conectando…",
       lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", remove: "Quitar", noMain: "La pantalla principal no está conectada.", sent: "Enviado a la pantalla principal",
@@ -69,6 +71,7 @@
   const PDEF = { zh: "pinyin", ja: "furigana", tones: true, gloss: true, voiceOn: "here", text: 1, acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic" };
   let pp = { ...PDEF };
   try { Object.assign(pp, JSON.parse(localStorage.getItem("gbat-panel-prefs") || "{}")); } catch {}
+  if (![1, 1.25, 1.5].includes(pp.text)) pp.text = PDEF.text;
   const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
   function applyPP() {
     document.documentElement.style.setProperty("--ts", pp.text);
@@ -211,6 +214,7 @@
     }
   }
   function setStatus(msg, err = false) {
+    $("pstatus").hidden = !msg;
     $("pstatus").textContent = msg || "";
     $("pstatus").className = "pstatus" + (err ? " err" : "");
   }
@@ -273,7 +277,7 @@
     applyT();
     applyPP();
     const st = s.status || {};
-    setStatus(st.msg, st.err);
+    setStatus(st.done ? "" : st.msg, st.err);
     $("ptranslate").disabled = !!s.busy;
     $("pretry").hidden = !s.retryId;
     $("ptryagain").disabled = !!(s.busy || s.waiting);
@@ -298,10 +302,14 @@
     const c = el("div", "region " + r.kind);
     if (speaker) {
       const s = el("div", "speaker");
-      s.append(el("b", null, "👤 " + speaker.original), el("span", null, " " + speaker.translation));
+      s.append(el("b", null, speaker.original), el("span", null, " " + speaker.translation));
       c.append(s);
     }
-    // translation first and big: it's what you read while playing
+    const words = (r.words || []).filter((w) => hasText(w.w));
+    const o = el("div", "o");
+    if (words.length) Lingo.appendWords(o, r.original, words, (w) => tokenButton(w, r, e));
+    else o.textContent = stripSymbols(r.original);
+    c.append(o);
     const tw = (r.tw || []).filter((w) => hasText(w.w));
     if (tw.length) {
       const row = el("div", "o tw big");
@@ -311,11 +319,6 @@
       Lingo.appendWords(row, r.translation, tw, (w) => tokenButton(w, translated, reverse));
       c.append(row, el("div", "t small", stripSymbols(r.translation)));
     } else c.append(el("div", "t big", stripSymbols(r.translation)));
-    const words = (r.words || []).filter((w) => hasText(w.w));
-    const o = el("div", "o");
-    if (words.length) Lingo.appendWords(o, r.original, words, (w) => tokenButton(w, r, e));
-    else o.textContent = stripSymbols(r.original);
-    c.append(o);
     if (r.note) c.append(el("div", "note", "💡 " + r.note));
     if (r.vocab && r.vocab.length) {
       const chips = el("div", "chips");
@@ -352,11 +355,19 @@
       reveal: (next) => command("reveal", { entryAt: e.at, stage, next }),
       openWord: (w, r, btn) => openWord(w, r, e, btn),
       card: (r, speaker) => card(r, speaker, e) });
+    // Keep a closing mark on the same flex line as its word.
+    for (const mark of out.querySelectorAll(".o > .w + .separator")) {
+      if (!/^[。，、！？：；」』）!?.,:;]+$/u.test(mark.textContent)) continue;
+      const word = mark.previousElementSibling;
+      const group = el("span", "with-mark");
+      word.before(group);
+      group.append(word, mark);
+    }
     if (e.canCheck) {
       const check = el("button", "btn sm recheck", t("checkAgain"));
       check.disabled = state.busy || state.checking;
       check.addEventListener("click", () => command("check", { entryAt: e.at }));
-      out.append(check);
+      (out.querySelector(".region:last-child .chips") || out).append(check);
     }
     if (stage === 2) out.append(el("p", "hint", t("tapWord")));
   }
@@ -491,12 +502,14 @@
     close.addEventListener("click", closeWord);
     const save = el("button", "btn save");
     save.addEventListener("click", toggleSelected);
-    head.append(el("b", "wp-word", w.w), save, listen, close);
+    const meta = el("span", "wp-meta", selected.reading || w.k || "");
+    const meaning = el("span", "wp-meaning", selected.meaning || "");
+    head.append(el("b", "wp-word", w.w), meta, meaning, save, listen, close);
     const body = el("div", "wp-body", t("lookingUp"));
     panel.append(head, body);
     updateSaveBtn();
     panel.scrollTop = 0;
-    head.scrollIntoView({ block: "nearest" });
+    btn?.scrollIntoView({ block: "nearest" });
     try {
       const key = [w.w, r.original, wl, e.dst].join("|");
       let d = wordCache.get(key);
@@ -509,9 +522,14 @@
       selected = LingoAnki.gameCard(w, r, e, d);
       updateSaveBtn();
       const reading = d.readingNumbered ? Lingo.readingFor({ w: d.word, r: d.reading, n: d.readingNumbered }, aids()) : selected.reading;
-      const meta = [reading, d.partOfSpeech].filter(Boolean).join(" · ");
-      if (meta) body.append(el("div", "wp-meta", meta));
-      if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
+      meta.textContent = reading || selected.reading || w.k || "";
+      meaning.textContent = selected.meaning || "";
+      // Keep Save and the short contextual gloss visible even for paragraph-length answers.
+      if (meaning.scrollHeight > meaning.clientHeight && w.g && w.g !== selected.meaning) {
+        body.append(el("div", "wp-detail", selected.meaning));
+        meaning.textContent = w.g;
+      }
+      if (d.partOfSpeech) body.append(el("div", "wp-other", d.partOfSpeech));
       if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
       if (d.examples && d.examples.length) {
         body.append(el("div", "wp-h", t("examples")));

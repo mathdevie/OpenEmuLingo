@@ -49,7 +49,7 @@ const I18N = {
     badResp: "Unreadable server response.", noText: "No readable text found on screen.",
     checkModel: "Stronger model for Check again", checkAgain: "Check again (slower)", checking: "Checking with the stronger model… This takes longer.",
     checkFailed: "Check failed. {reason}", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
-    translating: "Translating…", done: "Done · {lang} · confidence {pct}%",
+    translating: "Translating…", done: "Done · {lang}",
     vocabEmpty: "Tap “+” on a key word to save it here.", noWordsSaved: "You haven't saved any words yet",
     confirmClear: "Delete all saved vocabulary?", remove: "Remove", listen: "Listen", close: "Close",
     lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", clickListen: "Click to listen",
@@ -132,7 +132,7 @@ const I18N = {
     badResp: "Respuesta ilegible del servidor.", noText: "No se encontró texto legible en la pantalla.",
     checkModel: "Modelo avanzado para revisar", checkAgain: "Revisar (más lento)", checking: "Revisando con el modelo avanzado… Esto tarda más.",
     checkFailed: "Falló la revisión. {reason}", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
-    translating: "Traduciendo…", done: "Listo · {lang} · confianza {pct}%",
+    translating: "Traduciendo…", done: "Listo · {lang}",
     vocabEmpty: "Toca «+» en una palabra clave para guardarla aquí.", noWordsSaved: "Todavía no has guardado palabras",
     confirmClear: "¿Borrar todo el vocabulario guardado?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
     lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", clickListen: "Clic para escuchar",
@@ -845,10 +845,10 @@ async function translateImage(imageBase64, src, dst, options) {
 
 // ---------- UI ----------
 let lastStatus = { msg: "", err: false };
-function setStatus(msg, isErr = false) {
+function setStatus(msg, isErr = false, done = false) {
   $("status").textContent = msg;
   $("status").className = isErr ? "err" : "";
-  lastStatus = { msg, err: isErr };
+  lastStatus = { msg, err: isErr, done };
   publishState();
 }
 
@@ -1363,7 +1363,7 @@ async function runCapture(shot, options) {
     if (request !== latestRequest) return;
     if (!previous && !prefs.originalFirst) speakEntry(entry);
     if (pendingRetry?.options.check) setStatus(pendingRetry.message, true);
-    else setStatus(t("done", { lang: entry.data.detectedLanguage || "?", pct: Math.round(entry.data.confidence * 100) }));
+    else setStatus(t("done", { lang: entry.data.detectedLanguage || "?" }), false, true);
   } catch (e) {
     if (started !== session) return;
     if (previous && !entries.includes(previous)) {
