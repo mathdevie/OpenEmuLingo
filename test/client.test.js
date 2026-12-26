@@ -67,6 +67,10 @@ test("Lingo.createSpeaker reads updated voice and serverHasTts dynamically", asy
   assert.equal(await speaker.say("你好", "Chinese (Simplified)"), "gemini");
   assert.equal(calls.length, 1);
   assert.equal(calls[0].body.voice, "Puck");
+
+  // A saved card keeps its own voice even after a settings change.
+  assert.equal(await speaker.say("你好", "Chinese (Simplified)", "Kore"), "gemini");
+  assert.deepEqual(calls[1].body, { text: "你好", language: "Chinese (Simplified)", voice: "Kore" });
 });
 
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -208,4 +212,43 @@ test("Lingo.voiceLang recognizes ISO language codes as well as full language nam
   assert.equal(Lingo.voiceLang("zh-CN"), "zh-CN");
   assert.equal(Lingo.voiceLang("en"), "en-US");
   assert.equal(Lingo.voiceLang("ko"), "ko-KR");
+});
+
+test("reading lines preserve punctuation, color the 儿 suffix and respect Japanese word boundaries", () => {
+  const Lingo = loadLingo();
+  const row = { children: [], append(node) { this.children.push(node.textContent); } };
+  Lingo.appendWords(row, "「花儿，哪儿？」", [{ w: "花儿" }, { w: "哪儿" }], (w) => ({ textContent: w.w }));
+  assert.deepEqual(row.children, ["「", "花儿", "，", "哪儿", "？」"]);
+  assert.deepEqual(Lingo.toneText("一点儿", "yi4 dianr3").children.map((node) => node.className), ["t4", "t3", "t3"]);
+  assert.deepEqual(Lingo.toneText("女儿", "nü3 er2").children.map((node) => node.className), ["t3", "t2"]);
+  assert.equal(Lingo.readingFor({ w: "哪儿", n: "nar3" }, { zh: "zhuyin" }), "ㄋㄚㄦˇ");
+  assert.equal(Lingo.readingFor({ w: "は", r: "ha" }, { ja: "romaji" }), "wa");
+  assert.equal(Lingo.readingFor({ w: "はな", r: "hana" }, { ja: "romaji" }), "hana");
+});
+
+test("voice locale aliases match the server including Hong Kong and Singapore", () => {
+  const Lingo = loadLingo();
+  for (const [alias, voice] of Object.entries({ jpn: "ja-JP", eng: "en-US", spa: "es-ES", kor: "ko-KR",
+    "en-US": "en-US", "es-MX": "es-ES", "pt-BR": "pt-PT", "zh-SG": "zh-CN", zh_HK: "zh-TW" })) {
+    assert.equal(Lingo.voiceLang(alias), voice);
+  }
+});
+
+test("billing errors retain the server link and TTS still falls back to browser speech", async () => {
+  const billingUrl = "https://aistudio.google.com/projects?project=demo";
+  const error = { code: "gemini_billing", billingUrl };
+  let info, spoken;
+  const Lingo = loadLingo({
+    fetch: async () => ({ ok: false, status: 402, json: async () => error }),
+    SpeechSynthesisUtterance: class {},
+    speechSynthesis: { cancel() {}, speak(u) { spoken = u.lang; } },
+  });
+  assert.equal(Lingo.billingUrl({ ...error, billingUrl: "https://aistudio.google.com.invalid" }), "");
+  for (const path of ["/api/word", "/api/ask"]) {
+    await assert.rejects(Lingo.postJSON(path, {}), (e) => Lingo.billingUrl(e) === billingUrl);
+  }
+  const speaker = Lingo.createSpeaker({ getEngine: () => "gemini", onInfo: (e) => { info = e; } });
+  assert.equal(await speaker.say("Hi", "eng"), "browser");
+  assert.equal(spoken, "en-US");
+  assert.equal(Lingo.billingUrl(info), billingUrl);
 });

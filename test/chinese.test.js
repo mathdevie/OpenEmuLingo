@@ -209,3 +209,18 @@ test("live-test regressions: ISO detectedLanguage normalization, kana-only furig
   });
   assert.equal(C.toZhuyin("huan2 ying2"), "ㄏㄨㄢˊ ㄧㄥˊ");
 });
+
+test("romaji corrects split Japanese particles without altering other words", () => {
+  const words = [["はは", "haha"], ["は", "ha"], ["へや", "heya"], ["へ", "he"], ["を", "wo"], ["こんにちは", "konnichiwa"]];
+  const data = normalize(JSON.stringify({ detectedLanguage: "jpn", regions: [{
+    original: "はははへやへをこんにちは", words: words.map(([w, r]) => ({ w, r })),
+  }] }));
+  assert.deepEqual(data.regions[0].words.map((w) => w.r), ["haha", "wa", "heya", "e", "o", "konnichiwa"]);
+});
+
+test("uppercase tone marks and rhotic endings keep pinyin and Zhuyin aligned", () => {
+  assert.equal(C.markedToNumbered("Ài Ōu"), "ai4 ou1");
+  assert.equal(C.markedToNumbered("Nǎr"), "nar3");
+  assert.equal(C.toZhuyin("hua1r nar3 er2"), "ㄏㄨㄚㄦ ㄋㄚㄦˇ ㄦˊ");
+  assert.equal(C.completeReading({ w: "哪儿", r: "Nǎr", n: "na3" }).n, "nar3");
+});

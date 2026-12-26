@@ -137,6 +137,29 @@
     return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
   }
 
+  function cardKey(card) {
+    const key = (v) => String(v || "").normalize("NFC").trim().toLowerCase();
+    return JSON.stringify([key(card.term || card.w), key(card.reading || card.r || card.k).replace(/\s+/g, "")]);
+  }
+
+  // The lookup explains the word. Only the captured region supplies the example and its media.
+  function gameCard(word, region, entry, detail = {}) {
+    const term = word.w || word.term;
+    const tokens = region.words || [];
+    const exampleReading = tokens.some((w) => w.r || w.k)
+      ? tokens.map((w) => w.r || w.k || w.w).join(" ") : "";
+    return {
+      term, meaning: detail.meaning || word.g || word.meaning || "",
+      reading: word.r || word.reading || word.k || detail.reading || "",
+      partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
+      example: region.original, exampleTr: region.translation, exampleReading,
+      note: detail.note || region.note || "",
+      lang: entry.src === "auto" ? entry.data.detectedLanguage : entry.src,
+      entryAt: entry.at, screenshot: entry.thumb || "",
+      audioText: region.original || term, audioVoice: entry.audioVoice || "",
+    };
+  }
+
   function normalizeCard(raw) {
     const v = raw && typeof raw === "object" ? raw : {};
     const card = {
@@ -150,6 +173,7 @@
       lang: cleanStr(v.lang || v.language, 40),
       at: Number(v.at) || Date.now(),
     };
+    if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
     const thumb = validThumb(v.screenshot);
     if (thumb) card.screenshot = thumb;
     if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
@@ -275,7 +299,7 @@
     return (Array.isArray(cards) ? cards : []).map((v) => {
       let front = f((v.term || "") + (v.reading ? " (" + v.reading + ")" : ""));
       if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
-      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
+      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
       return [front, back].join("\t");
     }).join("\n");
   }
@@ -302,7 +326,7 @@
         expr,
         tsvCell(v.reading),
         tsvCell(meaning),
-        tsvCell(v.example),
+        tsvCell(v.example) + (v.exampleReading ? "<br>" + tsvCell(v.exampleReading) : ""),
         tsvCell(v.exampleTr),
         tsvCell(v.note),
         imgTag,
@@ -363,6 +387,7 @@
     const frontParts = [`<b>${escapeHtml(v.term)}</b>`];
     if (v.reading) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
     if (v.example) frontParts.push(`<div class="sentence">${escapeHtml(v.example)}</div>`);
+    if (v.exampleReading) frontParts.push(`<div class="reading">${escapeHtml(v.exampleReading)}</div>`);
     if (image) frontParts.push(`<div><img src="${escapeHtml(image)}"></div>`);
     if (audio) frontParts.push(`[sound:${audio}]`);
 
@@ -468,7 +493,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, gameCard, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

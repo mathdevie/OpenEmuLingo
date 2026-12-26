@@ -62,3 +62,31 @@ test("cropCanvas crops source canvas to clamped ROI at 3x scale with pixel-crisp
   assert.equal(fallback.width, 720);
   assert.equal(fallback.height, 480);
 });
+
+test("full and dialogue presets keep choices and status text on both edges", () => {
+  const options = { createCanvas: () => ({
+    getContext: () => ({ drawImage() {} }),
+    toDataURL() { return this.width + "x" + this.height; },
+  }) };
+  for (const preset of ["full", "top", "bottom"]) {
+    const shot = Roi.capture({}, { preset }, options);
+    assert.equal(shot.image, "720x480");
+    assert.equal(shot.focus, preset === "full" ? "" : preset);
+  }
+  const custom = Roi.capture({}, { preset: "custom", custom: Roi.PRESETS.bottom }, options);
+  assert.equal(custom.image, "720x183");
+  assert.equal(custom.full, "720x480");
+});
+
+test("an empty crop retries the same full frame once, a full or successful result never retries", async () => {
+  const calls = [];
+  const empty = async (image) => { calls.push(image); return { original: "", translation: "" }; };
+  const shot = { image: "crop", full: "frame" };
+  const fallback = await Roi.translateCapture(shot, empty);
+  assert.deepEqual(calls, ["crop", "frame"]);
+  await Roi.translateCapture(fallback.shot, empty);
+  assert.deepEqual(calls, ["crop", "frame", "frame"]);
+  const hit = await Roi.translateCapture(shot, async (image) => ({ original: image }));
+  assert.equal(hit.data.original, "crop");
+  assert.equal(hit.shot, shot);
+});

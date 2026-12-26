@@ -41,6 +41,8 @@ function createConfig(env = process.env) {
     envKey: key,
     uiKey: "",
     geminiModel: gemini.isValidModel(env.GEMINI_MODEL) ? env.GEMINI_MODEL : gemini.DEFAULT_MODEL,
+    geminiCheckModel: gemini.isValidModel(env.GEMINI_CHECK_MODEL) ? env.GEMINI_CHECK_MODEL : "gemini-3.8-flash",
+    ollamaCheckModel: env.OLLAMA_CHECK_MODEL || "gemma4:26b",
     ttsModel: gemini.isValidModel(env.GEMINI_TTS_MODEL) ? env.GEMINI_TTS_MODEL : gemini.DEFAULT_TTS_MODEL,
     ttsVoice: gemini.TTS_VOICES.includes(env.GEMINI_TTS_VOICE) ? env.GEMINI_TTS_VOICE : gemini.DEFAULT_VOICE,
   };
@@ -53,6 +55,8 @@ function publicConfig(c) {
     ollamaModel: c.ollamaModel,
     geminiModel: c.geminiModel,
     geminiModels: gemini.GEMINI_MODELS,
+    geminiCheckModel: c.geminiCheckModel,
+    ollamaCheckModel: c.ollamaCheckModel,
     hasGeminiKey: !!geminiKey(c),
     keySource: c.uiKey ? "ui" : c.envKey ? "env" : null,
     ttsModel: c.ttsModel,
@@ -78,6 +82,14 @@ function updateConfig(c, body) {
     if (!gemini.isValidModel(body.geminiModel)) throw bad("Invalid model name");
     c.geminiModel = body.geminiModel;
   }
+  if (body.geminiCheckModel !== undefined) {
+    if (!gemini.isValidModel(body.geminiCheckModel)) throw bad("Invalid Gemini check model");
+    c.geminiCheckModel = body.geminiCheckModel;
+  }
+  if (body.ollamaCheckModel !== undefined) {
+    if (typeof body.ollamaCheckModel !== "string" || !/^[\w][\w.:/-]{0,79}$/.test(body.ollamaCheckModel)) throw bad("Invalid Ollama check model");
+    c.ollamaCheckModel = body.ollamaCheckModel;
+  }
   if (body.ttsModel !== undefined) {
     if (!gemini.isValidModel(body.ttsModel)) throw bad("Invalid TTS model name");
     c.ttsModel = body.ttsModel;
@@ -98,7 +110,7 @@ function chineseScript(lang) {
 // Reading aids asked for in "words" depend on the language of the game text.
 function readingRules(source) {
   const zh = '- Chinese text: "r" = Hanyu Pinyin with tone marks, one space between syllables (e.g. "nǐ hǎo"), and "n" = the same with tone numbers (e.g. "ni3 hao3"; neutral tone = 5). Split Chinese into real words (词), not single characters.';
-  const ja = '- Japanese text: "r" = Hepburn romaji, and "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k").';
+  const ja = '- Japanese text: split particles は, へ, を as individual words, read wa, e, o. "r" = Hepburn romaji, and "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k").';
   const ko = '- Korean text: "r" = Revised Romanization.';
   const latin = '- Latin-script text: "r" = "".';
   if (source === "auto") return [zh, ja, ko, latin].join("\n");
@@ -160,24 +172,7 @@ const parseJSON = (raw) => {
 const sanitize = (v, n = 120) => stripSymbols(String(v ?? "").replace(/[*_`#]/g, "")).slice(0, n);
 const list = (a) => (Array.isArray(a) ? a : []);
 
-const LANG_ALIASES = {
-  ja: "Japanese", jp: "Japanese", jpn: "Japanese", "ja-jp": "Japanese",
-  en: "English", eng: "English", "en-us": "English", "en-gb": "English",
-  es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-mx": "Spanish",
-  fr: "French", fra: "French", "fr-fr": "French",
-  de: "German", deu: "German", "de-de": "German",
-  it: "Italian", ita: "Italian", "it-it": "Italian",
-  pt: "Portuguese", por: "Portuguese", "pt-pt": "Portuguese", "pt-br": "Portuguese",
-  ko: "Korean", kor: "Korean", "ko-kr": "Korean",
-  zh: "Chinese (Simplified)", "zh-cn": "Chinese (Simplified)", "zh-hans": "Chinese (Simplified)", "zh-sg": "Chinese (Simplified)",
-  "zh-tw": "Chinese (Traditional)", "zh-hant": "Chinese (Traditional)", "zh-hk": "Chinese (Traditional)",
-};
-function normalizeLanguageName(raw) {
-  const s = String(raw || "").trim();
-  if (!s) return "";
-  const hit = LANG_ALIASES[s.toLowerCase().replace(/_/g, "-")];
-  return hit || s;
-}
+const { normalizeLanguageName } = Chinese;
 
 // One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
 function normWord(p, { chinese = false } = {}) {
@@ -209,6 +204,10 @@ function normalize(raw, { sourceLanguage = "auto" } = {}) {
           ? isZh(sourceLanguage)
           : (isZh(detected) || (!Chinese.isJapaneseLang(detected) && !Chinese.isKoreanLang(detected) && Chinese.looksChinese(r.original)));
         const words = list(x?.words).map((p) => normWord(p, { chinese: allowChinese })).filter((p) => hasText(p.w)).slice(0, 80);
+        if (Chinese.isJapaneseLang(sourceLanguage === "auto" ? detected : sourceLanguage) ||
+            (sourceLanguage === "auto" && !detected && /[ぁ-んァ-ン]/u.test(r.original))) {
+          for (const word of words) word.r = Chinese.particleReading(word);
+        }
         const vocab = list(x?.vocab)
           .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
           .filter((p) => hasText(p.term)).slice(0, 5);
@@ -258,9 +257,9 @@ function loadTlsOptions(env = process.env) {
   return { key, cert };
 }
 
-function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provider, model }) {
+function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provider, model, focus = "" }) {
   return crypto.createHash("sha256")
-    .update(JSON.stringify({ v: 1, provider, model, sourceLanguage, targetLanguage, learn: !!learn }))
+    .update(JSON.stringify({ v: 1, provider, model, focus, sourceLanguage, targetLanguage, learn: !!learn }))
     .update("\0")
     .update(b64)
     .digest("hex");
@@ -283,9 +282,8 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
   let port = Number(env.PORT) || 3000;
 
   // ---- model calls
-  async function callOllama(b64, prompt) {
+  async function callOllama(b64, prompt, model = config.ollamaModel) {
     const base = config.ollamaUrl;
-    const model = config.ollamaModel;
     const ask = (extra) =>
       fetchImpl(base + "/api/chat", {
         method: "POST",
@@ -309,8 +307,8 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     if (!r.ok) throw Object.assign(new Error("ollama " + r.status), { status: r.status });
     return (await r.json()).message?.content || "";
   }
-  const callGemini = (b64, prompt) => gemini.generate({ key: geminiKey(config), model: config.geminiModel, prompt, imageBase64: b64, fetchImpl });
-  const callModel = (b64, prompt) => (config.provider === "gemini" ? callGemini(b64, prompt) : callOllama(b64, prompt));
+  const callGemini = (b64, prompt, model = config.geminiModel) => gemini.generate({ key: geminiKey(config), model, prompt, imageBase64: b64, fetchImpl });
+  const callModel = (b64, prompt, model) => (config.provider === "gemini" ? callGemini(b64, prompt, model) : callOllama(b64, prompt, model));
 
   // ---- /api/translate (SHA-256 content-hash LRU cache; empty results aren't cached so they can be retried)
   const byImage = new Map();
@@ -322,15 +320,18 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     const src = String(sourceLanguage).slice(0, 40);
     const dst = String(targetLanguage).slice(0, 40);
     const b64 = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-    const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
-    const key = translateCacheKey({ b64, sourceLanguage: src, targetLanguage: dst, learn, provider: config.provider, model });
+    // A check applies to this request only. Never switch providers or change the session default.
+    const model = body.check === true ? config[config.provider + "CheckModel"] : config[config.provider + "Model"];
+    const focus = ["top", "bottom"].includes(body.focus) ? body.focus : "";
+    const key = translateCacheKey({ b64, focus, sourceLanguage: src, targetLanguage: dst, learn, provider: config.provider, model });
     if (byImage.has(key)) {
       const hit = byImage.get(key);
       byImage.delete(key);
       byImage.set(key, hit);
       return hit;
     }
-    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn)), { sourceLanguage: src });
+    const hint = focus ? "\nFocus on the " + focus + " dialogue box. Include choices, yes/no menus and status text anywhere on the full frame." : "";
+    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn) + hint, model), { sourceLanguage: src });
     if (out.regions.length > 0) {
       byImage.set(key, out);
       while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);

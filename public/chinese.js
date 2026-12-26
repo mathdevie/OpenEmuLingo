@@ -6,6 +6,31 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  const LANG_ALIASES = {
+    ja: "Japanese", jp: "Japanese", jpn: "Japanese", "ja-jp": "Japanese",
+    en: "English", eng: "English", "en-us": "English", "en-gb": "English",
+    es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-mx": "Spanish",
+    fr: "French", fra: "French", "fr-fr": "French",
+    de: "German", deu: "German", "de-de": "German",
+    it: "Italian", ita: "Italian", "it-it": "Italian",
+    pt: "Portuguese", por: "Portuguese", "pt-pt": "Portuguese", "pt-br": "Portuguese",
+    ko: "Korean", kor: "Korean", "ko-kr": "Korean",
+    zh: "Chinese (Simplified)", "zh-cn": "Chinese (Simplified)", "zh-hans": "Chinese (Simplified)", "zh-sg": "Chinese (Simplified)",
+    "zh-tw": "Chinese (Traditional)", "zh-hant": "Chinese (Traditional)", "zh-hk": "Chinese (Traditional)",
+  };
+  function normalizeLanguageName(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const key = s.toLowerCase().replace(/_/g, "-");
+    return Object.hasOwn(LANG_ALIASES, key) ? LANG_ALIASES[key] : s;
+  }
+
+  // Only a separate particle token is eligible. Never rewrite a substring of a word.
+  function particleReading(word) {
+    const particle = { "は": "wa", "へ": "e", "を": "o" }[word.w];
+    return typeof particle === "string" ? particle : word.r;
+  }
+
   const MARKS = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
   const UNMARK = {}; // "ǎ" -> ["a", 3]
   for (const base of Object.keys(MARKS)) [...MARKS[base]].forEach((ch, i) => { UNMARK[ch] = [base, i + 1]; });
@@ -23,7 +48,7 @@
   const isKoreanLang = (name) => /korean|한국어|^ko\b/i.test(String(name || ""));
 
   const clean = (s) => String(s || "").toLowerCase().replace(/u:/g, "ü").replace(/v/g, "ü");
-  const stripToneMarks = (s) => [...String(s || "").normalize("NFC")].map((ch) => (UNMARK[ch] ? UNMARK[ch][0] : ch)).join("");
+  const stripToneMarks = (s) => [...String(s || "").normalize("NFC")].map((ch) => (UNMARK[ch.toLowerCase()] ? UNMARK[ch.toLowerCase()][0] : ch)).join("");
 
   // "hao3" -> "hǎo"; "lü4" / "lv4" / "lu:4" -> "lǜ"; tone 5 (or 0) -> no mark
   function markSyllable(syl) {
@@ -43,7 +68,7 @@
 
   // Splits a numbered string ("ni3 hao3", "ni3hao3", "ni3-hao3", or hybrid "huan2 yíng2") into syllables.
   function numberedSyllables(str) {
-    return stripToneMarks(str).match(/[a-zü:v]+[0-5]/gi) || [];
+    return stripToneMarks(str).replace(/([a-zü]+)([0-5])r\b/gi, "$1r$2").match(/[a-zü:v]+[0-5]/gi) || [];
   }
 
   function numberedToMarked(str) {
@@ -54,7 +79,7 @@
   function unmarkSyllable(syl) {
     let tone = 5;
     let out = "";
-    for (const ch of String(syl || "").normalize("NFC")) {
+    for (const ch of String(syl || "").normalize("NFC").toLowerCase()) {
       if (UNMARK[ch]) { out += UNMARK[ch][0]; tone = UNMARK[ch][1]; }
       else out += ch;
     }
@@ -70,7 +95,7 @@
   function splitMarked(str) {
     const out = [];
     for (const token of String(str || "").normalize("NFC").split(/[\s'’\-·,.!?;:，。！？、]+/).filter(Boolean)) {
-      const base = [...token].map((ch) => (UNMARK[ch] ? UNMARK[ch][0] : ch)).join("").toLowerCase().replace(/v/g, "ü");
+      const base = [...token].map((ch) => (UNMARK[ch.toLowerCase()] ? UNMARK[ch.toLowerCase()][0] : ch)).join("").toLowerCase().replace(/v/g, "ü");
       const chars = [...token];
       let i = 0;
       while (i < base.length) {
@@ -83,6 +108,7 @@
           if (base.slice(i, i + len).endsWith("ng")) len -= 1;
           else if (base[i + len - 1] === "n") len -= 1;
         }
+        if (base[i + len] === "r" && i + len + 1 === base.length) len++; // huār
         out.push(chars.slice(i, i + len).join(""));
         i += len;
       }
@@ -116,7 +142,9 @@
   function zhuyinSyllable(numbered) {
     const m = /^([a-zü:]+?)([0-5])?$/i.exec(String(numbered || "").trim());
     if (!m) return numbered;
-    const s = clean(m[1]);
+    const body = clean(m[1]);
+    const erhua = body.length > 1 && body !== "er" && body.endsWith("r");
+    const s = erhua ? body.slice(0, -1) : body;
     const tone = m[2] ? toneOf(m[2]) : 5;
     let init = "";
     let fin = s;
@@ -131,6 +159,7 @@
     else if (!fin) z = Z_INIT[init] || s;
     else if (Z_FINAL[fin] === undefined) return markSyllable(s + tone); // unknown: keep pinyin
     else z = (init ? Z_INIT[init] : "") + Z_FINAL[fin];
+    if (erhua) z += "ㄦ";
     return tone === 5 ? "˙" + z : z + Z_TONE[tone];
   }
 
@@ -145,7 +174,19 @@
     // some models put tone numbers into r
     if (!n && /[a-zü]\d/i.test(r)) n = numberedSyllables(r).join(" ");
     if (!n && r) n = markedToNumbered(r);
-    if (n) n = numberedSyllables(n).map((x) => clean(x)).join(" ");
+    if (n) {
+      const syllables = numberedSyllables(n).map(clean);
+      // Some responses give Nǎr but na3, or split off a standalone r5.
+      // Keep genuine ér (e.g. 女儿) as its own syllable.
+      if (/[儿兒]$/.test(w.w)) {
+        if (syllables.at(-1) === "r5") syllables.pop();
+        const last = syllables.length - 1;
+        if (last >= 0 && hanChars(w.w).length === syllables.length + 1 && !/r[0-5]$/.test(syllables[last])) {
+          syllables[last] = syllables[last].replace(/([0-5])$/, "r$1");
+        }
+      }
+      n = syllables.join(" ");
+    }
     w.n = n;
     if (n && (!r || /\d/.test(r))) {
       w.r = numberedToMarked(n);
@@ -159,6 +200,7 @@
   }
 
   return {
+    normalizeLanguageName, particleReading,
     isHan, hanChars, looksChinese, isChineseLang, isTraditional, isJapaneseLang, isKoreanLang,
     markSyllable, unmarkSyllable, numberedSyllables, numberedToMarked, markedToNumbered, splitMarked,
     toneOf, tonesOf, zhuyinSyllable, toZhuyin, completeReading,

@@ -1,0 +1,240 @@
+// Optional Chrome integration test. Install Playwright outside the repo and pass local
+// ROM copies as arguments. With no ROMs the test uses a synthetic canvas instead.
+// The server's model transport is a stub. No frames are logged or written to disk.
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { startApp, fakeFetch } = require("../test/helpers");
+
+const roms = process.argv.slice(2);
+const errors = [];
+const requests = [];
+let empty = false;
+let releaseCheck;
+const mock = fakeFetch(async ({ url, body }) => {
+  const [prompt, image] = body.contents[0].parts;
+  const check = url.includes("gemini-3.8-flash:");
+  let result;
+  if (image) {
+    requests.push({ check, image: image.inline_data.data });
+    if (check && releaseCheck) await releaseCheck.promise;
+    result = { detectedLanguage: "Japanese", regions: empty ? [] : [{
+      kind: "dialogue", original: "空へ！", translation: check ? "Towards the sky!" : "To the sky!",
+      words: [{ w: "空", r: "sora", k: "そら" }, { w: "へ", r: "he" }],
+    }] };
+  } else {
+    assert.match(prompt.text, /Explain the word/);
+    result = { meaning: "sky", reading: "sora", examples: [
+      { text: "A generated example ".repeat(9), translation: "An example ".repeat(15) },
+      { text: "Another example ".repeat(10), translation: "More text ".repeat(18) },
+    ] };
+  }
+  return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] } };
+});
+
+async function page(browser, width, scale) {
+  const p = await browser.newPage({
+    viewport: { width: Math.round(width / scale), height: Math.round(1080 / scale) },
+    deviceScaleFactor: scale, hasTouch: true, colorScheme: "dark",
+  });
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  p.setDefaultTimeout(10000);
+  return p;
+}
+
+async function fit(p) {
+  await p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.ok(await p.evaluate(() => {
+    const rect = document.querySelector("#screen").getBoundingClientRect();
+    const bar = document.querySelector(".bar").getBoundingClientRect();
+    return rect.top >= 0 && rect.height > 100 && rect.bottom <= innerHeight && rect.right <= innerWidth &&
+      bar.bottom <= innerHeight + 1 && bar.right <= innerWidth;
+  }), "game and toolbar fit the visible screen");
+}
+
+async function load(p, rom) {
+  if (!rom) {
+    await p.evaluate(() => {
+      gba.hasRom = () => true;
+      frameCanvas.getContext("2d").fillRect(20, 20, 100, 40);
+    });
+    return;
+  }
+  await p.setInputFiles("#rom", rom);
+  await p.waitForFunction(() => gba.hasRom());
+  // Step through the opening with the standard controller mapping, then let 1x resume.
+  await p.evaluate(() => {
+    function advance(button, n) {
+      window.held = button;
+      gpad.poll();
+      for (let i = 0; i < n; i++) gba.advanceFrame();
+    }
+    for (let i = 1; i <= 38; i++) {
+      advance(i <= 12 && i % 3 === 0 ? 9 : 1, 10);
+      advance(-1, 18);
+    }
+    if (!gba.hasRom() || frameCanvas.toDataURL().length < 2000) throw Error("No rendered game frame");
+  });
+}
+
+async function card(p, root, word) {
+  const contrast = await p.locator(word + " .wt").first().evaluate((face) => {
+    const luminance = (rgb) => rgb.match(/\d+/g).slice(0, 3).reduce((sum, channel, i) => {
+      const c = Number(channel) / 255;
+      const linear = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      return sum + linear * [0.2126, 0.7152, 0.0722][i];
+    }, 0);
+    const fg = luminance(getComputedStyle(face).color);
+    const bg = luminance(getComputedStyle(face.closest(".region")).backgroundColor);
+    return (fg + 0.05) / (bg + 0.05);
+  });
+  assert.ok(contrast >= 4.5, "Japanese word is legible on a dark card");
+  await p.locator(word).first().click();
+  await p.waitForSelector(root + " .wp-ex");
+  const save = p.locator(root + " .save");
+  await p.locator(root).evaluate((panel) => { panel.scrollTop = panel.scrollHeight; });
+  assert.ok(await save.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight &&
+      document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === button;
+  }), "Save stays in view above long examples");
+  await save.click();
+}
+
+// Stub at the browser boundary so intentional HTTP errors do not pollute the console.
+async function billing(p, prefix) {
+  const link = "https://aistudio.google.com/projects?project=test";
+  await p.evaluate((billingUrl) => {
+    const original = window.fetch;
+    window.fetch = (url, opts) => /\/api\/(ask|tts|word)$/.test(url)
+      ? Promise.resolve(Response.json({ code: "gemini_billing", billingUrl }, { status: 402 }))
+      : original(url, opts);
+    window.speechSynthesis.speak = () => { window.fallback = true; };
+  }, link);
+  const dialog = prefix ? "#pbilling" : "#help";
+  async function dismiss() {
+    await p.waitForSelector(dialog + " a");
+    assert.equal(await p.getAttribute(dialog + " a", "href"), link);
+    await p.click(prefix ? "#pbilling button" : "#helpclose");
+  }
+  await p.locator("#" + prefix + "out .w").last().click();
+  await dismiss();
+  await p.locator(prefix ? "#pword .ico" : "#wordpanel .ico").first().click();
+  await dismiss();
+  assert.ok(await p.evaluate(() => window.fallback));
+  if (!prefix) await p.click("#askbox summary");
+  const input = "#" + prefix + "askinput";
+  await p.fill(input, "Why?");
+  await p.press(input, "Enter");
+  await dismiss();
+}
+
+async function scenario(browser, base, width, scale, rom) {
+  const main = await page(browser, width, scale);
+  const panel = await page(browser, width === 1920 ? 1240 : 1920, scale);
+  try {
+    await main.goto(base);
+    await main.waitForFunction(() => pairCode && gba.mmu.bios && serverCfg);
+    await main.waitForSelector("#pad");
+    assert.equal(await main.evaluate(() => prefs.roiPreset), "full");
+    await fit(main);
+    await main.evaluate(() => {
+      setPref("voice", false);
+      window.held = -1;
+      navigator.getGamepads = () => [{ id: "Virtual standard pad", mapping: "standard", connected: true,
+        axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === window.held })) }];
+    });
+    await main.waitForSelector("#pad", { state: "hidden" });
+    await panel.goto(base + "/panel?code=" + await main.evaluate(() => pairCode));
+    await main.waitForSelector("main.noside");
+    await fit(main);
+    await load(main, rom);
+    await fit(main);
+    requests.length = 0;
+    await panel.click("#ptranslate");
+    await panel.waitForSelector("#pout .w");
+    assert.equal(requests.length, 1);
+    assert.equal(await panel.textContent("#pout .separator"), "！");
+    await card(panel, "#pword", "#pout .w");
+    await main.waitForFunction(() => vocab.length === 1);
+    assert.ok(await main.evaluate(() => vocab[0].example === "空へ！" && vocab[0].exampleReading === "sora e" &&
+      vocab[0].audioText === vocab[0].example && vocab[0].screenshot === entries[cur].thumb));
+    await panel.waitForSelector("#pvocab .vex .ico", { state: "attached" });
+    await main.click("#sidebtn");
+    await main.click("#menubtn");
+    await main.click('[data-toggle="touch"]');
+    await main.click("#resume");
+    await main.waitForSelector("#pad");
+    await main.waitForSelector("aside");
+    await card(main, "#wordpanel", "#out .w");
+    await main.waitForFunction(() => !vocab.length);
+    // Keep an identical line in just one history slot on an ordinary recapture, too.
+    const oldButton = await panel.waitForSelector("#pout .recheck");
+    await main.evaluate(() => doTranslate());
+    await oldButton.waitForElementState("hidden");
+    assert.equal(await main.evaluate(() => entries.length), 1);
+    // Either an image cache hit or a fresh frame is valid.
+    const beforeCheck = requests.length;
+
+    // Check an earlier frame even if gameplay has advanced. The initial result stays readable.
+    let release;
+    releaseCheck = { promise: new Promise((resolve) => { release = resolve; }) };
+    await panel.click("#pout .recheck");
+    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("longer"));
+    assert.equal(await panel.textContent("#pout .t"), "To the sky!");
+    release();
+    releaseCheck = null;
+    await panel.waitForFunction(() => document.querySelector("#pout .t").textContent === "Towards the sky!");
+    assert.equal(requests.length, beforeCheck + 1);
+    assert.ok(requests.at(-1).check && requests.at(-1).image === requests.at(-2).image);
+    assert.equal(await main.evaluate(() => entries.length), 1);
+
+    // Force a new custom crop and full frame, independent of the translation cache.
+    requests.length = 0;
+    empty = true;
+    await main.evaluate(() => {
+      setPref("roiPreset", "custom");
+      $("dst").value = "French";
+      $("dst").dispatchEvent(new Event("change"));
+    });
+    await main.click("#translate");
+    await panel.waitForSelector("#pretry");
+    assert.equal(requests.length, 2);
+    const firstId = await main.evaluate(() => pendingRetry.id);
+    await panel.click("#ptryagain");
+    await main.waitForFunction((id) => pendingRetry && pendingRetry.id !== id && !busy, firstId);
+    await panel.waitForSelector("#pretry");
+    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No readable"));
+    empty = false;
+    await main.click("#trystrong");
+    await main.waitForFunction(() => !busy && entries.length === 2);
+    assert.equal(requests.length, 4);
+    assert.ok(requests[3].check && requests[1].image === requests[3].image);
+    assert.equal(await main.evaluate(() => serverCfg.geminiModel), "gemini-3.5-flash-lite");
+    assert.equal(await main.isVisible("#pad"), true);
+    assert.equal(await main.isVisible("aside"), true);
+    if (scale === 1) {
+      await panel.waitForSelector("#pout .w");
+      await billing(main, "");
+      await billing(panel, "p");
+    }
+    assert.deepEqual(errors, []);
+    console.log("Passed", width, "x 1080 at scale", scale);
+  } finally {
+    await panel.close();
+    await main.close();
+  }
+}
+
+(async () => {
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    for (const width of [1920, 1240]) {
+      for (const [i, scale] of [1, 1.5, 2, 2.5].entries()) {
+        const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: "mock" }, fetchImpl: mock });
+        try { await scenario(browser, base, width, scale, roms[i % roms.length]); }
+        finally { await close(); }
+      }
+    }
+  } finally { await browser.close(); }
+})().catch((e) => { console.error(e, errors); process.exitCode = 1; });

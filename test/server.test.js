@@ -441,3 +441,26 @@ test("Gemini HTTP 402 maps to gemini_billing with AI Studio billing link and nev
     assert.equal(JSON.stringify(r.json).includes(SECRET), false);
   } finally { await close(); }
 });
+
+test("only explicit checks select the configured stronger model, with independent model and focus caches", async () => {
+  const text = JSON.stringify({ regions: [{ kind: "choice", original: "Yes", translation: "Sí" }] });
+  for (const provider of ["gemini", "ollama"]) {
+    const mock = fakeFetch(() => ({ json: provider === "gemini"
+      ? { candidates: [{ content: { parts: [{ text }] } }] } : { message: { content: text } } }));
+    const { base, close } = await startApp({ env: { PROVIDER: provider, GEMINI_API_KEY: "mock" }, fetchImpl: mock });
+    try {
+      const field = provider + "CheckModel";
+      assert.equal((await postJSON(base, "/api/config", { [field]: "bad model" })).status, 400);
+      assert.equal((await postJSON(base, "/api/config", { [field]: "slow-model" })).status, 200);
+      for (const options of [{}, { check: true }, {}, { focus: "top" }, { focus: "bottom" }]) {
+        assert.equal((await postJSON(base, "/api/translate", { imageBase64: "YWJj", ...options })).status, 200);
+      }
+      assert.equal(mock.calls.length, 4);
+      const models = mock.calls.map((c) => provider === "gemini" ? c.url.split("/models/")[1].split(":")[0] : c.body.model);
+      assert.deepEqual(models, [models[0], "slow-model", models[0], models[0]]);
+      assert.notEqual(models[0], "slow-model");
+      assert.match(JSON.stringify(mock.calls[2].body), /top dialogue box.*yes\/no menus and status/);
+      if (provider === "ollama") assert.ok(mock.calls.every((c) => c.url.startsWith("http://localhost:11434/")));
+    } finally { await close(); }
+  }
+});

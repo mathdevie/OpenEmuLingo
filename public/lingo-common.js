@@ -110,10 +110,19 @@
     };
   }
 
+  // Only offer the billing link supplied by the server, and only on the AI Studio origin.
+  function billingUrl(error) {
+    if (error?.code !== "gemini_billing") return "";
+    try {
+      const url = new URL(error.billingUrl);
+      return url.origin === "https://aistudio.google.com" ? url.href : "";
+    } catch { return ""; }
+  }
+
   async function postJSON(path, body) {
     const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status, code: j.code });
+    if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status, code: j.code, billingUrl: j.billingUrl });
     return j;
   }
 
@@ -122,14 +131,9 @@
     Spanish: "es-ES", English: "en-US", French: "fr-FR", German: "de-DE", Italian: "it-IT", Portuguese: "pt-PT",
     Japanese: "ja-JP", Korean: "ko-KR", Chinese: "zh-CN", "Chinese (Simplified)": "zh-CN", "Chinese (Traditional)": "zh-TW", Mandarin: "zh-CN",
   };
-  const VOICE_ISO = {
-    es: "es-ES", en: "en-US", fr: "fr-FR", de: "de-DE", it: "it-IT", pt: "pt-PT",
-    ja: "ja-JP", jp: "ja-JP", ko: "ko-KR", zh: "zh-CN", "zh-cn": "zh-CN", "zh-hans": "zh-CN", "zh-tw": "zh-TW", "zh-hant": "zh-TW",
-  };
   function voiceLang(name) {
-    const n = String(name || "").trim().toLowerCase().replace(/_/g, "-");
+    const n = (C ? C.normalizeLanguageName(name) : String(name || "").trim()).toLowerCase();
     if (!n) return "";
-    if (VOICE_ISO[n]) return VOICE_ISO[n];
     const exact = Object.keys(VOICE_LANG).find((k) => k.toLowerCase() === n);
     if (exact) return VOICE_LANG[exact];
     if (C && C.isChineseLang(n)) return C.isTraditional(n) ? "zh-TW" : "zh-CN";
@@ -158,16 +162,16 @@
       if (audio) { audio.pause(); audio = null; }
       if (root.speechSynthesis) speechSynthesis.cancel();
     }
-    async function say(text, lang) {
+    async function say(text, lang, savedVoice) {
       text = stripSymbols(text);
       if (!text) return;
-      last = { text, lang };
+      last = { text, lang, savedVoice };
       stop();
       const id = seq;
       const engine = getEngine();
       const tryGemini = engine === "gemini" || (engine === "auto" && serverHasTts());
       if (tryGemini) {
-        const voice = getVoice() || "";
+        const voice = savedVoice || getVoice() || "";
         const key = voice + "|" + text;
         try {
           let url = cache.get(key);
@@ -175,7 +179,7 @@
             const r = await fetch(API + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, voice: voice || undefined, language: lang }) });
             if (!r.ok) {
               const j = await r.json().catch(() => ({}));
-              throw Object.assign(new Error(j.error || "TTS " + r.status), { code: j.code });
+              throw Object.assign(new Error(j.error || "TTS " + r.status), { code: j.code, billingUrl: j.billingUrl });
             }
             url = URL.createObjectURL(await r.blob());
             cache.set(key, url);
@@ -192,7 +196,18 @@
       }
       return browserSay(text, lang) ? "browser" : null; // graceful fallback
     }
-    return { say, stop, replay: () => (last ? say(last.text, last.lang) : null), get last() { return last; } };
+    return { say, stop, replay: () => (last ? say(last.text, last.lang, last.savedVoice) : null), get last() { return last; } };
+  }
+
+  function savedSentence(card, speaker, label) {
+    const line = el("div", "vex", "“" + card.example + "”");
+    if (card.audioText === card.example) {
+      const play = el("button", "ico", "🔊");
+      play.title = label;
+      play.addEventListener("click", () => speaker.say(card.audioText, card.lang, card.audioVoice));
+      line.append(play);
+    }
+    return line;
   }
 
   // ---- Reading aids
@@ -206,7 +221,7 @@
     }
     if (w.k || KANA.test(w.w || "")) {
       if (aids.ja === "off") return "";
-      if (aids.ja === "romaji") return w.r || "";
+      if (aids.ja === "romaji") return C?.particleReading(w) || w.r || "";
       return w.k || ""; // furigana only when there is kanji
     }
     return w.r || "";
@@ -218,6 +233,15 @@
     const syl = on && C && numbered ? C.numberedSyllables(numbered) : [];
     const chars = [...String(text || "")];
     const han = chars.filter((ch) => C && C.isHan(ch));
+    // A rhotic syllable (e.g. huar1) covers both the base character and its suffix.
+    if (han.length > syl.length) {
+      for (let i = 0; i < syl.length && han.length > syl.length; i++) {
+        if (/[儿兒]/.test(han[i + 1]) && /r\d$/i.test(syl[i]) && !/^er\d$/i.test(syl[i])) {
+          syl.splice(i + 1, 0, syl[i]);
+          i++;
+        }
+      }
+    }
     if (!syl.length || han.length !== syl.length) { span.textContent = text; return span; }
     let i = 0;
     for (const ch of chars) {
@@ -256,6 +280,26 @@
     else { if (g) b.append(g); b.append(face); if (rd) b.append(rd); }
     if (onClick) b.addEventListener("click", () => onClick(w, b));
     return b;
+  }
+
+  // Keep the original separators in place, even when the model omits them from words.
+  function appendWords(row, text, words, button) {
+    const line = stripSymbols(text);
+    let offset = 0;
+    for (const w of words) {
+      const at = line.indexOf(w.w, offset);
+      if (at < 0) {
+        // If a chip paraphrases the source, keep the exact line available too.
+        row.replaceChildren(el("span", "source-line", line), ...words.map(button));
+        return;
+      }
+      const gap = line.slice(offset, at).trim();
+      if (gap) row.append(el("span", "separator", gap));
+      row.append(button(w));
+      offset = at + w.w.length;
+    }
+    const tail = line.slice(offset).trim();
+    if (tail) row.append(el("span", "separator", tail));
   }
 
   // ---- Anki export: rich ZIP bundle (TSV + media), text-only TSV, and optional AnkiConnect push.
@@ -311,7 +355,7 @@
   }
 
   // ---- Tutor Q&A box (POST /api/ask)
-  function askBox({ getContext, labels = {}, inputId = "askinput" }) {
+  function askBox({ getContext, labels = {}, inputId = "askinput", onError = () => {} }) {
     const box = el("form", "ask");
     const input = el("input");
     input.type = "text";
@@ -342,6 +386,7 @@
         out.replaceChildren(el("div", "ask-q", "❓ " + question), el("div", "ask-a", j.answer));
         input.value = "";
       } catch (err) {
+        onError(err);
         out.className = "ask-out err";
         out.textContent = err.status ? err.message : labels.offline || "Can't reach the server.";
       } finally {
@@ -354,5 +399,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, readingFor, toneText, toneReading, wordButton, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

@@ -29,7 +29,7 @@
     "zh", "ja", "tones", "gloss", "voiceOn", "text", "acUrl", "acDeck", "acModel",
   ];
   const SERVER_CFG_ALLOWLIST = [
-    "provider", "geminiModel", "ttsModel", "ttsVoice",
+    "provider", "geminiModel", "geminiCheckModel", "ollamaCheckModel", "ttsModel", "ttsVoice",
   ];
   const SECRET_KEY_RE = /(api[_-]?key|secret|token|password|passwd|auth|credential|cookie|private[_-]?key|gemini[_-]?key)/i;
   const PAIR_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // matches lib/sessions.js CODE_ALPHABET (no 0/O, 1/I/L)
@@ -224,7 +224,7 @@
     if (k === "voiceDefault") return typeof v === "number" && Number.isInteger(v) && (v === 1 || v === 2) ? v : undefined;
     if (k === "acUrl") return sanitizeHttpUrl(v) ?? undefined;
     if (k === "acDeck" || k === "acModel") return sanitizeShortText(v, 120) ?? undefined;
-    if (k === "geminiModel" || k === "ttsModel") {
+    if (["geminiModel", "geminiCheckModel", "ollamaCheckModel", "ttsModel"].includes(k)) {
       return typeof v === "string" && MODEL_ID_RE.test(v.trim()) ? v.trim() : undefined;
     }
     if (k === "ttsVoice") {
@@ -351,13 +351,27 @@
       at: Number.isFinite(at) && at > 0 ? at : Date.now(),
       src: typeof raw.src === "string" ? raw.src.slice(0, 40) : "auto",
       dst: typeof raw.dst === "string" ? raw.dst.slice(0, 40) : "English",
+      ...(typeof raw.romId === "string" ? { romId: raw.romId.slice(0, 60) } : {}),
       data: raw.data,
     };
   }
 
   function historyKey(e) {
-    const d = e && e.data ? e.data : {};
-    return `${Number(e.at) || 0}|${String(d.original || "")}|${String(d.translation || "")}`;
+    const d = e.data;
+    const compact = (value) => String(value || "").trim().replace(/\s+/g, " ");
+    const text = compact(d.original);
+    const speakers = (Array.isArray(d.regions) ? d.regions : []).filter((r) => r?.kind === "speaker").map((r) => compact(r.original));
+    return JSON.stringify([e.romId || "", e.src, e.dst, speakers, text || [e.at, d.translation]]);
+  }
+
+  function dedupeHistory(entries) {
+    const latest = new Map();
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (!entry?.data) continue;
+      const key = historyKey(entry);
+      if (!latest.has(key) || latest.get(key).at <= entry.at) latest.set(key, entry);
+    }
+    return [...latest.values()].sort((a, b) => a.at - b.at).slice(-HISTORY_STORE_CAP);
   }
 
   function normalizeCard(raw) {
@@ -605,12 +619,14 @@
   }
 
   // ---- Merge helpers
-  const vkey = (t) => String(t || "").trim().toLowerCase();
+  const vkey = (card) => Anki.cardKey(card);
 
   function mergeCard(existing, incoming) {
     const merged = { ...existing };
     let changed = false;
-    const textFields = ["meaning", "reading", "partOfSpeech", "example", "exampleTr", "note", "lang", "audioText", "audioVoice"];
+    const textFields = ["meaning", "reading", "partOfSpeech", "note", "lang"];
+    const sameLine = !existing.example || incoming.example === existing.example;
+    if (sameLine) textFields.push("example", "exampleTr", "exampleReading", "audioText", "audioVoice");
     for (const f of textFields) {
       if (!merged[f] && incoming[f]) {
         merged[f] = incoming[f];
@@ -618,7 +634,7 @@
       }
     }
     // Preserve existing screenshot if present; adopt imported screenshot when existing has none.
-    if (!merged.screenshot && incoming.screenshot) {
+    if (sameLine && !merged.screenshot && incoming.screenshot) {
       merged.screenshot = incoming.screenshot;
       changed = true;
     }
@@ -630,7 +646,7 @@
       const seen = new Set();
       const out = [];
       for (const c of importedList) {
-        const k = vkey(c.term);
+        const k = vkey(c);
         if (!k || seen.has(k)) continue;
         seen.add(k);
         out.push(c);
@@ -639,52 +655,45 @@
     }
     const out = (Array.isArray(existingList) ? existingList : []).map(normalizeCard).filter((c) => c.term);
     const byKey = new Map();
-    out.forEach((c, idx) => { const k = vkey(c.term); if (!byKey.has(k)) byKey.set(k, idx); });
+    out.forEach((c, idx) => { const k = vkey(c); if (!byKey.has(k)) byKey.set(k, idx); });
     let vocabAdded = 0;
     let vocabUpdated = 0;
-    const additions = [];
+    // A pre-reading backup may have just a spelling. Enrich it only when unambiguous.
+    const readings = new Map();
+    for (const card of [...out, ...importedList]) {
+      if (!card.reading) continue;
+      const spelling = vkey({ term: card.term });
+      if (!readings.has(spelling)) readings.set(spelling, new Set());
+      readings.get(spelling).add(vkey(card));
+    }
+    const originalCount = out.length;
     for (const inc of importedList) {
-      const k = vkey(inc.term);
-      if (!k) continue;
-      if (byKey.has(k)) {
-        const idx = byKey.get(k);
+      const k = vkey(inc);
+      const legacy = vkey({ term: inc.term });
+      const match = byKey.has(k) ? k : readings.get(legacy)?.size === 1 ? legacy : k;
+      if (byKey.has(match)) {
+        const idx = byKey.get(match);
         const { card, changed } = mergeCard(out[idx], inc);
-        if (changed) { out[idx] = card; vocabUpdated++; }
+        if (changed) {
+          out[idx] = card;
+          byKey.delete(match);
+          byKey.set(vkey(card), idx);
+          vocabUpdated++;
+        }
       } else {
-        byKey.set(k, -1);
-        additions.push(inc);
+        byKey.set(k, out.length);
+        out.push(inc);
         vocabAdded++;
       }
     }
-    return { cards: [...additions, ...out], vocabAdded, vocabUpdated };
+    return { cards: [...out.slice(originalCount), ...out.slice(0, originalCount)], vocabAdded, vocabUpdated };
   }
 
   function mergeHistoryLists(existingList, importedList, mode) {
-    if (mode === "replace") {
-      const seen = new Set();
-      const deduped = [];
-      for (const e of importedList) {
-        const k = historyKey(e);
-        if (seen.has(k)) continue;
-        seen.add(k);
-        deduped.push(e);
-      }
-      deduped.sort((a, b) => a.at - b.at);
-      const next = deduped.slice(-HISTORY_STORE_CAP);
-      return { entries: next, historyAdded: next.length };
-    }
-    const out = (Array.isArray(existingList) ? existingList : []).map(normalizeHistoryEntry).filter(Boolean);
-    const seen = new Set(out.map(historyKey));
-    let historyAdded = 0;
-    for (const e of importedList) {
-      const k = historyKey(e);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push(e);
-      historyAdded++;
-    }
-    out.sort((a, b) => a.at - b.at);
-    return { entries: out.slice(-HISTORY_STORE_CAP), historyAdded };
+    const existing = mode === "replace" ? [] : (Array.isArray(existingList) ? existingList : []).map(normalizeHistoryEntry).filter(Boolean);
+    const seen = new Set(existing.map(historyKey));
+    const entries = dedupeHistory([...existing, ...importedList]);
+    return { entries, historyAdded: entries.filter((e) => !seen.has(historyKey(e))).length };
   }
 
   // ---- Import (validates first -> never mutates storage on invalid/corrupt input)
@@ -855,7 +864,7 @@
     SERVER_CFG_ALLOWLIST,
     encodeBinaryValue,
     decodeBinaryValue,
-    pickAllowed,
+    pickAllowed, dedupeHistory,
     createBrowserStatesStore,
     exportBundle,
     validateBundle,

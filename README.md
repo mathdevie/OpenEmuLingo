@@ -21,10 +21,10 @@ No accounts, no subscriptions, no cloud required.
 - Game speed ½×–3×, hold `Alt` for 2× turbo
 - Light/dark themes, adjustable text size, English and Spanish interface
 - A help dialog explains how to start Ollama, download the model or run the server when something can't be reached
-- Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They show up automatically on touch devices and can be toggled in the menu
+- Responsive layout for small screens (icon buttons) and on-screen touch controls (D-pad with diagonals, A/B, L/R, Start/Select, 2× turbo). They appear on touch devices until a controller connects. You can override this in the menu
 - Can be hosted on GitHub Pages, using your local server for the AI (see [below](#alternative-host-the-page-on-github-pages))
 - **AYN Thor ready**: built-in controls through the Gamepad API (Nintendo/Xbox layouts, analog stick, L2/R2 analog axis trigger fallback, configurable hotkeys for Translate and Replay voice), 120 Hz-safe GBA frame pacing (`59.73 fps`), Android multi-resume handling, and a **dual-screen companion panel** (`/panel`) for the bottom screen synced live over SSE
-- **Textbox crop (ROI) & SHA-256 translation cache**: crop the 240×160 GBA frame to `Full Screen`, `Bottom Dialog`, `Top Dialog`, or custom bounds for faster, cleaner OCR, backed by a bounded content-hash cache
+- **Textbox crop (ROI) & SHA-256 translation cache**. Full Screen is the default. You can prioritize the top or bottom dialogue box or select a custom crop
 - **Full backup & restore (`.json`)**: single-file origin migration for vocabulary, dialogue history, non-secret settings, and GBA saves/save states (Merge or Replace mode; API keys are never exported)
 - **Gemini API** as a first-class option next to Ollama: translation (`gemini-3.5-flash-lite` / `3.6` / `3.8`), natural **Gemini TTS voice** (`/api/tts`, WAV/PCM + bounded persistent disk cache, Web Speech fallback) and a quick **tutor Q&A** about the current dialogue
 - **Chinese (Simplified / Traditional)** as source and target languages: word segmentation, Pinyin with tone marks, tone colors and an optional Zhuyin view; furigana/romaji for Japanese
@@ -167,19 +167,22 @@ Notes:
 
 ## AYN Thor: dual screen + gamepad
 
-The AYN Thor has two screens and built-in controls. OpenEmuLingo uses the top screen for the game and the bottom
-screen for translations, glosses and vocabulary.
+The AYN Thor has two screens and built-in controls. You can play on either screen and use the other
+for translations, glosses and vocabulary. The game fits the available height as the controls change.
 
 1. Run `node server.js` on your computer (it listens on `0.0.0.0:3000`, so other devices on your Wi-Fi can reach it).
    The console prints the LAN address, e.g. `http://192.168.1.20:3000`.
-2. On the Thor's **top screen**, open that address in Chrome, load your ROM and press **◧** (or Menu → Second screen →
-   Side panel: Hide) so the game fills the screen.
-3. On the **bottom screen** (or any phone/tablet), open the address shown in **Menu → Second screen**, for example
+2. On the **game screen**, open that address in Chrome and load your ROM.
+3. On the **other screen** (or any phone/tablet), open the address shown in **Menu → Second screen**, for example
    `http://192.168.1.20:3000/panel?code=K7QM`, or open `/panel` and type the 4-letter pairing code.
 4. Play with the Thor's controls. Press **L2** to capture + translate and **R2** to hear the line again (configurable).
 
+On first use, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
+controller. Press **◧** to override the side panel setting or use the touch controls toggle in **Menu**.
+Explicit choices are saved on this device.
+
 The panel shows the live translation, the original text with tappable word glosses, Pinyin/Zhuyin with tone colors
-for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the top screen),
+for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the game screen),
 **Replay voice** and **Save word**. It also has the dialogue history, a tutor box and Anki export. Sync uses
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
@@ -188,11 +191,22 @@ the panel URL.
 **Android Chrome & 120 Hz tips:**
 
 - The emulator uses a time-accumulated frame pacer (`59.73 fps`) so games run at normal speed even on 120 Hz screens.
-- In Android multi-window / multi-resume mode, tapping `/panel` on the bottom screen does **not** pause the GBA on the
-  top screen (a subtle focus hint appears until you tap the top screen again). On visibility/resume/online transitions,
+- In Android multi-window / multi-resume mode, tapping `/panel` does **not** pause the GBA on the
+  game screen (a subtle focus hint appears until you tap the game again). On visibility/resume/online transitions,
   both tabs automatically resync via `GET /api/session/:code` + `Last-Event-ID`.
-- Use **Menu → Textbox crop (ROI)** (`Full Screen`, `Bottom Dialog`, `Top Dialog`, or `Custom`) to send only the dialog
-  box to the vision model for faster, cleaner OCR. Identical frames hit a bounded SHA-256 translation cache on the server.
+
+### Captures and second checks
+
+**Menu → Textbox crop (ROI)** defaults to **Full Screen**. **Bottom Dialog** and **Top Dialog** tell the model
+where to focus and send the entire frame so it can also read choices, yes/no menus and status panels. **Custom**
+sends just the selected area first. If it contains no readable text, the app sends the full frame once. An empty
+full frame offers **Try again** and **Check with the stronger model**.
+
+**Check again (slower)** keeps the current translation visible while checking the same capture. It only runs
+when you tap it. Choose the check model for your current provider under **Menu → AI & voice**. For Ollama,
+install the chosen model locally first. Checks leave the normal model unchanged. The server caches successful
+translations by image, settings and model. The game tab keeps frames for rechecking in memory until you reload
+or remove the entry. Repeated captures of the same line in the same game and language pair keep the latest result.
 
 **Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
 8BitDo...), including Android controllers that expose L2/R2 triggers on analog axes (`0..1` or resting at `-1`) instead
@@ -307,6 +321,11 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 
 ## Rich Anki export & AnkiConnect
 
+**Save word** in a lookup card keeps the captured sentence, its available reading and translation, the matching
+thumbnail and a reference to the sentence audio. Tap 🔊 beside the saved sentence to hear it with the selected
+voice and cache it when using server TTS. Generated examples stay in the lookup. Words with different
+readings have separate cards. Older cards and version 1 backups still work.
+
 OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/` and `/panel`:
 
 1. **Export Anki (`.zip`) — recommended:**
@@ -351,8 +370,10 @@ Environment variables, all optional:
 | `PROVIDER` | `ollama` | `ollama` or `gemini` (can also be changed in Menu → AI & voice) |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Vision model to use, e.g. `gemma4:e2b` for less memory |
+| `OLLAMA_CHECK_MODEL` | `gemma4:26b` | Local model for manual checks |
 | `GEMINI_API_KEY` | – | Gemini API key (translation with `PROVIDER=gemini`, TTS voice, tutor) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model for translation, word details and the tutor |
+| `GEMINI_CHECK_MODEL` | `gemini-3.8-flash` | Gemini model for manual checks |
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Gemini model for `/api/tts` (`gemini-3.8-flash-tts` also available) |
 | `GEMINI_TTS_VOICE` | `Kore` | Default Gemini voice (e.g. `Puck`, `Charon`, `Aoede`) |
 | `TTS_CACHE_DIR` | `.cache/tts` | Bounded persistent disk cache for synthesized TTS audio (set empty or `none` to disable disk writes) |
@@ -412,6 +433,11 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 npm test          # = node --test (no dependencies to install)
 npm run check     # syntax check of the server and browser scripts
 ```
+
+For the optional dual-screen regression check, make Playwright available to Node and install Chrome.
+Run `node scripts/check-thor.cjs` for a synthetic frame, or pass paths to private copies of your own GBA
+games as arguments. The script runs both screen assignments at scales 1, 1.5, 2 and 2.5 using a mock
+provider and a virtual gamepad. It runs locally and does not save captures.
 
 ### Verified vs. Untested
 

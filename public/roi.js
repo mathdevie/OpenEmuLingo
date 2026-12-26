@@ -60,5 +60,22 @@
     return { canvas: out, roi, width, height };
   }
 
-  return { GBA_W, GBA_H, MIN_W, MIN_H, PRESETS, clampRoi, resolveRoi, isFull, cropCanvas };
+  // Top/bottom are focus hints. Keep the opposite edge for choices and status text.
+  // Freeze both versions before the first request so a fallback never captures a later frame.
+  function capture(frame, cfg, options) {
+    const png = (area) => cropCanvas(frame, area, options).canvas.toDataURL("image/png");
+    const full = png({ preset: "full" });
+    const focus = ["top", "bottom"].includes(cfg.preset) ? cfg.preset : "";
+    const cropped = cfg.preset === "custom" && !isFull(resolveRoi(cfg));
+    return { full, image: cropped ? png(cfg) : full, focus };
+  }
+
+  async function translateCapture(shot, send) {
+    const first = await send(shot.image, shot.focus);
+    if (first.original || first.translation || shot.image === shot.full) return { data: first, shot };
+    const full = { ...shot, image: shot.full, focus: "" };
+    return { data: await send(full.image, ""), shot: full };
+  }
+
+  return { capture, translateCapture, GBA_W, GBA_H, MIN_W, MIN_H, PRESETS, clampRoi, resolveRoi, isFull, cropCanvas };
 });

@@ -482,3 +482,56 @@ test("backup import preserves hkTranslate/hkReplay HOME and enforces server CODE
   assert.equal(okStorage.getItem("gbat-pair"), "K7QM");
   assert.equal(okRes.settingsRestored, 1);
 });
+
+test("lookup saves the captured sentence and media and keeps different readings through v1 imports", async () => {
+  const word = { w: "行", r: "xíng" };
+  const region = { original: "行吗？", translation: "Is that OK?", words: [word, { w: "吗", r: "ma" }] };
+  const entry = { src: "auto", data: { detectedLanguage: "Chinese (Simplified)" }, thumb: TINY_JPG, audioVoice: "Puck" };
+  const item = Anki.gameCard(word, region, entry, { meaning: "OK", examples: [{ text: "Made up", translation: "Other" }] });
+  const audioRequests = [];
+  const deck = await Anki.buildAnkiBundle([item], { fetchAudio: async (req) => {
+    audioRequests.push(req);
+    return { type: "audio/wav", bytes: new Uint8Array([1, 2, 3]) };
+  } });
+  assert.deepEqual(audioRequests, [{ text: region.original, voice: "Puck", language: entry.data.detectedLanguage }]);
+  assert.match(deck.tsv, /行吗？<br>xíng ma/);
+  assert.doesNotMatch(deck.tsv, /Made up/);
+  assert.equal(deck.media.length, 2);
+  const other = { term: word.w, reading: "háng", meaning: "row" };
+  const legacy = { term: "车", example: "old", at: 123 };
+  assert.notEqual(Anki.cardKey(item), Anki.cardKey(other));
+  const bundle = await Backup.exportBundle({
+    storage: makeStorage({ "gbat-vocab": JSON.stringify([item, other, legacy]) }), statesStore: makeStatesStore(),
+  });
+  assert.equal(bundle.schemaVersion, 1);
+  for (const mode of ["merge", "replace"]) {
+    const storage = makeStorage({ "gbat-vocab": JSON.stringify([other]) });
+    await Backup.importBundle(JSON.stringify(bundle), { mode, storage, statesStore: makeStatesStore() });
+    const cards = JSON.parse(storage.getItem("gbat-vocab"));
+    assert.equal(cards.length, 3);
+    const saved = cards.find((v) => v.reading === word.r);
+    assert.equal(saved.example, region.original);
+    assert.equal(saved.exampleTr, region.translation);
+    assert.equal(saved.exampleReading, "xíng ma");
+    assert.equal(saved.screenshot, TINY_JPG);
+    assert.equal(saved.audioText, region.original);
+    assert.equal(saved.audioVoice, "Puck");
+    assert.equal(cards.find((v) => v.term === legacy.term).example, "old");
+  }
+});
+
+test("duplicate lines keep the latest complete capture and remain separate across games, speakers and languages", async () => {
+  const first = { at: 1, romId: "one", src: "Japanese", dst: "English", data: { original: "A  B", translation: "old" } };
+  const last = { ...first, at: 8, data: { original: "A B", translation: "new" } };
+  const entries = [last, { ...first, at: 2, dst: "French" }, { ...first, at: 3, romId: "two" },
+    { ...first, at: 4, data: { ...first.data, regions: [{ kind: "speaker", original: "Name" }] } }, first];
+  assert.deepEqual(Backup.dedupeHistory(entries).map((e) => e.at), [2, 3, 4, 8]);
+  const bundle = await Backup.exportBundle({
+    storage: makeStorage({ "gbat-entries": JSON.stringify(entries) }), statesStore: makeStatesStore(),
+  });
+  const storage = makeStorage({ "gbat-entries": JSON.stringify([first]) });
+  await Backup.importBundle(JSON.stringify(bundle), { mode: "merge", storage, statesStore: makeStatesStore() });
+  const history = JSON.parse(storage.getItem("gbat-entries"));
+  assert.equal(history.length, 4);
+  assert.equal(history.at(-1).data.translation, "new");
+});

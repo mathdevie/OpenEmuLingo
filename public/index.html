@@ -181,6 +181,8 @@
           <label class="check"><input type="checkbox" id="gkeyremember" name="geminiKeyRemember"> <span data-i18n="rememberKey"></span></label></div>
         <div class="row"><label for="gmodel" data-i18n="geminiModel"></label>
           <span class="pairrow"><select class="mini" id="gmodel" name="geminiModel"></select><input id="gmodelcustom" name="geminiModelCustom" class="mini" placeholder="model id" aria-label="Custom Gemini model" hidden></span></div>
+        <div class="row"><label for="checkmodel" data-i18n="checkModel"></label>
+          <input class="mini" id="checkmodel" maxlength="80" spellcheck="false"></div>
         <div class="row"><span data-i18n="voiceEngine"></span>
           <div class="seg" data-pref="tts"><button data-val="auto" data-i18n="auto"></button><button data-val="gemini">Gemini</button><button data-val="browser" data-i18n="browserVoice"></button></div></div>
         <div class="row"><label for="gttsmodel" data-i18n="geminiTtsModel"></label>
@@ -257,7 +259,11 @@
       <span data-i18n="lanHttpsHint"></span>
       <button class="x" type="button" data-dismiss-lan data-i18n-title="hide" aria-label="Dismiss">×</button>
     </div>
-    <div id="status"></div>
+    <div id="status" role="status"></div>
+    <div id="retry" class="retry" hidden>
+      <button id="tryagain" class="btn sm" data-i18n="tryAgain"></button>
+      <button id="trystrong" class="btn sm" data-i18n="tryStrong"></button>
+    </div>
     <div id="pager" class="pager" hidden>
       <button id="pfirst" data-i18n-title="oldest">«</button><button id="pprev">‹</button>
       <span id="ppos">1 / 1</span>

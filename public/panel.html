@@ -33,7 +33,16 @@
     <button id="preplay" class="pbig"><span class="pi">🗣</span><span data-t="replay"></span></button>
     <button id="psave" class="pbig" disabled><span class="pi">⭐</span><span data-t="saveWord"></span></button>
   </div>
-  <div id="pstatus" class="pstatus"></div>
+  <div id="pstatus" class="pstatus" role="status"></div>
+  <div id="pretry" class="retry" hidden>
+    <button id="ptryagain" class="btn sm" data-t="tryAgain"></button>
+    <button id="ptrystrong" class="btn sm" data-t="tryStrong"></button>
+  </div>
+  <dialog id="pbilling">
+    <form method="dialog"><button class="ico" aria-label="Close">×</button></form>
+    <p data-t="billing"></p>
+    <a class="link" id="pbillinglink" target="_blank" rel="noopener" data-t="billingLink"></a>
+  </dialog>
   <div id="planhint" class="lan-hint" hidden role="note">
     <span data-t="lanHttpsHint"></span>
     <button id="planhintx" class="x" type="button" aria-label="Dismiss">×</button>
