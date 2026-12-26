@@ -171,7 +171,8 @@
         i++;
         continue;
       }
-      let sound = kana[ch] || ch;
+      const small = "ぁぃぅぇぉっ".indexOf(ch);
+      let sound = kana[ch] ?? (small >= 0 ? ["a", "i", "u", "e", "o", ""][small] : ch);
       if (ch === "っ" && next) sound = next.startsWith("ch") ? "t" : next[0];
       if (ch === "ー" && result) sound = result.at(-1);
       const glide = "ゃゅょ".indexOf(chars[i + 1]);
@@ -190,12 +191,30 @@
 
   const HAN = /\p{Script=Han}/u, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
-  function cardKey(card) {
-    const term = String(card.term || card.w || "").normalize("NFC").trim().toLowerCase();
-    let reading = readingKey(card.reading || card.r || card.k);
-    // こんにちは: kana spells the sound "wa" with は.
-    if (/.[はへを]$/u.test(term)) reading = reading.replace(/ha$|he$|wo$/, (v) => ({ ha: "wa", he: "e", wo: "o" })[v]);
-    return JSON.stringify([term, reading]);
+  // こんにちは: kana spells the sound "wa" with は.
+  const spoken = (reading) => readingKey(reading).replace(/ha$|he$|wo$/, (v) => ({ ha: "wa", he: "e", wo: "o" })[v]);
+  // Do two spellings, such as kana and romaji, say the same?
+  const sameReading = (term, a, b) => (/[はへを]$/u.test(term) ? spoken(a) === spoken(b) : readingKey(a) === readingKey(b));
+
+  const termOf = (card) => String(card.term || card.w || "").normalize("NFC").trim().toLowerCase();
+  const senseOf = (card) => String(card.sense || card.meaning || card.g || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  function readingOf(card) {
+    const reading = card.reading || card.r || card.k;
+    return /.[はへを]$/u.test(termOf(card)) ? spoken(reading) : readingKey(reading);
+  }
+  const cardKey = (card) => JSON.stringify([termOf(card), readingOf(card), senseOf(card)]);
+
+  // One card for one word: 行 xíng and háng are two words, and so are 开 "open" and 开 "drive".
+  // A missing reading or meaning fits every card of the word. Two meanings are the same if they share a word.
+  const FILLER = new Set("a an the to be of for in on at it is marks marker marked marca indica el la los las un una de del en es ser se lo".split(" "));
+  function sameCard(a, b) {
+    if (termOf(a) !== termOf(b)) return false;
+    const [r1, r2, s1, s2] = [readingOf(a), readingOf(b), senseOf(a), senseOf(b)];
+    if (r1 && r2 && r1 !== r2) return false;
+    if (!s1 || !s2 || s1 === s2) return true;
+    if (HAN.test(s1 + s2)) return s1.includes(s2) || s2.includes(s1);
+    const words = new Set(s1.split(" "));
+    return s2.split(" ").some((w) => words.has(w) && !FILLER.has(w));
   }
 
   // Changes from one word list to the next, or null when the full list is safer.
@@ -226,7 +245,9 @@
     const w = word.w || word.term || "";
     const text = (v) => (typeof v === "string" ? v : "");
     const about = answer && (!answer.word || answer.word === w) ? answer : {};
-    const own = !word.local && (word.r || word.reading || word.k);
+    // The answer knows that this は is a particle, and the line did not say it.
+    const particle = /[はへを]$/u.test(w) && /particle|partícula|助詞|助词/i.test(about.partOfSpeech || "");
+    const own = !word.local && !(particle && about.reading) && (word.r || word.reading || word.k);
     const from = !own && about.reading ? about : word;
     const dict = from.dict && typeof from.dict === "object" ? from.dict : {};
     // The dictionary knows the form of the word. Without it, the model says one.
@@ -241,33 +262,36 @@
     return view;
   }
 
-  // The reading that a card keeps: pinyin, or kana while Furigana is selected.
+  // The reading that a card keeps: pinyin, kana or romaji. A missing one stays a gap: kana and romaji never mix.
   function cardReading(view, aids) {
-    if (view.n || aids?.ja !== "furigana") return view.r || view.k;
-    if (view.k) return view.k;
-    if (!KANA.test(view.w) || HAN.test(view.w)) return view.r;
+    if (view.n || !(HAN.test(view.w) || KANA.test(view.w))) return view.r || view.k;
+    if (aids?.ja === "romaji") return view.r;
+    if (aids?.ja !== "furigana") return view.r || view.k;
+    if (view.k || HAN.test(view.w)) return view.k;
     return (/^(?:wa|e|o)$/.test(view.r) && { "は": "わ", "へ": "え", "を": "お" }[view.w]) || view.w;
   }
 
   // If the disputed field is not the one on the card, show both sides of it.
-  function disputed(view) {
-    const listed = view.readings.join(" / ");
-    return listed && view.field !== (view.r ? "r" : "k") ? `${view[view.field]} ≠ ${listed}` : listed;
+  function disputed(view, aids) {
+    const listed = view.readings.join(" / "), given = view[view.field];
+    const hidden = aids?.ja === "furigana" && !view.n && /[a-z]/i.test(given);
+    return listed && !hidden && view.field !== (view.r ? "r" : "k") ? `${given} ≠ ${listed}` : listed;
   }
 
   // The lookup explains the word. Only the captured region supplies the example and its media.
-  function gameCard(word, region, entry, detail = {}, { aids, history = [] } = {}) {
+  function gameCard(word, region, entry, answer, { aids, history = [] } = {}) {
+    const detail = answer && (!answer.word || answer.word === (word.w || word.term)) ? answer : {};
     const sourceAt = word.sourceAt ?? entry.at;
     const source = sourceAt === entry.at ? entry : history.find((e) => e.at === sourceAt);
     const view = wordView(word, detail);
     const views = (region.words || []).map((w) => (w === word ? view : wordView(w)));
     // A sentence keeps its spelling (は), a single particle shows its sound (わ).
-    const inLine = (v) => (aids?.ja === "furigana" && !v.n && KANA.test(v.w) && !v.k ? v.w : cardReading(v, aids) || v.w) + (disputed(v) && ` (≠ ${disputed(v)})`);
+    const inLine = (v) => (aids?.ja === "furigana" && !v.n && KANA.test(v.w) && !v.k ? v.w : cardReading(v, aids) || v.w) + (disputed(v, aids) && ` (≠ ${disputed(v, aids)})`);
     const exampleReading = views.map(inLine).join(" ");
     return {
-      term: view.w, meaning: detail.meaning || word.g || word.meaning || "",
+      term: view.w, meaning: detail.meaning || word.g || word.meaning || "", sense: word.g || "",
       reading: cardReading(view, aids), localReading: view.local,
-      dictReading: disputed(view), dictForm: view.form,
+      dictReading: disputed(view, aids), dictForm: view.form,
       partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
       example: region.original, exampleTr: region.translation,
       exampleReading: exampleReading === views.map((v) => v.w).join(" ") ? "" : exampleReading,
@@ -291,6 +315,7 @@
       lang: cleanStr(v.lang || v.language, 40),
       at: Number(v.at) || Date.now(),
     };
+    if (v.sense) card.sense = cleanStr(v.sense, 120);
     if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
     if (v.dictReading) card.dictReading = cleanStr(v.dictReading, 120);
     if (v.dictForm) card.dictForm = cleanStr(v.dictForm, 120);
@@ -306,8 +331,8 @@
   // Returns the new list, or null when there is nothing to correct.
   function correctCard(cards, item) {
     if (!item?.reading || item.localReading) return null;
-    const at = cards.findIndex((v) => v.term === item.term && v.example === item.example && (v.localReading || !v.reading));
-    if (at < 0 || cards.some((v, i) => i !== at && cardKey(v) === cardKey(item))) return null;
+    const at = cards.findIndex((v) => v.example === item.example && (v.localReading || !v.reading) && sameCard({ ...v, reading: "" }, item));
+    if (at < 0 || cards.some((v, i) => i !== at && sameCard(v, item))) return null;
     const { localReading, dictReading, ...card } = cards[at];
     return cards.map((v, i) => (i === at ? normalizeCard({ ...card, reading: item.reading, dictReading: item.dictReading,
       dictForm: item.dictForm || card.dictForm, exampleReading: item.exampleReading || card.exampleReading }) : v));
@@ -590,7 +615,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, readingKey, wordView, cardReading, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, stripScreenshots, validThumb, parseDataUrl, base64ToBytes, bytesToBase64,
+    crc32, createZip, cardKey, sameCard, sameReading, vocabDelta, applyVocabDelta, readingKey, wordView, cardReading, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, stripScreenshots, validThumb, parseDataUrl, base64ToBytes, bytesToBase64,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

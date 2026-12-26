@@ -262,7 +262,6 @@ others. The word card sits below the translation and never covers it. **History*
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
 the panel URL. Ten wrong codes in a minute block pairing for that address until the minute ends.
-If the game is open in two tabs, the panel follows the one you used last.
 
 **Android Chrome & 120 Hz tips:**
 
@@ -301,6 +300,8 @@ If the game is open in two tabs, the panel follows the one you used last.
 
 ### What the learner sees
 
+- A wrong reading is worse than none. Chinese pinyin must have one syllable for each character. Kana and romaji must
+  say the same. If an answer is about another word or reading, the card shows only what the line itself says.
 - Japanese lines are split at every particle. A particle shows its job, such as "marks topic". A verb keeps its
   endings, and its card shows the dictionary form.
 - Pinyin uses dictionary tones: 不要 is always bù yào. 儿 is a final r only where it is spoken so (哪儿 nǎr, 女儿 nǚ ér).
@@ -478,7 +479,7 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 **Save** in a lookup card keeps the captured sentence, its available reading and translation, the matching
 thumbnail and a reference to the sentence audio. Tap the speaker beside the saved sentence to hear it with the selected
 voice and cache it when using server TTS. Generated examples stay in the lookup. Words with different
-readings have separate cards. Older cards and version 1 backups still work.
+readings or meanings have separate cards, such as 开 "open" and 开 "drive". Older cards and version 1 backups still work.
 
 OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/` and `/panel`:
 

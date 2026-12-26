@@ -164,7 +164,7 @@ test("Merge keeps the newer save, takes a newer one, and asks when the dates can
 });
 
 test("words and lines: Merge adds, Replace replaces", async () => {
-  const mine = [{ term: "行", reading: "háng", meaning: "row", at: NOW - 3 }], theirs = [{ term: "行", reading: "xíng", meaning: "OK", at: NOW - 2 }, { term: "行", reading: "háng", meaning: "other", at: NOW - 1 }];
+  const mine = [{ term: "行", reading: "háng", meaning: "row", at: NOW - 3 }], theirs = [{ term: "行", reading: "xíng", meaning: "OK", at: NOW - 2 }, { term: "行", reading: "háng", meaning: "a row", at: NOW - 1 }];
   const from = await device({ words: theirs, history: [line("A B", { at: NOW - 1, data: { original: "A B", translation: "new" } }), line("C", { romId: "two" })] });
   const text = await from.file();
   const to = await device({ words: mine, history: [line("A  B")] });
@@ -175,6 +175,11 @@ test("words and lines: Merge adds, Replace replaces", async () => {
   await to.take(text, { replace: true });
   got = await to.all();
   assert.deepEqual([got.words.length, got.history.length], [2, 2]);
+  // The same word with another meaning is another card.
+  const drive = await (await device({ words: [{ term: "开", reading: "kāi", meaning: "to drive", sense: "drive", at: NOW }] })).file();
+  const open = await device({ words: [{ term: "开", reading: "kāi", meaning: "to open", sense: "open", at: NOW }] });
+  assert.equal((await open.take(drive)).words, 1);
+  assert.equal((await open.take(drive)).words, 0);
 });
 
 for (const replace of [false, true]) test((replace ? "Replace" : "Merge") + " is one transaction: a tab that closes at any step leaves all or nothing", async () => {

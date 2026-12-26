@@ -33,9 +33,10 @@ const mock = fakeFetch(async ({ url, body }) => {
     }
   } else {
     assert.match(prompt.text, /Explain the word/);
-    result = { meaning: "sky", reading: "sora", examples: [
-      { text: "A generated example ".repeat(9), translation: "An example ".repeat(15) },
-      { text: "Another example ".repeat(10), translation: "More text ".repeat(18) },
+    const word = /expression "([^"]+)"/.exec(prompt.text)[1], chinese = prompt.text.includes("studying Chinese"), reading = /it is read "([^"]+)"/.exec(prompt.text)?.[1] || "sora";
+    result = { meaning: "sky", reading, examples: [
+      { text: `${word}${chinese ? "在这里吗" : "はここです"}。`.repeat(16), translation: "An example ".repeat(15) },
+      { text: `${word}${chinese ? "很好看呢" : "がすきです"}。`.repeat(18), translation: "More text ".repeat(18) },
     ] };
   }
   return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] } };

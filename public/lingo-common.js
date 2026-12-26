@@ -291,10 +291,9 @@
       if (aids.zh === "off") return "";
       return aids.zh === "zhuyin" ? C.toZhuyin(w.n) : w.r || C.numberedToMarked(w.n);
     }
-    if (w.k || KANA.test(w.w || "")) {
+    if (w.k || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(w.w || "")) {
       if (aids.ja === "off") return "";
-      if (aids.ja === "romaji") return C?.particleReading(w) || w.r || "";
-      return w.k || ""; // furigana only when there is kanji
+      return (aids.ja === "romaji" ? w.r : w.k) || ""; // no romaji in place of missing furigana
     }
     return w.r || "";
   }

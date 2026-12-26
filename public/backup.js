@@ -276,8 +276,8 @@
       }
     }
     const [myWords, myHistory] = replace ? [[], []] : [await store.read("lists", "words") || [], await store.read("lists", "history") || []];
-    const known = new Set(myWords.map(Anki.cardKey));
-    const added = file.words.filter((w) => !known.has(Anki.cardKey(w)) && known.add(Anki.cardKey(w)));
+    const added = [];
+    for (const w of file.words) if (![...myWords, ...added].some((v) => Anki.sameCard(v, w))) added.push(w);
     const history = dedupeHistory([...myHistory, ...file.history]);
     await store.write((on) => {
       if (replace) {

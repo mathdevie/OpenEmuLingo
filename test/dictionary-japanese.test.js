@@ -110,8 +110,7 @@ test("translate and word lookup add the dictionary form, and keep the word of th
   const dir = tempDir(t);
   buildJapanese(dir);
   const screen = { detectedLanguage: "Japanese", regions: [{ kind: "dialogue", original: "そらへ 行きました。", translation: "I went to the sky.",
-    words: [{ w: "そらへ", r: "sora he", g: "to the sky" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }],
-    vocab: [{ term: "行きました", meaning: "went", reading: "ikimashita" }] }] };
+    words: [{ w: "そらへ", r: "sora he", g: "to the sky", pos: "noun + particle" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }] }] };
   const on = await startApp({ env: { DICTIONARY_DIR: dir }, fetchImpl: reply(screen) });
   const off = await startApp({ fetchImpl: reply(screen) });
   t.after(() => Promise.all([on.close(), off.close()]));
@@ -122,15 +121,15 @@ test("translate and word lookup add the dictionary form, and keep the word of th
 
   const word = await startApp({ env: { DICTIONARY_DIR: dir }, fetchImpl: reply({ word: "行く", reading: "iku", meaning: "went" }) });
   t.after(word.close);
-  const { json } = await postJSON(word.base, "/api/word", { word: "行きました", sourceLanguage: "Japanese" });
-  assert.deepEqual([json.word, json.dict.form], ["行く", "行く"]);
+  const { json } = await postJSON(word.base, "/api/word", { word: "行きました", reading: "ikimashita", meaning: "went", sourceLanguage: "Japanese" });
+  assert.deepEqual([json.word, json.reading, json.meaning, json.dict.form], ["行きました", "ikimashita", "went", "行く"], "the answer was about another form");
 });
 
 test("saved cards keep the word of the line and its dictionary form", () => {
   const word = { w: "行きました", r: "ikimashita", g: "went", dict: { form: "行く", grammar: ["-ます", "-た"] } };
   const card = Anki.normalizeCard(Anki.gameCard(word, { original: "行きました。", translation: "I went.", words: [word], note: "A tip." }, { src: "Japanese", at: 1 }));
   assert.deepEqual([card.term, card.dictForm], ["行きました", "行く"]);
-  assert.equal(Anki.cardKey(card), Anki.cardKey({ term: "行きました", reading: "ikimashita" }));
+  assert.ok(Anki.sameCard(card, { term: "行きました", reading: "ikimashita" }));
   assert.match(Anki.formatAnkiTsv([card]), /\t行きました → 行く<br>A tip\.\t/);
   assert.match(Anki.formatPlainTsv([card]), /\(行きました → 行く\)/);
   assert.match(Anki.buildAnkiConnectNote(card).fields.Back, /行きました → 行く/);

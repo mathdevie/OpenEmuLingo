@@ -151,10 +151,9 @@ test("joined words and vocabulary refer to their own page on the main screen and
   const b = page(2, "回家。", "go home.", "b", true);
   a.thumb = "first";
   b.thumb = "second";
-  a.data.regions[0].vocab = [{ term: "雨" }];
   for (const e of [a, b]) c.remember(e, c.snapshot());
   const r = b.data.joined;
-  for (const word of [r.words[0], r.vocab[0]]) {
+  for (const word of [r.words[0]]) {
     assert.equal(Anki.gameCard(word, r, b, {}, { history: [a, b] }).screenshot, "first");
     const remote = Anki.gameCard(word, r, b);
     assert.equal(remote.entryAt, a.at);
@@ -210,12 +209,11 @@ test("C5 N2 checked translations gain missing word help only from matching text"
   const r = checked.regions[0];
   const word = { w: "雨", r: "yǔ" };
   delete r.words;
-  Object.assign(other.regions[0], { words: [word], vocab: [{ term: "雨" }], tw: [{ w: "rain" }] });
+  Object.assign(other.regions[0], { words: [word], tw: [{ w: "rain" }] });
   const result = Learning.withWordHelp(checked, other);
   assert.equal(result.translation, "the rain");
   assert.equal(result.regions[0].translation, "the rain");
   assert.deepEqual(result.regions[0].words, [word]);
-  assert.deepEqual(result.regions[0].vocab, [{ term: "雨" }]);
   assert.equal(result.regions[0].tw, undefined);
   assert.equal(r.words, undefined);
   const richer = { ...r, words: [{ ...word, g: "rain" }] };

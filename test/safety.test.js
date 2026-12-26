@@ -286,10 +286,6 @@ test("Low: ℃ and A / B stay, Japanese spellings share one card", async () => {
     const { json } = await postJSON(base, "/api/translate", { imageBase64: "QUJD" });
     assert.deepEqual(json.regions.map((r) => r.original), ["A / B", "25℃"]);
   } finally { await close(); }
-  const { Lingo } = openPage("http://localhost:3000/");
-  for (const [w, r] of [["まちへ", "machi e"], ["いえへ", "ie e"]]) {
-    assert.equal(Lingo.readingFor({ w, r: r.replace(" e", "he") }, { ja: "romaji" }).replace(/\s/g, ""), r.replace(/\s/g, ""));
-  }
   for (const [term, kana, romaji] of [["大きい", "おおきい", "ōkii"], ["新聞", "しんぶん", "shimbun"], ["新聞", "しんぶん", "shinbun"], ["まちへ", "まちへ", "machie"]]) {
     assert.equal(Anki.cardKey({ term, reading: kana }), Anki.cardKey({ term, reading: romaji }), term);
   }

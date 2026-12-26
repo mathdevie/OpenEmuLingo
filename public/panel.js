@@ -271,7 +271,7 @@
     if (!list.length) return null;
     return list[view < 0 ? list.length - 1 : Math.min(view, list.length - 1)];
   };
-  const isSaved = (item) => (state?.vocab || []).some((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
+  const isSaved = (item) => (state?.vocab || []).some((v) => LingoAnki.sameCard(v, item));
 
   // The main screen sends only the words that changed.
   function withVocab(s) {
@@ -326,7 +326,7 @@
     const button = Lingo.wordButton(w, { ...marks, aids: shownAids(), gloss: pp.gloss, layout: "stack",
       onClick: (_, b) => openWord(w, r, e, b) });
     // Preserve the selected reading across state updates, even for homographs.
-    if (selected?.example === r.original && LingoAnki.cardKey({ term: w.w, reading: LingoAnki.cardReading(LingoAnki.wordView(w), aids()) }) === LingoAnki.cardKey(selected)) {
+    if (selected?.example === r.original && LingoAnki.sameCard({ term: w.w, reading: LingoAnki.cardReading(LingoAnki.wordView(w), aids()), sense: w.g }, selected)) {
       button.classList.add("sel");
     }
     return button;

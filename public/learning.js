@@ -37,10 +37,8 @@
       const match = other.regions[i];
       if (!match || region.kind !== match.kind || region.original !== match.original || !region.original) return region;
       const enriched = { ...region };
-      for (const field of ["words", "vocab"]) {
-        // Pinyin from the offline dictionary has no meanings, so it is no word help.
-        if (!region[field]?.some((w) => !w.local) && match[field]?.length) enriched[field] = match[field];
-      }
+      // Pinyin from the offline dictionary has no meanings, so it is no word help.
+      if (!region.words?.some((w) => !w.local) && match.words?.length) enriched.words = match.words;
       if (!region.tw?.length && region.translation === match.translation && match.tw?.length) enriched.tw = match.tw;
       return enriched;
     });
@@ -70,7 +68,7 @@
     // A final kana alone may belong to a word (こんにちは, おとうと).
     return /[,，、]$/u.test(r.original) ||
       /[はがをへにでと]$/u.test(r.original) && r.words?.at(-1)?.w === r.original.at(-1) &&
-        /particle|partícula|助詞|助词/i.test(r.words.at(-1).pos || r.words.at(-1).g || "");
+        /particle|partícula|助詞|助词/i.test(r.words.at(-1).pos || "");
   }
 
   function joinPages(prior, current, earlier = [], sources = []) {
@@ -101,14 +99,14 @@
       words.push(word);
       offset = index + word.w.length;
     }
-    pieces.push({ ...final, original: prefix, words, vocab: partial ? [] : final.vocab });
+    pieces.push({ ...final, original: prefix, words });
     const ids = sources.slice(-pieces.length);
     const tokens = (key) => pieces.flatMap((r, i) => (r[key] || []).map((word) =>
       ids[i] == null ? word : { ...word, sourceAt: ids[i] }));
     return {
       kind: "dialogue", original: pieces.map((r) => r.original).reduce(combine),
       translation: current.joinedTranslation, partial,
-      words: tokens("words"), vocab: tokens("vocab"), sourcePages: ids,
+      words: tokens("words"), sourcePages: ids,
     };
   }
 

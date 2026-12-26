@@ -30,44 +30,12 @@
   const SYMBOLS = /(?![©®°™℃℉№℡\u3200-\u33FF])[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
   const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
 
-  // Standalone particles are much more common than their lexical homophones.
-  // Don't require a particular translation of a grammatical gloss.
-  const lexicalGloss = {
-    "は": /^(?:(?:a |the )?(?:tooth|teeth|leaf|leaves|blade|edge)|diente|hoja|dent|feuille|zahn|blatt|歯|葉|刃|牙齿|牙齒|叶子|葉子|이빨|잎)$/iu,
-    "へ": /^(?:fart|flatulence|gas|pedo|pet|屁)$/iu,
-    "を": /^(?:kana|letter|wo)$/iu,
-  };
+  // は, へ and を are read wa, e and o only as particles. Only the model knows that: the same kana can be a noun,
+  // and a translated meaning proves nothing. Without its mark the reading stays as it is.
   function particleReading(word) {
-    const text = word.w || "";
-    const ending = text.slice(-1);
-    const sound = { "は": "wa", "へ": "e", "を": "o" }[ending];
-    if (!sound) return word.r;
-    const pos = String(word.pos || word.partOfSpeech || "").trim();
-    const gloss = String(word.g || "").trim();
-    const noun = /^(?:(?:common |proper )?noun|sustantivo|nom|nomen|名詞|名词|명사)$/i.test(pos);
-    if (text.length === 1) {
-      if (noun || lexicalGloss[ending].test(gloss)) return word.r;
-      return sound;
-    }
-    // Require a marked particle or a known stem and a matching literal suffix.
-    if (noun) return word.r;
-    const marked = /\b(particle|partícula|topic|tema|directional|object marker)\b|助詞|助词/i.test(pos + " " + gloss);
-    const stem = text.slice(0, -1);
-    const pronoun = /^(ぼく|僕|わたし|私|あなた|かれ|彼|これ|それ|あれ|ここ|そこ|どこ|きみ|君|おれ|俺)$/.test(stem);
-    const topic = ending === "は" && /^(に|で|と|へ|から|まで|の)$/.test(stem);
-    // Hardly any word ends in へ, so after a longer stem it is "to" (まちへ, いえへ).
-    const destination = ending === "へ" && ([...stem].length > 1 || /\p{Script=Han}/u.test(stem)) && !/^へ|^(?:いにし|とこし)$/u.test(stem);
-    if (!marked && !pronoun && !topic && !destination) return word.r;
-    const literal = { "は": /ha$/i, "へ": /he$/i, "を": /wo$/i }[ending];
-    return (word.r || "").replace(literal, sound);
-  }
-
-  // One kana that does a grammatical job, not a short noun (歯, 蛾, 荷, 戸).
-  function isParticle(word) {
-    const text = word.w || "";
-    if (!/^[はがをにへでともの]$/u.test(text) || /noun|sustantivo|名詞|名词/i.test(word.pos || "")) return false;
-    const noun = lexicalGloss[text] || { "が": /^(?:a |the )?(?:moth|polilla)$/iu, "に": /^(?:two|load|baggage|dos|carga)$/iu, "と": /^(?:a |the )?(?:door|puerta)$/iu }[text];
-    return !noun?.test(String(word.g || "").trim());
+    const sound = { "は": "wa", "へ": "e", "を": "o" }[String(word.w || "").slice(-1)];
+    if (!sound || !/particle|partícula|助詞|助词/i.test(word.pos || "")) return word.r;
+    return word.w.length === 1 ? sound : (word.r || "").replace(/(?:ha|he|wo)$/i, sound);
   }
 
   const MARKS = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
@@ -233,80 +201,48 @@
     return syllables.map((s, i) => han[i] === "不" ? s.replace(/^bu2$/, "bu4") : han[i] === "一" ? s.replace(/^yi[24]$/, "yi1") : s);
   }
 
-  // 儿 is a syllable of its own in 女儿, and only a final r in 哪儿.
-  const OWN_ER = /(?:[女幼婴嬰孤胎少健男宠寵育弃棄]|混血|新生)[儿兒]$/u;
-  const FINAL_R = /[这這那哪点點会會玩事花][儿兒]$/u;
+  // 儿 is a syllable of its own in 女儿. In 哪儿 it is only a final r.
+  const OWN_ER = /(?:[女幼婴嬰孤胎少健男宠寵育弃棄]|混血|新生)[儿兒]/u;
   const isRhotic = (s) => /r[0-5]$/.test(s) && !/^er[0-5]$/.test(s);
-  function erSyllables(word, syllables) {
-    const out = [...syllables], count = hanChars(word).length, last = out.length - 1;
-    if (!/[儿兒]$/.test(word) || last < 0) return out;
-    if (OWN_ER.test(word)) {
-      if (out.length === count - 1) {
-        if (isRhotic(out[last])) out[last] = out[last].replace(/r([0-5])$/, "$1");
-        out.push("er2");
-      }
-    } else if (out.length === count && FINAL_R.test(word) && /^er[0-5]$/.test(out[last])) {
-      out.pop();
-      if (last > 0 && !isRhotic(out[last - 1])) out[last - 1] = out[last - 1].replace(/([0-5])$/, "r$1");
-    } else if (out.length === count - 1 && !/r[0-5]$/.test(out[last])) {
-      out[last] = out[last].replace(/([0-5])$/, "r$1");
+  // One syllable for each character. A final r is only right beside 儿, which then has no syllable of its own.
+  function fits(text, syllables) {
+    const chars = [...text.replace(/[\p{P}\p{S}\s]/gu, "")];
+    if (!syllables.length || (syllables.some(isRhotic) && OWN_ER.test(text))) return false;
+    if (!chars.every(isHan)) return syllables.length >= hanChars(text).length; // letters and digits cannot be counted
+    let next = 0;
+    for (let i = 0; i < chars.length; i++) {
+      const syllable = syllables[next++];
+      if (!syllable) return false;
+      if (isRhotic(syllable) && !/[儿兒]/.test(chars[++i] || "")) return false;
     }
-    return out;
+    return next === syllables.length;
   }
 
-  // Does the pinyin have one syllable for each character? Words with other letters or digits cannot tell.
-  function readingFits(word) {
-    const text = String(word.w || "").replace(/[\p{P}\s]/gu, "");
-    const syllables = numberedSyllables(word.n);
-    if (!syllables.length || !/^\p{Script=Han}+$/u.test(text)) return true;
-    return [...text].length === syllables.length + syllables.filter(isRhotic).length;
-  }
+  // Few words have no tone. A longer reading without any mark is an incomplete one.
+  const NEUTRAL = /^[的地得了着著吗嗎呢吧啊呀哇啦嘛哦喔]$/u;
 
-  // Completes a word {w, r (pinyin with marks), n (numbered)} so both forms exist and agree.
-  // The marked pinyin is what the learner sees, so its tones win over the numbered ones.
+  // Makes both forms of a word {w, r (pinyin with marks), n (tone numbers)} from the one that fits its characters.
+  // The learner sees the marks, so they come first. If nothing fits, the word has no reading.
   function completeReading(word) {
-    const w = { ...word };
-    const r = String(w.r || "").trim();
-    let n = String(w.n || "").trim();
-    if (n && !numberedSyllables(n).length) n = "";
-    let changed = false;
-    // some models put tone numbers into r
-    if (!n && /[a-zü]\d/i.test(r)) n = numberedSyllables(r).join(" ");
-    if (!n && r) n = markedToNumbered(r);
-    if (n) {
-      let syllables = numberedSyllables(n).map(clean);
-      // Some responses give Nǎr but na3, or split off a standalone r5.
-      // Keep genuine ér (e.g. 女儿) as its own syllable.
-      if (/[儿兒]$/.test(w.w)) {
-        if (syllables.at(-1) === "r5") syllables.pop();
-        // Prefer an explicitly pronounced ér in the other field over an
-        // incomplete numbered reading or a mistaken rhotic suffix.
-        const spelled = numberedSyllables(r);
-        if (spelled.at(-1) === "er2" && spelled.length === hanChars(w.w).length &&
-            syllables.length < spelled.length) syllables = spelled.map(clean);
-        syllables = erSyllables(w.w, syllables);
-      }
-      const written = /\d/.test(r) || r === stripToneMarks(r) ? [] : splitMarked(r).map(unmarkSyllable).filter(Boolean);
-      const shown = erSyllables(w.w, written);
-      if (shown.length === syllables.length) syllables = shown;
-      const dictionary = dictionaryTones(w.w, syllables);
-      changed = dictionary.join() !== written.join() && (shown.length === dictionary.length || r === stripToneMarks(r));
-      n = dictionary.join(" ");
-    }
-    w.n = n;
-    if (n && (!r || changed || /\d/.test(r))) {
-      w.r = numberedToMarked(n);
-    } else if (n && r && !/\s/.test(r) && numberedSyllables(n).length > 1) {
-      const parts = splitMarked(r);
-      w.r = parts.length === numberedSyllables(n).length ? parts.join(" ") : numberedToMarked(n);
-    } else {
-      w.r = r;
-    }
-    return w;
+    const r = String(word.r || "").trim();
+    const marked = r !== stripToneMarks(r);
+    const written = splitMarked(r);
+    const candidates = [/\d/.test(r) ? numberedSyllables(r) : marked ? written.map(unmarkSyllable).filter(Boolean) : [],
+      numberedSyllables(word.n), NEUTRAL.test(word.w) && !marked ? written.map(unmarkSyllable).filter(Boolean) : []];
+    // "hua1 r5" is huar1.
+    const joined = candidates.map((list) => list.map(clean).reduce((out, s) => {
+      if (/^r[05]$/.test(s) && out.length) out.push(out.pop().replace(/([0-5])$/, "r$1")); else out.push(s);
+      return out;
+    }, []));
+    const at = joined.findIndex((list) => fits(String(word.w || ""), list));
+    if (at < 0) return { ...word, r: "", n: "" };
+    const n = dictionaryTones(word.w, joined[at]).join(" ");
+    const same = marked && !/\d/.test(r) && written.map(unmarkSyllable).join(" ") === n;
+    return { ...word, r: !same ? numberedToMarked(n) : /\s/.test(r) ? r : written.join(" "), n };
   }
 
   return {
-    normalizeLanguageName, particleReading, isParticle, readingFits, stripSymbols,
+    normalizeLanguageName, particleReading, stripSymbols,
     isHan, hanChars, looksChinese, isChineseLang, isTraditional, isJapaneseLang, isKoreanLang,
     markSyllable, unmarkSyllable, numberedSyllables, numberedToMarked, markedToNumbered, splitMarked,
     toneOf, tonesOf, zhuyinSyllable, toZhuyin, completeReading,

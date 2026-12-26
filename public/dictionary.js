@@ -51,7 +51,8 @@
       if (KANA.test(reading)) return latin || aids?.ja === "romaji" ? root.LingoAnki.readingKey(reading) : reading;
       return aids?.zh === "zhuyin" && !KANA.test(view.w) && C.markedToNumbered(reading) ? C.toZhuyin(C.markedToNumbered(reading)) : reading;
     };
-    return [write(given), view.readings.map(write).join(" / ")];
+    const hidden = latin && aids?.ja === "furigana" && !view.n; // no romaji beside kana
+    return hidden ? ["", view.readings.join(" / ")] : [write(given), view.readings.map(write).join(" / ")];
   }
 
   function mark(button, word) {
@@ -66,7 +67,7 @@
     head.parentElement.querySelector(".wp-dict")?.remove();
     if (!view.readings.length) return;
     const [given, listed] = sides(view, aids);
-    head.after(el("div", "wp-dict", `${t("ai")}: ${given} · ${t("dictionary")}: ${listed}`));
+    head.after(el("div", "wp-dict", `${given ? `${t("ai")}: ${given} · ` : ""}${t("dictionary")}: ${listed}`));
   }
 
   // "from 出る（でる）, past" when the line has another form of the word.

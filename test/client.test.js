@@ -228,7 +228,10 @@ test("reading lines keep punctuation beside its word and respect Japanese word b
   assert.deepEqual(line("走。「来……！」", "走", "来"), ["[走]。", "「[来]……！」"]);
   assert.deepEqual(line("A 100 B", "A", "B"), ["[A]", "100", "[B]"], "text without a word keeps its place");
   assert.equal(Lingo.readingFor({ w: "哪儿", n: "nar3" }, { zh: "zhuyin" }), "ㄋㄚㄦˇ");
-  assert.equal(Lingo.readingFor({ w: "は", r: "ha" }, { ja: "romaji" }), "wa");
+  assert.equal(Lingo.readingFor({ w: "は", r: "ha" }, { ja: "romaji" }), "ha", "the page corrects nothing");
+  assert.equal(Lingo.readingFor({ w: "東京", r: "tōkyō" }, { ja: "furigana" }), "", "a gap, no romaji");
+  assert.equal(Lingo.readingFor({ w: "東京", k: "とうきょう" }, { ja: "romaji" }), "");
+  assert.equal(Lingo.readingFor({ w: "안녕", r: "annyeong" }, { ja: "furigana" }), "annyeong");
   assert.equal(Lingo.readingFor({ w: "はな", r: "hana" }, { ja: "romaji" }), "hana");
 });
 

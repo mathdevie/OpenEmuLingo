@@ -154,7 +154,7 @@ test("saved cards keep both readings through storage, backup and export", async 
   const word = { w: "箱子", r: "xiāng zǐ", g: "box", dict: { readings: ["xiāng zi"] } };
   const card = Anki.normalizeCard(Anki.gameCard(word, { original: "箱子！", translation: "Box!", words: [word] }, { src: "Chinese (Simplified)", at: 1 }));
   assert.deepEqual([card.reading, card.dictReading, card.exampleReading], ["xiāng zǐ", "xiāng zi", "xiāng zǐ (≠ xiāng zi)"]);
-  assert.equal(Anki.cardKey(card), Anki.cardKey({ term: "箱子", reading: "xiāng zǐ" }), "old cards still match");
+  assert.ok(Anki.sameCard(card, { term: "箱子", reading: "xiāng zǐ" }), "old cards still match");
   assert.match(Anki.formatAnkiTsv([card]), /\txiāng zǐ \(dictionary: xiāng zi\)\t/);
   assert.match(Anki.formatPlainTsv([card]), /^箱子 \(xiāng zǐ \(dictionary: xiāng zi\)\)/);
   const store = { all: async () => [], read: async (_, name) => (name === "words" ? [card] : null), write: async (change) => change(() => ({ put(v, k) { if (k === "words") store.words = v; } })) };

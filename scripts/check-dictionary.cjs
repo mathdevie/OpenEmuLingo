@@ -41,7 +41,7 @@ const model = fakeFetch(async ({ body }) => {
   // The lookup can give another reading than the line. Both screens must still show the same.
   const known = word && ((samples[sample].regions[0].words || []).find((w) => w.w === word) || { r: "Qiú", n: "qiu2", g: "a surname" });
   const value = word ? { word, reading: known.r, readingNumbered: known.n || "", meaning: known.g, partOfSpeech: "word",
-    examples: [{ text: "Example. ".repeat(12), translation: "Example. ".repeat(12) }] } : samples[sample];
+    examples: [{ text: `${word}${samples[sample].detectedLanguage === "Japanese" ? "です" : "很好"}。`.repeat(12), translation: "Example. ".repeat(12) }] } : samples[sample];
   return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] } };
 });
 

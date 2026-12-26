@@ -1148,11 +1148,10 @@ function changeVocab(change) {
   publishState();
 }
 // -- vocabulario
-const isSaved = (item) => vocab.some((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
+const isSaved = (item) => vocab.some((v) => LingoAnki.sameCard(v, item));
 function toggleVocab(item) {
-  const key = LingoAnki.cardKey(item);
   const want = !isSaved(item);
-  const at = (list) => list.findIndex((v) => LingoAnki.cardKey(v) === key);
+  const at = (list) => list.findIndex((v) => LingoAnki.sameCard(v, item));
   const add = (card, index) => (list) => (at(list) >= 0 ? list : [...list.slice(0, index), card, ...list.slice(index)]);
   if (want) return changeVocab(add(LingoAnki.normalizeCard({ ...item, at: Date.now() }), 0));
   const index = at(vocab), card = vocab[index];
@@ -1162,8 +1161,7 @@ function toggleVocab(item) {
 }
 function markSaved() {
   for (const b of document.querySelectorAll("#wordpanel .save")) {
-    const on = vocab.some((v) => LingoAnki.cardKey(v) === b.dataset.cardKey);
-    b.textContent = on ? t("saved") : t("saveVocab");
+    b.textContent = isSaved(b.card) ? t("saved") : t("saveVocab");
   }
 }
 function correctSaved(item) {
@@ -1285,7 +1283,7 @@ async function openWord(token, r, e, btn) {
   const show = (d) => {
     view = LingoAnki.wordView(token, d);
     item = LingoAnki.gameCard(token, r, e, d, { aids: aids(), history: entries });
-    save.dataset.cardKey = LingoAnki.cardKey(item);
+    save.card = item;
     save.textContent = isSaved(item) ? t("saved") : t("saveVocab");
     LingoDictionary.show(head, view, aids());
   };

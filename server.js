@@ -24,6 +24,7 @@ const gemini = require("./lib/gemini");
 const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
 const Learning = require("./public/learning.js");
+const Anki = require("./public/anki.js");
 const { Dictionaries } = require("./lib/dictionary");
 
 const PUBLIC = path.join(__dirname, "public");
@@ -115,7 +116,7 @@ const PINYIN = 'Hanyu Pinyin with tone marks, one syllable for each character, o
 // Reading aids asked for in "words" depend on the language of the game text.
 function readingRules(source) {
   const zh = '- Chinese text: "r" = ' + PINYIN + ', and "n" = the same with tone numbers (e.g. "ni3 hao3", "nar3"; neutral tone = 5). "r" and "n" must belong to exactly the characters in "w". Split Chinese into real words (词), not single characters.';
-  const ja = '- Japanese text: EVERY particle is its own word (は, が, を, に, へ, で, と, の, も, か, ね, よ, から, まで); the particles は, へ, を read wa, e, o. Keep a verb or adjective together with its endings (食べました, 行かなかった, 見ている). "r" = Hepburn romaji, "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k"), and "b" = the dictionary form if it is different from "w" (食べました: 食べる), else "".';
+  const ja = '- Japanese text: EVERY particle is its own word (は, が, を, に, へ, で, と, の, も, か, ね, よ, から, まで); the particles は, へ, を read wa, e, o. Keep a verb or adjective together with its endings (食べました, 行かなかった, 見ている). "pos" = "particle" for each particle, else "". "r" = Hepburn romaji, "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k"), and "b" = the dictionary form if it is different from "w" (食べました: 食べる), else "".';
   const ko = '- Korean text: "r" = Revised Romanization.';
   const latin = '- Latin-script text: "r" = "".';
   if (source === "auto") return [zh, ja, ko, latin].join("\n");
@@ -123,6 +124,12 @@ function readingRules(source) {
   if (Chinese.isJapaneseLang(source)) return ja;
   if (Chinese.isKoreanLang(source)) return ko;
   return latin;
+}
+
+// All fields of a word that the rules ask for, in the shape of the answer.
+function wordShape(source) {
+  const zh = source === "auto" || isZh(source), ja = source === "auto" || Chinese.isJapaneseLang(source);
+  return `{"w":"...","g":"...","r":"..."${zh ? ',"n":"..."' : ""}${ja ? ',"k":"...","b":"...","pos":"..."' : ""}}`;
 }
 
 function learnPrompt(source, target) {
@@ -152,7 +159,7 @@ List each distinct piece of text only ONCE; never repeat an entry. Ignore pictur
 Translate each region into ${target}.${zhOut} Source language: ${source === "auto" ? "detect it" : source}.${zhIn}${learn ? learnPrompt(source, target) : ""}
 Answer ONLY with JSON in this shape:
 {"detectedLanguage":"<English language name, e.g. Japanese, English, Spanish, Chinese (Simplified)>","confidence":<0..1>,
- "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"...","r":"..."}],"note":"..."' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
+ "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[' + wordShape(source) + '],"note":"..."' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
 If there is no readable text, return {"detectedLanguage":"","confidence":0,"regions":[]}.`;
 }
 
@@ -181,58 +188,90 @@ const CJK = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}";
 const WORDS = new RegExp(`[${CJK}ー]{1,2}|[^\\s${CJK}\\p{P}\\p{S}][^\\s${CJK}]*`, "gu"); // two characters count as one word
 const sentences = (s) => s.split(/(?<=[。！？])|(?<=[.!?]["”»')]?)(?<!\b(?:e\.g|i\.e|etc|vs|p\. ?ej|Mr|Mrs|Dr|Sr|Sra)\.)\s+(?=[^\p{Ll}])/u).map((x) => x.trim()).filter(Boolean);
 
-// A note is one short point. A long one keeps its first sentence, or goes.
+// A note is one short point: the first sentence, or nothing if that one is long.
 function shortNote(text) {
-  const fits = (s) => (s.match(WORDS) || []).length <= 15;
-  return fits(text) ? text : [sentences(text)[0]].find((s) => s && fits(s)) || "";
+  const first = sentences(text)[0] || "";
+  return (first.match(WORDS) || []).length <= 15 ? first : "";
 }
 
-// Small models like to praise the question first. "Hello!" stays: it can be the answer.
-const PRAISE = /^(?:what an? |that(?:'s| is) an? )?¡?(?:great|good|excellent|interesting|buena|gran|excelente|muy buena) (?:question|pregunta)[^.!?]{0,30}[.!]\s*/i;
-function tutorAnswer(text) {
+// Small models like to greet and to praise. "about" has the question and the line: a word from there can be the answer.
+const OPENING = new RegExp("^[¡\\s]*((?:hi|hello|hey|hola|buen[oa]s(?: d[ií]as| tardes| noches)?)(?: there| again| de nuevo)?" +
+  "|(?:what an? |that(?:'s| is) an? |qu[eé] |es una |esa es una )?(?:very |really |muy )?(?:great|good|nice|excellent|interesting|fantastic|buena|gran|excelente|interesante)" +
+  " (?:question|job|work|point|observation|pregunta|trabajo|observaci[oó]n)[^.!?,]{0,30}" +
+  "|well done|great|excellent|perfect|awesome|bravo|sure|of course|certainly|absolutely|bien hecho|muy bien|excelente|perfecto|genial|claro(?: que s[ií])?|por supuesto|con gusto)[,.!…:]+\\s*", "i");
+const CLOSING = /^¡?(?:keep (?:it up|going)|(?:good|great|nice) (?:job|work)|well done|happy (?:learning|gaming)|sigue as[ií]|buen trabajo|bien hecho|let me know|feel free|(?:i )?hope (?:this|that) helps|espero que (?:esto )?(?:te )?ayude|av[ií]same|no dudes)(?!\p{L})/iu;
+const CHEER = /加油|頑張|がんば|화이팅|파이팅/u;
+const GREETING = /你好|您好|こんにち|こんばん|おはよう|안녕|もしもし|喂/u;
+function tutorAnswer(text, about = "") {
   let out = text.replace(/[*#`]/g, "").replace(/\s+/g, " ").trim();
-  out = out.replace(PRAISE, "") || out;
-  return sentences(out).slice(0, 3).reduce((a, b) => a + (/[。！？]$/.test(a) ? "" : " ") + b, "").trim().slice(0, 900);
+  const known = about.toLowerCase(), greeting = GREETING.test(about);
+  for (let m; (m = OPENING.exec(out)) && m[0].length < out.length;) {
+    if (known.includes(m[1].toLowerCase()) || (greeting && /^(?:h|buen[oa]s)/i.test(m[1]))) break;
+    out = out.slice(m[0].length);
+    out = out[0].toUpperCase() + out.slice(1);
+  }
+  const all = sentences(out), kept = all.filter((s, i) => !i || CHEER.test(about) || !CLOSING.test(s));
+  return kept.slice(0, 3).reduce((a, b) => a + (/[。！？]$/.test(a) ? "" : " ") + b, "").trim().slice(0, 900);
+}
+
+// Text in the script of another language is no explanation and no example.
+const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u, HANGUL = /\p{Script=Hangul}/u;
+function inLanguage(text, lang, { sentence = false } = {}) {
+  if (!hasText(text) || lang === "auto") return true;
+  if (isZh(lang)) return Chinese.looksChinese(text);
+  if (Chinese.isJapaneseLang(lang)) return KANA.test(text) || (!sentence && Chinese.looksChinese(text));
+  if (Chinese.isKoreanLang(lang)) return HANGUL.test(text);
+  return /\p{Script=Latin}/u.test(text);
+}
+
+// Does the sentence use the word? "car" is not in "scary", and 行 (xíng) is not in 银行 (yín háng).
+function usesWord(sentence, word, numbered = "") {
+  const edge = /^[\p{Script=Latin}\p{N}].*[\p{Script=Latin}\p{N}]$|^[\p{Script=Latin}\p{N}]$/u.test(word) ? "[\\p{Script=Latin}\\p{N}]" : "(?!)";
+  if (!new RegExp(`(?<!${edge})${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!${edge})`, "iu").test(sentence.text)) return false;
+  if (!numbered || !sentence.reading) return true;
+  const chars = Chinese.hanChars(sentence.text).join(""), syllables = Chinese.markedToNumbered(sentence.reading).split(" ");
+  if (chars.length !== syllables.length || !Chinese.looksChinese(word)) return true;
+  const size = Chinese.hanChars(word).length;
+  for (let i = chars.indexOf(word); i >= 0; i = chars.indexOf(word, i + 1)) if (syllables.slice(i, i + size).join(" ") === numbered) return true;
+  return false;
 }
 
 // The reading of an example: pinyin for Chinese, kana for Japanese. A reading that does not fit is left out.
-function exampleReading(text, reading) {
+function exampleReading(text, reading, japanese) {
   if (!reading || reading === text) return "";
-  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text + reading)) {
-    return /\p{Script=Han}/u.test(text) && !/[\p{Script=Han}\p{Script=Latin}]/u.test(reading) ? reading : "";
-  }
-  if (!Chinese.looksChinese(text)) return reading;
-  const word = Chinese.completeReading({ w: text, r: reading });
-  return word.n && Chinese.readingFits(word) ? word.r : "";
+  if (japanese || KANA.test(text + reading)) return /\p{Script=Han}/u.test(text) && KANA.test(reading) && !/[\p{Script=Han}\p{Script=Latin}]/u.test(reading) ? reading : "";
+  return Chinese.looksChinese(text) ? Chinese.completeReading({ w: text, r: reading }).r : reading;
 }
 
 // Dictionary form of a Japanese word, only when it is another form.
-const baseForm = (word, base) => (base && base !== word && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+$/u.test(base) ? base : "");
+function baseForm(word, base) {
+  if (!base || base === word || !/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]+$/u.test(base)) return "";
+  const kanji = Chinese.hanChars(word), other = Chinese.hanChars(base);
+  return kanji.length && other.length && !other.some((ch) => kanji.includes(ch)) ? "" : base; // another word
+}
 
-// One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
-function normWord(p, { chinese = false } = {}) {
-  let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
+// One word of a line. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
+function normWord(p, { chinese = false, japanese = false } = {}) {
+  const w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
   const pos = sanitize(p?.pos || p?.partOfSpeech, 40);
   if (pos) w.pos = pos;
-  const n = sanitize(p?.n, 80);
-  const k = sanitize(p?.k, 60);
-  // Only run Chinese pinyin completion when the region/target language is Chinese (Hepburn romaji macrons like tōkyō overlap with pinyin tone 1).
-  const kanaInK = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(k);
-  const toned = !!n || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(w.r);
-  if (chinese && Chinese.looksChinese(w.w) && !kanaInK && toned) {
-    w = Chinese.completeReading({ ...w, n });
-    if (!Chinese.readingFits(w)) w.r = w.n = ""; // no reading is better than one of another word
-    if (!w.n) delete w.n;
-  } else if (k && k !== w.w && Chinese.isHan(w.w) && kanaInK && !Chinese.isHan(k)) {
-    // Japanese furigana is valid ONLY as kana reading for a word that actually contains kanji.
-    w.k = k;
+  if (chinese && Chinese.looksChinese(w.w)) {
+    const { r, n } = Chinese.completeReading({ ...w, n: sanitize(p?.n, 80) });
+    return { ...w, r, ...(n ? { n } : {}) };
   }
-  const b = chinese ? "" : baseForm(w.w, sanitize(p?.b, 60));
+  if (!japanese) return w;
+  w.r = Chinese.particleReading(w);
+  // Kana is a reading only for a word with kanji. If it says another thing than the romaji, one of them is wrong.
+  const k = sanitize(p?.k, 60);
+  const reading = !Chinese.isHan(w.w) ? (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(w.w) ? w.w : "") : /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(k) ? k : "";
+  if (reading && w.r && !Anki.sameReading(w.w, reading, w.r)) w.r = "";
+  else if (reading && reading !== w.w) w.k = reading;
+  const b = baseForm(w.w, sanitize(p?.b, 60));
   if (b) w.b = b;
   return w;
 }
 
-function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
+function normalize(raw, { sourceLanguage = "auto", targetLanguage = "auto", context = [] } = {}) {
   const data = parseJSON(raw);
   const detected = normalizeLanguageName(data.detectedLanguage);
   const regions = list(data.regions)
@@ -240,26 +279,15 @@ function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
       if (kind !== "speaker") {
-        const allowChinese = sourceLanguage !== "auto"
-          ? isZh(sourceLanguage)
-          : (isZh(detected) || (!Chinese.isJapaneseLang(detected) && !Chinese.isKoreanLang(detected) && Chinese.looksChinese(r.original)));
-        const words = list(x?.words).map((p) => normWord(p, { chinese: allowChinese })).filter((p) => hasText(p.w)).slice(0, 80);
-        if (Chinese.isJapaneseLang(sourceLanguage === "auto" ? detected : sourceLanguage) ||
-            (sourceLanguage === "auto" && !detected && /[ぁ-んァ-ン]/u.test(r.original))) {
-          for (const word of words) {
-            word.r = Chinese.particleReading(word);
-            if (!word.pos && Chinese.isParticle(word)) word.pos = "particle"; // a line can go on after it
-          }
-        }
-        const vocab = list(x?.vocab)
-          .map((p) => ({ term: sanitize(p?.term, 60), meaning: sanitize(p?.meaning), reading: sanitize(p?.reading, 80), kind: p?.kind === "expression" ? "expression" : "word", partOfSpeech: sanitize(p?.partOfSpeech, 40) }))
-          .filter((p) => hasText(p.term)).slice(0, 5);
+        const language = sourceLanguage === "auto" ? detected : sourceLanguage;
+        const japanese = Chinese.isJapaneseLang(language) || (!language && KANA.test(r.original));
+        const chinese = isZh(language) || (sourceLanguage === "auto" && !japanese && !Chinese.isKoreanLang(language) && Chinese.looksChinese(r.original));
+        const words = list(x?.words).map((p) => normWord(p, { chinese, japanese })).filter((p) => hasText(p.w)).slice(0, 80);
         const tw = list(x?.tw).map((p) => normWord(p, { chinese: true })).filter((p) => hasText(p.w)).slice(0, 80);
         const note = shortNote(sanitize(x?.note, 300));
         if (words.length) r.words = words;
         if (tw.length) r.tw = tw;
-        if (vocab.length) r.vocab = vocab;
-        if (note) r.note = note;
+        if (note && inLanguage(note, targetLanguage)) r.note = note;
       }
       return r;
     })
@@ -398,7 +426,7 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     const hint = focus ? "\nFocus on the " + focus + " dialogue box. Include choices, yes/no menus and status text anywhere on the full frame." : "";
     const prompt = buildPrompt(src, dst, learn) + hint + Learning.contextPrompt(context);
     return once("translate|" + key, async () => {
-      const out = normalize(await callModel(b64, prompt, model), { sourceLanguage: src, context });
+      const out = normalize(await callModel(b64, prompt, model), { sourceLanguage: src, targetLanguage: dst, context });
       if (out.regions.length > 0) {
         byImage.set(key, out);
         while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);
@@ -439,36 +467,43 @@ Be brief. No greeting, no praise, no filler.
 Answer ONLY with JSON:
 {"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>",${askChinese ? '"readingNumbered":"<pinyin with tone numbers>",' : ""}${askJapanese ? '"kana":"<hiragana>","base":"<dictionary form or empty>","baseKana":"<its hiragana or empty>",' : ""}"partOfSpeech":"<noun, verb, particle...>",
  "meaning":"<what it means in THIS sentence, at most 6 words; for a particle its job in 1 to 3 words, like 'marks topic'>","otherMeanings":"<other common meanings, short, or empty>",
- "examples":[{"text":"<new sentence using it>","reading":"<its reading>","translation":"<in ${target}>"}],"note":"<one usage point, at most 15 words, or empty>"}
-Give exactly 2 examples: short, natural, with common everyday words.`;
+ "examples":[{"text":"<new sentence with the word>","reading":"<its reading>","translation":"<in ${target}>"}],"note":"<one usage point, at most 15 words, or empty>"}
+Give exactly 2 examples: short, natural, with common everyday words. Each contains "${word}"${askJapanese ? " or its dictionary form" : ""}.`;
       const d = parseJSON(await callModel(null, prompt));
-      const out = {
-        word: clean(d.word, 80) || word,
-        reading: clean(d.reading, 80),
-        partOfSpeech: clean(d.partOfSpeech, 60),
-        meaning: clean(d.meaning, 300),
-        otherMeanings: clean(d.otherMeanings, 300),
-        note: shortNote(clean(d.note, 300)),
-        examples: list(d.examples)
-          .map((e) => ({ text: clean(e?.text, 200), reading: clean(e?.reading, 300), translation: clean(e?.translation, 200) }))
-          .filter((e) => e.text).slice(0, 2)
-          .map(({ reading: r, ...e }) => { const shown = exampleReading(e.text, r); return shown ? { ...e, reading: shown } : e; }),
-      };
-      if (askJapanese) {
+      // The answer must be about the tapped word with its reading in the line. If not, only the line itself is safe.
+      const language = askJapanese ? "Japanese" : askChinese ? "Chinese" : source;
+      const text = (v, n) => { const s = clean(v, n); return inLanguage(s, target) ? s : ""; };
+      const plain = (v) => v.replace(/[\p{P}\p{S}\s]/gu, "").toLowerCase();
+      let out = { word, reading: clean(d.reading, 80), partOfSpeech: clean(d.partOfSpeech, 60) };
+      let line = { w: word, r: reading, pos: out.partOfSpeech };
+      let agrees = !d.word || plain(clean(d.word, 80)) === plain(word);
+      if (askChinese && Chinese.looksChinese(word)) {
+        const { r, n } = Chinese.completeReading({ w: word, r: out.reading, n: clean(d.readingNumbered, 80) });
+        line = Chinese.completeReading(line);
+        agrees &&= !line.n || !n || line.n === n;
+        out.reading = r;
+        if (n) out.readingNumbered = n;
+      } else if (askJapanese) {
         const kana = (v) => (/^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(v) ? v : "");
-        const own = kana(clean(d.kana, 80)), base = baseForm(word, clean(d.base, 80)), baseKana = base && kana(clean(d.baseKana, 80));
-        if (own && Chinese.hanChars(out.word).length) out.kana = own;
+        out.reading = Chinese.particleReading({ w: word, r: out.reading, pos: out.partOfSpeech });
+        line.r = Chinese.particleReading(line);
+        agrees &&= !reading || !out.reading || Anki.sameReading(word, line.r, out.reading);
+        const own = Chinese.hanChars(word).length ? kana(clean(d.kana, 80)) : "";
+        const base = baseForm(word, clean(d.base, 80)), baseKana = base && kana(clean(d.baseKana, 80));
+        if (own && Anki.sameReading(word, own, line.r || out.reading || own)) out.kana = own;
+        else if (own && !line.r) out.reading = ""; // kana and romaji say different things
         if (base) out.base = base;
-        if (baseKana && baseKana !== base) out.baseKana = baseKana;
+        if (baseKana && baseKana !== base && baseKana.endsWith(/\P{Script=Han}*$/u.exec(base)[0])) out.baseKana = baseKana;
       }
-      const rawNumbered = clean(d.readingNumbered, 80);
-      const toned = !!rawNumbered || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(out.reading);
-      const isChineseWord = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || out.word) && toned);
-      if (isChineseWord && Chinese.looksChinese(out.word)) {
-        const c = Chinese.completeReading({ w: out.word, r: out.reading, n: rawNumbered });
-        const fits = Chinese.readingFits(c);
-        out.reading = fits ? c.r : "";
-        if (fits && c.n) out.readingNumbered = c.n;
+      if (agrees) {
+        Object.assign(out, { meaning: text(d.meaning, 300) || meaning, otherMeanings: text(d.otherMeanings, 300), note: shortNote(text(d.note, 300)) });
+        out.examples = list(d.examples).map((e) => {
+          const shown = clean(e?.text, 200), said = exampleReading(shown, clean(e?.reading, 300), askJapanese), translation = text(e?.translation, 200);
+          return { text: shown, translation: translation === shown ? "" : translation, ...(said ? { reading: said } : {}) };
+        }).filter((e) => e.text && inLanguage(e.text, language, { sentence: true }) &&
+          [word, out.base].some((v) => v && usesWord(e, v, v === word ? out.readingNumbered || line.n : ""))).slice(0, 2);
+      } else {
+        out = { word, reading: line.r || "", ...(line.n ? { readingNumbered: line.n } : {}), partOfSpeech: "", meaning, otherMeanings: "", note: "", examples: [] };
       }
       if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
       byWord.set(key, out);
@@ -502,7 +537,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       const d = parseJSON(raw);
       let answer = typeof d.answer === "string" ? d.answer : "";
       if (!answer && raw && !/^\s*[{[]/.test(raw)) answer = raw; // a model that ignored the JSON format
-      answer = tutorAnswer(answer);
+      answer = tutorAnswer(answer, [question, original, translation].join(" "));
       if (!answer) throw Object.assign(new Error("The tutor returned no answer. Try rephrasing."), { status: 502 });
       const out = { answer, provider: useGemini ? "gemini" : "ollama" };
       byAsk.set(key, out);

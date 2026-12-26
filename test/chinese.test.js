@@ -61,7 +61,6 @@ test("normalize parses Chinese words with pinyin + tone numbers, and segmented C
           { w: "▼", g: "", r: "" },
         ],
         note: "**吧** softens a suggestion.",
-        vocab: [{ term: "我们", meaning: "we", reading: "wǒmen", kind: "word" }],
       },
     ],
   });
@@ -210,12 +209,27 @@ test("live-test regressions: ISO detectedLanguage normalization, kana-only furig
   assert.equal(C.toZhuyin("huan2 ying2"), "ㄏㄨㄢˊ ㄧㄥˊ");
 });
 
-test("romaji corrects split Japanese particles without altering other words", () => {
-  const words = [["はは", "haha"], ["は", "ha"], ["へや", "heya"], ["へ", "he"], ["を", "wo"], ["こんにちは", "konnichiwa"]];
-  const data = normalize(JSON.stringify({ detectedLanguage: "jpn", regions: [{
-    original: "はははへやへをこんにちは", words: words.map(([w, r]) => ({ w, r })),
-  }] }));
-  assert.deepEqual(data.regions[0].words.map((w) => w.r), ["haha", "wa", "heya", "e", "o", "konnichiwa"]);
+test("G3 は, へ and を change only when the model marks them as particles, never by a guess from the meaning", () => {
+  const read = (words) => normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words }] })).regions[0].words.map((w) => w.r);
+  for (const pos of ["particle", "partícula", "助詞", "topic particle"]) {
+    assert.deepEqual(read([{ w: "は", r: "ha", pos }, { w: "へ", r: "he", pos }, { w: "を", r: "wo", pos }, { w: "には", r: "ni ha", pos }]), ["wa", "e", "o", "ni wa"]);
+  }
+  // Nouns and names, also with a meaning that sounds like grammar. A correct reading stays.
+  const same = [["は", "ha", "tooth"], ["は", "ha", "blade"], ["は", "ha", "topic of the leaf"], ["へ", "he", "to fart"], ["はは", "haha", "mother"], ["こうへ", "kōhe", "to Kōhe"],
+    ["いにしへ", "inishihe", "ancient times"], ["ふたば", "futaba", "sprout"], ["きみは", "kimiha", "a name"], ["こんにちは", "konnichiwa", "hello"]];
+  assert.deepEqual(read(same.map(([w, r, g]) => ({ w, r, g }))), same.map(([, r]) => r));
+  assert.deepEqual(read(same.map(([w, r, g]) => ({ w, r, g, pos: "noun" }))), same.map(([, r]) => r));
+});
+
+test("G3 kana and romaji that say different things: the word has no reading", () => {
+  const read = (w, r, k) => { const x = normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words: [{ w, r, k }] }] })).regions[0].words[0]; return [x.r, x.k]; };
+  assert.deepEqual(read("今日", "kyō", "きょう"), ["kyō", "きょう"]);
+  assert.deepEqual(read("今日は", "kyō wa", "きょうは"), ["kyō wa", "きょうは"]);
+  assert.deepEqual(read("東京", "toukyou", "とうきょう"), ["toukyou", "とうきょう"]);
+  assert.deepEqual(read("今夜", "kon'ya", "こんや"), ["kon'ya", "こんや"]);
+  assert.deepEqual(read("人", "hito", "にん"), ["", undefined]);
+  assert.deepEqual(read("おばさん", "obāsan", ""), ["", undefined], "aunt is not grandmother");
+  for (const [w, r] of [["おばあさん", "obāsan"], ["あっ", "a"], ["ねぇ", "nee"], ["まって", "matte"], ["マッチ", "matchi"], ["スーパー", "sūpā"], ["ウィンドウ", "windō"], ["つづく", "tsuzuku"], ["では", "dewa"], ["を", "o"]]) assert.equal(read(w, r)[0], r, w);
 });
 
 test("uppercase tone marks and rhotic endings keep pinyin and Zhuyin aligned", () => {
@@ -225,19 +239,6 @@ test("uppercase tone marks and rhotic endings keep pinyin and Zhuyin aligned", (
   assert.equal(C.completeReading({ w: "哪儿", r: "Nǎr", n: "na3" }).n, "nar3");
 });
 
-test("L5 particle correction respects lexical glosses and safely attached particles", () => {
-  const words = [
-    { w: "は", r: "ha", g: "tooth" }, { w: "は", r: "ha", pos: "noun" },
-    { w: "は", r: "ha", pos: "particle" }, { w: "ぼくは", r: "bokuha", g: "I" },
-    { w: "には", r: "niha" }, { w: "学校へ", r: "gakkōhe", g: "school + directional particle" },
-    { w: "木の葉", r: "konoha" }, { w: "はは", r: "haha", g: "mother" },
-    { w: "こんにちは", r: "konnichiha", g: "hello" },
-  ];
-  const data = normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words }] }));
-  assert.deepEqual(data.regions[0].words.map((w) => C.particleReading(w)),
-    ["ha", "ha", "wa", "bokuwa", "niwa", "gakkōe", "konoha", "haha", "konnichiha"]);
-});
-
 test("L9 adjacent accented vowels split before ér and preserve erhua", () => {
   for (const r of ["nǚér", "nǚ'ér", "NǙÉR"]) {
     const word = C.completeReading({ w: "女儿", r });
@@ -245,30 +246,6 @@ test("L9 adjacent accented vowels split before ér and preserve erhua", () => {
     assert.equal(C.toZhuyin(word.n), "ㄋㄩˇ ㄦˊ");
   }
   assert.equal(C.markedToNumbered("huār"), "huar1");
-});
-
-test("C5 N1 standalone particles default to spoken readings across gloss languages", () => {
-  const words = ["subject marker", "is", "marqueur de thème", "Themapartikel", "은/는"]
-    .map((g) => ({ w: "は", r: "ha", g }));
-  words.push({ w: "へ", r: "he", pos: "postposition", g: "vers" },
-    { w: "を", r: "wo", pos: "marker", g: "을/를" });
-  const result = normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words }] }));
-  assert.deepEqual(result.regions[0].words.map((w) => w.r), ["wa", "wa", "wa", "wa", "wa", "e", "o"]);
-  for (const [w, r, g] of [["は", "ha", "tooth"], ["は", "ha", "leaf"], ["は", "ha", "刃"],
-    ["へ", "he", "flatulence"], ["を", "wo", "letter"]]) {
-    assert.equal(C.particleReading({ w, r, g }), r);
-    assert.equal(C.particleReading({ w, r, partOfSpeech: "noun" }), r);
-  }
-});
-
-test("C5 L5 attached particles require a safe stem or explicit particle data", () => {
-  for (const [w, r, g, expected] of [
-    ["そらへ", "sorahe", "to the sky", "sorae"], ["むらへ", "mura he", "to the village", "mura e"],
-    ["きみは", "kimiha", "you", "kimiwa"], ["おれは", "oreha", "I", "orewa"],
-    ["はは", "haha", "mother", "haha"], ["このは", "konoha", "leaf", "konoha"],
-    ["ふたば", "futaba", "sprout", "futaba"], ["へのへ", "henohe", "", "henohe"],
-  ]) assert.equal(C.particleReading({ w, r, g }), expected);
-  assert.equal(C.particleReading({ w: "そらへ", r: "sorahe", pos: "proper noun" }), "sorahe");
 });
 
 test("C5 L9 mixed marked and numbered syllables preserve independent ér in 幼儿", () => {
