@@ -198,14 +198,7 @@ function normWord(p, { chinese = false } = {}) {
 function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
   const data = parseJSON(raw);
   const detected = normalizeLanguageName(data.detectedLanguage);
-  // Discard context echoed as extra regions or as a prefix to the current page.
   const regions = list(data.regions)
-    .filter((r) => {
-      if (!context.length || r?.kind === "speaker") return true;
-      const line = stripSymbols(r?.original).replace(/\s+/g, " ");
-      return !context.some((old) => line === old || line.startsWith(old + " ") ||
-        (/[。！？、，]$/u.test(old) && line.startsWith(old)));
-    })
     .map((x) => {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
@@ -232,9 +225,14 @@ function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
     })
     .filter((x) => x.original || x.translation)
     .filter((x) => !isJunk(x.original));
+  // An exact repeat may itself be the current line. Only suppress a separate
+  // echo when a different, readable dialogue region survived normalization.
+  const echoed = (r) => r.kind === "dialogue" && context.includes(r.original.replace(/\s+/g, " "));
+  const hasNewDialogue = regions.some((r) => r.kind === "dialogue" && hasText(r.original) && !echoed(r));
   // small models sometimes loop and repeat a region: keep the first one
   const seen = new Set();
   const unique = regions.filter((x) => {
+    if (hasNewDialogue && echoed(x)) return false;
     const k = x.kind + "|" + x.original.toLowerCase().replace(/\s+/g, " ").trim();
     if (seen.has(k)) return false;
     seen.add(k);

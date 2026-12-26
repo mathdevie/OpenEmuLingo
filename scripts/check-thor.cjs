@@ -303,6 +303,40 @@ async function reviewChecks(main, panel) {
   await main.evaluate(() => doTranslate());
   assert.deepEqual(await main.evaluate(() => [entries.length, entries[cur].data.original, entries[cur].data.translation]),
     [3, "one", "reviewed"]);
+
+  // M3. Clearing context must not cancel an in-flight translation. Clearing
+  // history must release the controls immediately and discard the late answer.
+  await main.evaluate(async () => {
+    setPref("context", true);
+    for (const action of ["language", "delete", "clear"]) {
+      let release;
+      const original = window.fetch;
+      window.fetch = (url, opts) => url.endsWith("/api/translate")
+        ? new Promise((resolve) => { release = () => resolve(Response.json({
+          original: action, translation: "done", confidence: 1,
+          regions: [{ kind: "dialogue", original: action, translation: "done" }],
+        })); }) : original(url, opts);
+      const pending = captureLine(action === "language" ? 80 : action === "delete" ? 90 : 100);
+      if (!busy) throw Error("Missing in-flight request");
+      if (action === "language") {
+        $("dst").value = "French";
+        $("dst").dispatchEvent(new Event("change"));
+      } else if (action === "delete") {
+        $("pfirst").click();
+        $("out").querySelector(".actions button:last-child").click();
+      } else {
+        window.confirm = () => true;
+        $("pclear").click();
+        if (busy || $("translate").disabled || lastStatus.msg !== t("ready")) throw Error("Clear did not reset");
+      }
+      release();
+      await pending;
+      window.fetch = original;
+      if (conversation.pages.length || busy || lastStatus.msg === t("translating")) throw Error("Stale context or status");
+      if (action === "clear" ? entries.length : entries[cur]?.data.original !== action) throw Error("Lost result: " + action);
+      if (action === "language" && entries[cur].dst !== "English") throw Error("Changed request language");
+    }
+  });
 }
 
 async function scenario(browser, base, width, scale, rom) {

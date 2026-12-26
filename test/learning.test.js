@@ -99,3 +99,17 @@ test("dictionary proposal stays design-only and addresses both source licences a
   }
   assert.deepEqual(fs.readdirSync(docs).filter((f) => /^(cedict|jmdict)|\.sqlite$/i.test(f)), []);
 });
+
+test("H1 suppresses only separate dialogue echoes, keeping repeats, longer lines and choices", () => {
+  const { normalize } = require("../server");
+  const read = (...lines) => normalize(JSON.stringify({ regions: lines.map((x) =>
+    typeof x === "string" ? { kind: "dialogue", original: x } : x) }),
+  { context: ["はい", "Go", "また、"] }).regions.map((r) => r.original);
+  const choice = { kind: "choice", original: "はい" };
+  assert.deepEqual(read("はい"), ["はい"]);
+  assert.deepEqual(read("Go", "はい"), ["Go", "はい"]);
+  assert.deepEqual(read("Go outside", "また、あした。"), ["Go outside", "また、あした。"]);
+  assert.deepEqual(read("はい", choice), ["はい", "はい"]);
+  assert.deepEqual(read("はい", "Next", choice), ["Next", "はい"]);
+  assert.deepEqual(read("はい", "▼"), ["はい"]);
+});

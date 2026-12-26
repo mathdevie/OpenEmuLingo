@@ -334,7 +334,7 @@ function applyPrefs() {
   });
 }
 function setPref(k, v) {
-  if (["context", "src", "dst"].includes(k) && prefs[k] !== v) resetConversation();
+  if (["context", "src", "dst"].includes(k) && prefs[k] !== v) clearContext();
   if (k === "waitText" && !v) waiting?.finish();
   prefs[k] = v;
   if (k === "originalFirst") {
@@ -862,9 +862,20 @@ let waiting = null;
 let session = 0;
 let conversation = new LingoLearning.Conversation();
 let stages = new WeakMap();
-function resetConversation() {
-  session++;
+let contextVersion = 0;
+function clearContext() {
+  contextVersion++;
   conversation = new LingoLearning.Conversation();
+}
+function resetConversation() {
+  clearContext();
+  session++;
+  busy = false;
+  checking = null;
+  $("translate").disabled = false;
+  const check = $("out").querySelector(".recheck");
+  if (check) check.disabled = false;
+  setStatus(t("ready"));
   waiting?.finish();
   waiting = null;
   clearRetry();
@@ -1171,7 +1182,7 @@ function renderEntry(keepWord = false) {
   rep.addEventListener("click", replayVoice);
   const del = el("button", "ico", "🗑");
   del.title = t("delTitle");
-  del.addEventListener("click", () => { resetConversation(); entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
+  del.addEventListener("click", () => { clearContext(); entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
   if (captures.has(e)) {
     const check = el("button", "btn sm recheck", t("checkAgain"));
     check.disabled = busy || !!checking;
@@ -1188,7 +1199,7 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   if (previous) {
     previous.data = data;
     previous.checked = true;
-    if (snapshot && prefs.context && shot.session === session) conversation.remember(previous, snapshot, previous);
+    if (snapshot && prefs.context && shot.contextVersion === contextVersion) conversation.remember(previous, snapshot, previous);
     captures.set(previous, shot);
     persist();
     if (previous === entries[cur]) renderEntry(true);
@@ -1216,7 +1227,7 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   const entry = retained && retained === checking ? retained : fresh;
   if (entry === fresh) {
     entries = LingoBackup.dedupeHistory([...entries, entry]);
-    if (prefs.context && shot.session === session) {
+    if (prefs.context && shot.contextVersion === contextVersion) {
       conversation.remember(entry, snapshot);
       conversation.frame = frame;
     }
@@ -1263,7 +1274,7 @@ async function doTranslate() {
   const repeat = last && conversation.frame && !LingoRoi.textChanged(conversation.frame, frame, 240);
   const snapshot = repeat ? conversation.snapshots.get(last) : conversation.snapshot();
   return runCapture({ ...shot, src: $("src").value, dst: $("dst").value, learn: prefs.learn || prefs.originalFirst,
-    thumb: captureThumbnail(), romId, audioVoice: serverCfg?.ttsVoice || "", session }, { snapshot, frame });
+    thumb: captureThumbnail(), romId, audioVoice: serverCfg?.ttsVoice || "", contextVersion }, { snapshot, frame });
 }
 function checkEntry(entry) {
   const shot = captures.get(entry);
@@ -1302,7 +1313,10 @@ async function runCapture(shot, options) {
     });
     if (started !== session) return;
     const { data } = result;
-    if (previous && !entries.includes(previous)) return;
+    if (previous && !entries.includes(previous)) {
+      if (request === latestRequest) setStatus(t("ready"));
+      return;
+    }
     if (!data.original && !data.translation) {
       if (request !== latestRequest) return;
       offerRetry(result.shot, options);
@@ -1321,12 +1335,15 @@ async function runCapture(shot, options) {
     if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
     showBilling(e);
   } finally {
-    if (previous) checking = null;
-    else busy = false;
-    $("translate").disabled = busy;
-    const current = $("out").querySelector(".recheck");
-    if (current) current.disabled = busy || !!checking;
-    publishState();
+    // A canceled response must not re-enable controls owned by the new game.
+    if (started === session) {
+      if (previous) checking = null;
+      else busy = false;
+      $("translate").disabled = busy;
+      const current = $("out").querySelector(".recheck");
+      if (current) current.disabled = busy || !!checking;
+      publishState();
+    }
   }
 }
 
