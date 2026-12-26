@@ -50,11 +50,7 @@
   // ---- "Remember on this device": stored together with the server it was typed for.
   const KEY_STORE = "gbat-gemini-key";
   const SERVER = API || location.origin;
-  function rememberedKey() {
-    const server = read(KEY_STORE + "-server");
-    // Keys saved by older releases have no server. They were typed for the normal address.
-    return (server ? server === SERVER : API === HOME) ? read(KEY_STORE) : "";
-  }
+  const rememberedKey = () => (read(KEY_STORE + "-server") === SERVER ? read(KEY_STORE) : "");
   function rememberKey(key) {
     // Remove the old key first, so it can never be left beside the new address.
     return write(KEY_STORE, "") && write(KEY_STORE + "-server", key && SERVER) && write(KEY_STORE, key);
@@ -192,7 +188,8 @@
   }
 
   async function postJSON(path, body) {
-    const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    // The server never redirects. What is sent to it stays there.
+    const r = await fetch(API + path, { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status, code: j.code, billingUrl: j.billingUrl });
     return j;

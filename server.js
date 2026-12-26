@@ -605,7 +605,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       // Restoring a remembered code is normal once per restart. Trying many codes is a search.
       if (isValidCode(b.code) && !sessions.get(b.code)) attempts.fail(req.socket.remoteAddress);
       const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
-    "/api/publish": [3e6, async (b) => { const out = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}, { client: clean(b.client, 60), claim: b.claim !== false }); const s = sessions.get(b.code); return { ...out, eventId: s ? s.stateId : "" }; }],
+    "/api/publish": [3e6, async (b) => { const out = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}, { client: clean(b.client, 60) }); const s = sessions.get(b.code); return { ...out, eventId: s ? s.stateId : "" }; }],
     "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
   };
 

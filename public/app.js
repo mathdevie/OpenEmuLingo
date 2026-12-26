@@ -68,18 +68,20 @@ const I18N = {
     acModel: "Note type", acHint: "Needs Anki on a computer. Add this page to webCorsOriginList in AnkiConnect.",
     acSending: "Sending…", acDone: "{added} added, {dup} already there.",
     acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
-    zipExported: "Words exported: {n}", vocabThumbsDropped: "Storage is almost full. Old pictures removed: {n}",
-    vocabPersistFail: "Storage is full. The word was not saved.", backupTitle: "Backup", backupMerge: "Merge", backupReplace: "Replace", backupExport: "Export",
+    zipExported: "Words exported: {n}", backupTitle: "Backup", backupMerge: "Merge", backupReplace: "Replace", backupExport: "Export",
     backupImport: "Import", backupHint: "Words, lines, settings and saves. No keys.",
     backupExported: "Backup exported. Words: {v}. Saves: {s}.",
     backupImported: "Imported. Words: {va}. Lines: {h}. Saves: {sv}.", backupErr: "Backup failed: {err}",
-    undo: "Undo", cancel: "Cancel", replace: "Replace", copyIt: "Copy it", no: "No", keepMine: "Keep mine",
+    badFile: "This backup is damaged or incomplete ({part}). Nothing was changed.", badVersion: "This backup is from a newer version. Nothing was changed.",
+    "part.file": "file", "part.words": "words", "part.history": "lines", "part.settings": "settings", "part.saves": "saves", "part.states": "save states",
+    undo: "Undo", cancel: "Cancel", replace: "Replace", keepMine: "Keep mine",
     useBackup: "Use backup", exportFirst: "Export first",
-    storageFull: "Storage is full. The last change was not kept.",
-    saveFull: "Storage is full. The game save was not kept. Use Download .sav.",
-    askRestart: "Start over? Unsaved progress is lost.", askSav: "Replace the current save with {name}?",
-    badSav: "This is not a .sav file.",
-    askOther: "Another version of this game has a save{time}. Copy it to this version?",
+    storageFull: "Storage is full or blocked. The last change was not kept.",
+    saveFull: "The game save was not kept: storage is full or blocked.",
+    otherTab: "Open in another tab.", useHere: "Use here", copyFail: "Your old saves could not be copied. They are still there. Reload to try again.",
+    whichSave: "Which save is for {name}?", whichState: "Which save state is for {name}?", oldSave: "Old save", ownSave: "This version", none: "None",
+    askUnsaved: "The save of this game is not stored. Load another game anyway?", askRestart: "Start over? Unsaved progress is lost.", askSav: "Replace the current save with {name}?",
+    badSav: "This save does not fit the game.",
     askConflict: "{name}: two different saves.\nThis device: {here}\nBackup: {there}", noDate: "no date",
     stateWord: "save state", askReplace: "Replace everything on this device?\nIt has {s} game saves and {w} words.",
     savesKept: "Newer saves kept: {n}.", gameRestarted: "The game restarted with its new save.",
@@ -143,19 +145,20 @@ const I18N = {
     acHint: "Necesita Anki en un ordenador. Añade esta página a webCorsOriginList en AnkiConnect.",
     acSending: "Enviando…", acDone: "{added} añadidas, {dup} ya estaban.",
     acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
-    zipExported: "Palabras exportadas: {n}",
-    vocabThumbsDropped: "Casi no hay espacio. Imágenes antiguas quitadas: {n}",
-    vocabPersistFail: "No hay espacio. La palabra no se guardó.", backupTitle: "Copia", backupMerge: "Combinar", backupReplace: "Reemplazar", backupExport: "Exportar",
+    zipExported: "Palabras exportadas: {n}", backupTitle: "Copia", backupMerge: "Combinar", backupReplace: "Reemplazar", backupExport: "Exportar",
     backupImport: "Importar", backupHint: "Palabras, líneas, ajustes y partidas. Sin claves.",
     backupExported: "Copia exportada. Palabras: {v}. Partidas: {s}.",
     backupImported: "Importado. Palabras: {va}. Líneas: {h}. Partidas: {sv}.", backupErr: "Falló la copia: {err}",
-    undo: "Deshacer", cancel: "Cancelar", replace: "Reemplazar", copyIt: "Copiar", no: "No",
+    badFile: "Esta copia está dañada o incompleta ({part}). No se cambió nada.", badVersion: "Esta copia es de una versión más nueva. No se cambió nada.",
+    "part.file": "archivo", "part.words": "palabras", "part.history": "líneas", "part.settings": "ajustes", "part.saves": "partidas", "part.states": "estados guardados",
+    undo: "Deshacer", cancel: "Cancelar", replace: "Reemplazar",
     keepMine: "Conservar la mía", useBackup: "Usar la copia", exportFirst: "Exportar antes",
-    storageFull: "No hay espacio. El último cambio no se guardó.",
-    saveFull: "No hay espacio. La partida no se guardó. Usa Bajar .sav.",
-    askRestart: "¿Empezar de cero? Se pierde lo no guardado.", askSav: "¿Reemplazar la partida actual por {name}?",
-    badSav: "No es un archivo .sav.",
-    askOther: "Otra versión de este juego tiene una partida{time}. ¿Copiarla a esta versión?",
+    storageFull: "No hay espacio o está bloqueado. El último cambio no se guardó.",
+    saveFull: "La partida no se guardó: no hay espacio o está bloqueado.",
+    otherTab: "Abierto en otra pestaña.", useHere: "Usar aquí", copyFail: "No se pudieron copiar tus partidas antiguas. Siguen ahí. Recarga para reintentar.",
+    whichSave: "¿Qué partida es de {name}?", whichState: "¿Qué estado guardado es de {name}?", oldSave: "Partida antigua", ownSave: "Esta versión", none: "Ninguna",
+    askUnsaved: "La partida de este juego no está guardada. ¿Cargar otro juego?", askRestart: "¿Empezar de cero? Se pierde lo no guardado.", askSav: "¿Reemplazar la partida actual por {name}?",
+    badSav: "Esta partida no es para este juego.",
     askConflict: "{name}: dos partidas distintas.\nEste dispositivo: {here}\nCopia: {there}", noDate: "sin fecha",
     stateWord: "estado guardado",
     askReplace: "¿Reemplazar todo en este dispositivo?\nTiene {s} partidas y {w} palabras.",
@@ -235,20 +238,12 @@ function startEmulator() {
   const view = canvas.getContext("2d");
   gba.video.drawCallback = () => view.drawImage(frameCanvas, 0, 0);
   gba.logLevel = gba.LOG_ERROR;
-  // One save for each version of a game (see saves.js).
   gba.retrieveSavedata = () => {
-    try {
-      const { data } = LingoSaves.find(localStorage, gba.mmu.cart.code, romId);
-      if (data) gba.decodeSavedata(data);
-      return !!data;
-    } catch (e) { console.error(e); return false; }
+    if (!game?.data) return false;
+    gba.setSavedata(game.data.slice().buffer);
+    return true;
   };
-  gba.storeSavedata = () => {
-    let ok = false;
-    try { ok = LingoSaves.store(localStorage, gba.mmu.cart.code, romId, gba.encodeBase64(gba.mmu.save.view)); } catch (e) { console.error(e); }
-    if (!ok) setStatus(t("saveFull"), true);
-    return ok;
-  };
+  gba.storeSavedata = keepSave;
   fetch("resources/bios.bin")
     .then((r) => r.arrayBuffer())
     .then((bios) => gba.setBios(bios));
@@ -627,26 +622,131 @@ $("rom").addEventListener("change", (e) => {
   e.target.value = "";
   if (file) loadRom(file);
 });
-async function loadRom(file) {
+
+// ---------- The one tab in use, and its database (see store.js) ----------
+const tabId = Lingo.uuid();
+const store = new LingoStore.Store(indexedDB, tabId);
+const tabs = new LingoStore.Tabs(tabId, stopTab);
+let stopped = false;
+let copyFailed = false;
+// Another tab took over: save first, then do nothing more.
+async function stopTab() {
+  if (stopped) return;
+  stopped = true;
+  await flushSave();
+  if (gba && !gba.paused) gba.pause();
+  cancelPairRetry();
+  events?.close();
+  askOtherTab().then(async () => {
+    await tabs.take(store, true).catch(() => {});
+    location.reload(); // with the saves and words of the other tab
+  });
+}
+async function askOtherTab() {
+  do if ($("ask").open) $("ask").close(); while (!await ask(t("otherTab"), [[t("useHere"), true]]));
+}
+// A sleeping tab does not hear that another one took over.
+async function checkTab() {
+  if (tabs.active && store.db && await store.read("meta", "tab").catch(() => tabId) !== tabId) tabs.stop();
+}
+window.addEventListener("pageshow", checkTab);
+document.addEventListener("visibilitychange", () => { if (document.hidden) finishSave(); else checkTab(); });
+function notStored(e, text = t("storageFull")) {
+  if (e.otherTab) return tabs.active && tabs.stop();
+  console.error(e);
+  setStatus(text, true);
+}
+
+// ---------- Game saves ----------
+// The running game: { id, code, name, rev (of the stored save), data, at, waiting (not stored yet) }.
+let game = null;
+let writing = null;
+let saveWarned = false;
+function keepSave() {
+  const data = new Uint8Array(gba.mmu.save.buffer.slice(0));
+  if (!game || stopped || LingoStore.isBlank(data)) return; // a cartridge that is being erased
+  Object.assign(game, { data, at: Date.now(), waiting: true });
+  writeSave();
+}
+// One write at a time. Only the newest save waits.
+function writeSave() {
+  return (writing ||= (async () => {
+    while (game?.waiting) {
+      const g = game;
+      const { id, code, name, at, data } = g;
+      g.waiting = false;
+      try { await store.putSave({ id, code, name, at, data }, g.rev); g.rev++; saveWarned = false; }
+      catch (e) { g.waiting = true; notStored(e, t("saveFull")); if (!e.otherTab) offerSav(); break; }
+    }
+    writing = null;
+  })());
+}
+async function offerSav() {
+  if (saveWarned) return;
+  saveWarned = true;
+  if (await ask(t("saveFull"), [[t("downloadSav"), true], [t("close"), null]])) downloadSav();
+}
+// The game may be in the middle of a save. Let it finish that.
+function finishSave() {
+  if (!game || !gba.hasRom()) return;
+  for (let i = 0; i < 300 && (gba.seenSave || gba.mmu.saveNeedsFlush()); i++) gba.advanceFrame();
+}
+async function flushSave() {
+  finishSave();
+  await writing;
+  if (game?.waiting) await writeSave();
+}
+// Old saves and states do not say for which version of a game they are. The player says it, one time.
+async function askOwner() {
+  const found = await store.candidates({ ...game, size: gba.mmu.save.buffer.byteLength });
+  let changed = false;
+  for (const kind of ["save", "state"]) {
+    const offered = found.filter((o) => o.kind === kind).sort((a, b) => b.at - a.at);
+    if (!offered.length) continue;
+    const own = kind === "save" ? game.data && game : await store.read("states", game.id);
+    const label = (o, name) => name + " · " + (when(o.at) || t("noDate"));
+    const answer = await ask(t(kind === "save" ? "whichSave" : "whichState", { name: game.name }), [
+      ...(own ? [[label(own, t("ownSave")), "own"]] : []), ...offered.map((o) => [label(o, o.name || t("oldSave")), o]), ...(own ? [] : [[t("none"), "none"]])]);
+    if (!answer) continue; // closed without an answer: ask again next time
+    const chosen = typeof answer === "object" ? [answer] : [];
+    await store.answer(game, offered, chosen);
+    if (kind === "save" && chosen.length) changed = true;
+  }
+  if (changed) await readSave();
+  return changed;
+}
+async function readSave() {
+  const save = await store.read("saves", game.id);
+  Object.assign(game, { rev: save?.rev || 0, at: save?.at || 0, waiting: false,
+    data: save && LingoStore.fitSave(save.data, gba.mmu.save.buffer.byteLength) });
+}
+let loading = Promise.resolve();
+function loadRom(file) {
   unlockAudio();
+  return (loading = loading.then(() => openRom(file)).catch((e) => { console.error(e); setStatus(e.message, true); }));
+}
+async function openRom(file) {
+  await ready;
+  if (copyFailed) return setStatus(t("copyFail"), true);
   const buf = await file.arrayBuffer();
   if (buf.byteLength < 0xC0 || new Uint8Array(buf)[0xB2] !== 0x96) return setStatus(t("badRom"), true); // the running game stays
-  const id = LingoSaves.fingerprint(buf);
-  const { other } = LingoSaves.find(localStorage, LingoSaves.romCode(buf), id);
-  const time = other?.at ? " (" + when(other.at) + ")" : "";
-  const copy = other && await ask(t("askOther", { time }), [[t("copyIt"), true], [t("no"), false]]);
+  await flushSave();
+  if (stopped) return;
+  if (game?.waiting && !await sure(t("askUnsaved"), t("loadRom"))) return;
   resetConversation();
   gba.pause();
+  romBuffer = null; // nothing runs until its save is here
+  game = null;
+  gba.setRom(buf.slice(0)); // without a save: it tells which kind it needs
+  game = { id: LingoStore.fingerprint(buf), oldId: LingoStore.oldFingerprint(buf), code: gba.rom.code, name: file.name, rev: 0 };
+  try {
+    await readSave();
+    await askOwner();
+  } catch (e) { notStored(e); }
   romBuffer = buf;
   romName = file.name;
-  romId = id;
-  oldRomId = LingoSaves.oldFingerprint(buf);
-  for (const entry of entries) if (entry.romId === oldRomId) entry.romId = romId;
-  gba.setRom(buf.slice(0));
-  if (copy) {
-    gba.decodeSavedata(other.data);
-    gba.storeSavedata();
-  }
+  romId = game.id;
+  gba.retrieveSavedata();
   unlockAudio();
   applyPrefs(); // the first start gives way to the game
   // La ROM siempre arranca desde cero: los save states se cargan solo a mano (Load / Ctrl+L).
@@ -664,53 +764,30 @@ $("sav").addEventListener("change", async (e) => {
   e.target.value = "";
   if (!file) return;
   if (!romBuffer) return setStatus(t("needRom"), true);
-  const data = await file.arrayBuffer();
-  // The largest save is 128 KB. Some programs add a few bytes for the clock.
-  if (data.byteLength < 512 || data.byteLength > 0x20000 + 512) return setStatus(t("badSav"), true);
-  if (currentSave() && !await sure(t("askSav", { name: file.name }), t("replace"))) return;
+  const data = LingoStore.fitSave(new Uint8Array(await file.arrayBuffer()), gba.mmu.save.buffer.byteLength);
+  if (!data) return setStatus(t("badSav"), true);
+  finishSave();
+  if (game.data && !await sure(t("askSav", { name: file.name }), t("replace"))) return;
+  game.data = data;
   restartRom();
-  gba.setSavedata(data);
-  if (gba.storeSavedata()) setStatus(t("savLoaded")); // lo guarda también para próximas sesiones
+  keepSave();
+  await flushSave();
+  if (!game.waiting) setStatus(t("savLoaded"));
   unlockAudio();
   closeMenu();
 });
-const currentSave = () => (romBuffer ? LingoSaves.find(localStorage, gba.rom.code, romId).data : "");
 
-$("dlsave").addEventListener("click", () => {
-  const sram = gba.mmu && gba.mmu.save;
-  if (!sram) return setStatus(t("noSramYet"), true);
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([sram.buffer]));
-  a.download = (gba.rom && gba.rom.code ? gba.rom.code : "game") + ".sav";
-  a.click();
-});
+function downloadSav() {
+  if (!game) return setStatus(t("noSramYet"), true);
+  Lingo.downloadBlob(new Blob([gba.mmu.save.buffer]), (game.code || "game") + ".sav");
+}
+$("dlsave").addEventListener("click", downloadSav);
 
 // ---------- Save states (instantáneas completas, como el Save de Emulingo) ----------
-// Se guardan en IndexedDB (aguanta cientos de KB por estado, localStorage no). Dos ranuras por ROM:
-// Solo la ranura "manual" (botón Save / Ctrl+S): nada se guarda ni se carga solo.
-// Estados de versiones anteriores: su clave usa la huella antigua (oldRomId). Se leen, pero no se cambian.
+// One for each version of a game (botón Save / Ctrl+S): nada se guarda ni se carga solo.
 let romId = "";
-let oldRomId = "";
-const stateDB = new Promise((res, rej) => {
-  const r = indexedDB.open("gba-translator", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("states");
-  r.onsuccess = () => res(r.result);
-  r.onerror = () => rej(r.error);
-});
-const idb = (mode, fn) => stateDB.then((db) => new Promise((res, rej) => {
-  const tx = db.transaction("states", mode);
-  const req = fn(tx.objectStore("states"));
-  tx.oncomplete = () => res(req.result);
-  tx.onerror = tx.onabort = () => rej(tx.error);
-}));
-const stateKey = (slot) => romId + ":" + slot;
-const readState = (key) => idb("readonly", (st) => st.get(key));
-async function getState(slot) {
-  const [own, old] = await Promise.all([readState(stateKey(slot)), readState(oldRomId + ":" + slot)]);
-  return own && old ? (own.savedAt >= old.savedAt ? own : old) : own || old;
-}
-const putState = (slot, s = { ...gba.saveState(), savedAt: Date.now() }) => idb("readwrite", (st) => st.put(s, stateKey(slot)));
-const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+const readState = () => store.read("states", romId);
+const clock = (at) => (at ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : t("noDate"));
 
 // Reinicia la ROM y vuelca el estado encima (lo que no se guarda, como los canales de audio, se reconstruye).
 function applyState(s) {
@@ -728,25 +805,24 @@ function applyState(s) {
 async function saveManual() {
   if (!romBuffer) return setStatus(t("needRom"), true);
   try {
-    const key = stateKey("manual");
-    const next = { ...gba.saveState(), savedAt: Date.now() };
-    const before = await readState(key);
-    const replaced = !!(before || await getState("manual"));
-    await idb("readwrite", (st) => st.put(next, key));
+    const { id, code, name } = game;
+    const next = { id, code, name, at: Date.now(), state: gba.saveState() };
+    const before = await readState();
+    await store.write((on) => on("states").put(next, id));
     setStatus(t("stateSaved"));
-    if (replaced) offerUndo(async () => {
-      await idb("readwrite", (st) => (before ? st.put(before, key) : st.delete(key)));
+    if (before) offerUndo(async () => {
+      await store.write((on) => on("states").put(before, id));
       refreshStateInfo();
     });
-  } catch (e) { setStatus(t("stateSaveFail", { err: e.message }), true); }
+  } catch (e) { if (e.otherTab) notStored(e); else setStatus(t("stateSaveFail", { err: e.message }), true); }
 }
 
 async function loadManual() {
   if (!romBuffer) return setStatus(t("needRom"), true);
-  const s = await getState("manual").catch(() => null);
+  const s = await readState().catch(() => null);
   if (!s) return setStatus(t("noState"), true);
-  if (!applyState(s)) return setStatus(t("stateLoadFail"), true);
-  setStatus(t("stateLoaded", { time: clock(s.savedAt) }));
+  if (!applyState(s.state)) return setStatus(t("stateLoadFail"), true);
+  setStatus(t("stateLoaded", { time: clock(s.at) }));
   closeMenu();
 }
 
@@ -761,8 +837,8 @@ async function restartGame() {
 async function refreshStateInfo() {
   const el = $("stateinfo");
   if (!romBuffer) return (el.textContent = "");
-  const m = await getState("manual").catch(() => null);
-  el.textContent = m ? clock(m.savedAt) : "";
+  const m = await readState().catch(() => null);
+  el.textContent = m ? clock(m.at) : "";
 }
 
 $("savestate").addEventListener("click", saveManual);
@@ -837,44 +913,37 @@ document.querySelectorAll("#backupmode button").forEach((b) => b.addEventListene
 async function exportBackup() {
   $("backupexport").disabled = true;
   try {
-    let warning = "";
-    const bundle = await LingoBackup.exportBundle({
-      storage: localStorage,
-      vocab,
-      history: entries.map(({ thumb, ...rest }) => rest),
-      prefs,
-      serverConfig: serverCfg,
-      onWarning: (msg) => { warning = msg; },
-    });
-    const json = JSON.stringify(bundle, null, 2);
-    Lingo.downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), "openemulingo-backup.json");
-    const savesCount = bundle.saves.sram.length + bundle.saves.states.length;
-    setBackupStatus([t("backupExported", { v: bundle.vocab.length, h: bundle.history.length, s: savesCount }), warning].filter(Boolean).join(" "), !!warning);
+    await flushSave();
+    const text = await LingoBackup.exportText(store, localStorage, serverCfg);
+    Lingo.downloadBlob(new Blob([text], { type: "application/json;charset=utf-8" }), "openemulingo-backup.json");
+    const [saves, states] = await Promise.all([store.all("saves"), store.all("states")]);
+    setBackupStatus(t("backupExported", { v: vocab.length, s: saves.length + states.length }));
+    return true;
   } catch (e) {
-    setBackupStatus(t("backupErr", { err: e.message }), true);
+    setBackupStatus(backupError(e), true);
+    return false;
   } finally {
     $("backupexport").disabled = false;
   }
 }
+function backupError(e) {
+  if (e.otherTab) notStored(e);
+  if (!e.part) return t("backupErr", { err: e.message });
+  return e.part === "version" ? t("badVersion") : t("badFile", { part: t("part." + e.part) });
+}
 $("backupexport").addEventListener("click", exportBackup);
 // Two saves without comparable dates: only the player knows which one matters.
-async function askConflict({ name, kind, localAt, backupAt, exportedAt }) {
-  const here = when(localAt) || t("noDate");
-  const there = when(backupAt) || (Date.parse(exportedAt) ? "≤ " + when(exportedAt) : t("noDate"));
-  const title = (romBuffer && gba.rom.code === name && romName || name || "?") + (kind === "state" ? " (" + t("stateWord") + ")" : "");
-  return ask(t("askConflict", { name: title, here, there }), [[t("keepMine"), false], [t("useBackup"), true]]);
+function askConflict(part, mine, theirs) {
+  const title = (theirs.name || mine.name || theirs.code || "?") + (part === "states" ? " (" + t("stateWord") + ")" : "");
+  return ask(t("askConflict", { name: title, here: when(mine.at) || t("noDate"), there: when(theirs.at) || t("noDate") }), [[t("keepMine"), false], [t("useBackup"), true]]);
 }
 async function confirmReplace() {
-  const keys = Object.keys(localStorage).filter((k) => k.startsWith(LingoSaves.PREFIX)).length;
-  const states = await idb("readonly", (st) => st.count()).catch(() => 0);
-  const text = t("askReplace", { s: keys + states, w: vocab.length });
+  const count = (await Promise.all(["saves", "states", "old"].map((name) => store.all(name)))).flat().length;
+  const text = t("askReplace", { s: count, w: vocab.length });
   const choices = [[t("exportFirst"), "export"], [t("replace"), true], [t("cancel"), null]];
-  let answer = await ask(text, choices);
-  while (answer === "export") {
-    await exportBackup();
-    answer = await ask(text, choices.slice(1));
-  }
-  return answer;
+  const answer = await ask(text, choices);
+  if (answer !== "export") return answer;
+  return await exportBackup() && ask(text, choices.slice(1)); // no export, no Replace
 }
 $("backupimport").addEventListener("change", async (e) => {
   const file = e.target.files[0];
@@ -882,32 +951,23 @@ $("backupimport").addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const text = await file.text();
-    const checked = LingoBackup.validateBundle(text);
-    if (!checked.ok) return setBackupStatus(t("backupErr", { err: checked.error }), true);
-    const mode = backupMode;
-    if (mode === "replace" && !await confirmReplace()) return;
-    const saveBefore = currentSave();
-    const res = await LingoBackup.importBundle(text, {
-      mode,
-      storage: localStorage,
-      defaultPrefs: DEFAULTS,
-      preservePairCode: pairCode,
-      resolveSave: askConflict,
-    });
-    if (!res.ok) {
-      setBackupStatus(t("backupErr", { err: res.error }), true);
-      return;
-    }
-    // A running game still holds its old save and would write it over the imported one.
-    const restarted = currentSave() !== saveBefore;
-    if (restarted) restartRom();
-    if (!pairCode && res.pairCode) pairCode = res.pairCode;
-    vocab = res.vocab;
-    bumpVocab();
-    entries = res.history;
+    LingoBackup.readFile(text);
+    const replace = backupMode === "replace";
+    if (replace && !await confirmReplace()) return;
+    await flushSave();
+    const res = await LingoBackup.importText(store, text, { replace, choose: askConflict });
+    const server = await LingoBackup.applySettings(store, localStorage);
+    await loadLists();
     resetConversation();
-    cur = entries.length - 1;
-    prefs = { ...DEFAULTS, ...res.prefs };
+    // A running game still holds its old save and would write it over the imported one.
+    let restarted = false;
+    if (game) {
+      const { rev } = game;
+      await readSave();
+      restarted = await askOwner() || game.rev !== rev;
+      if (restarted) restartRom();
+    }
+    prefs = { ...DEFAULTS, ...LingoBackup.readSettings(localStorage).prefs };
     fillLanguages();
     for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "acModel"]]) {
       $(id).value = prefs[key] || DEFAULTS[key];
@@ -923,17 +983,12 @@ $("backupimport").addEventListener("change", async (e) => {
     renderScreenInfo();
     refreshStateInfo();
     mountAsk();
-    if (res.serverSettings && serverCfg) {
-      await saveConfig(res.serverSettings);
-    }
+    if (serverCfg && server && Object.keys(server).length) await saveConfig(server);
     publishState(true);
-    setBackupStatus([t("backupImported", {
-      mode: mode === "replace" ? t("backupReplace") : t("backupMerge"),
-      va: res.vocabAdded, vu: res.vocabUpdated, h: res.historyAdded,
-      st: res.settingsRestored, sv: res.savesRestored,
-    }), res.savesKept && t("savesKept", { n: res.savesKept }), restarted && t("gameRestarted"), ...res.warnings].filter(Boolean).join(" "));
+    setBackupStatus([t("backupImported", { va: res.words, h: res.history, sv: res.saves }),
+      res.kept && t("savesKept", { n: res.kept }), restarted && t("gameRestarted")].filter(Boolean).join(" "));
   } catch (err) {
-    setBackupStatus(t("backupErr", { err: err.message }), true);
+    setBackupStatus(backupError(err), true);
   }
 });
 
@@ -1029,7 +1084,6 @@ $("undo").addEventListener("click", undo);
 
 // ---------- Entradas con paginador, tarjetas de aprendizaje, panel de palabra y vocabulario ----------
 // Todo el texto del modelo entra con textContent (nunca innerHTML).
-const loadJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 // Raw frames live only as long as their in-memory history entries, never in backups or SSE.
 const captures = new WeakMap();
 let pendingRetry = null;
@@ -1065,60 +1119,34 @@ function reveal(entry, expected, next) {
   if (entry === entries[cur]) renderEntry();
   publishState(true);
 }
-let entries = LingoBackup.dedupeHistory(loadJSON("gbat-entries", [])); // { at, src, dst, data }
-let cur = entries.length - 1;
-let vocab = LingoAnki.capVocab(loadJSON("gbat-vocab", [])); // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
-// This tab. Two open tabs must not mix up their state or their word lists.
-const tabId = uid();
+let entries = []; // { at, src, dst, data }
+let cur = -1;
+let vocab = []; // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
 let vocabCount = 0;
 let vocabVer = "";
 const bumpVocab = () => { vocabVer = tabId + "-" + ++vocabCount; };
 bumpVocab();
+async function loadLists() {
+  const [words, history] = await Promise.all([store.read("lists", "words"), store.read("lists", "history")]);
+  vocab = LingoAnki.capVocab(words);
+  entries = LingoBackup.dedupeHistory(history);
+  cur = entries.length - 1;
+  bumpVocab();
+}
+// "list" gives the newest version: at the start, the stored one has to arrive first.
+const storeList = (name, list) => ready.then(() => store.write((on) => on("lists").put(list(), name))).catch((e) => notStored(e));
 function persist() {
-  try {
-    localStorage.setItem("gbat-entries", JSON.stringify(entries.map(({ thumb, ...rest }) => rest)));
-  } catch { setStatus(t("storageFull"), true); }
+  storeList("history", () => entries.map(({ thumb, ...rest }) => rest));
   publishState();
 }
-// The stored list is the shared truth: another tab may have changed it since this one read it.
-let vocabStored = true;
-function readVocab() {
-  try {
-    const list = JSON.parse(localStorage.getItem("gbat-vocab"));
-    if (vocabStored && Array.isArray(list)) return LingoAnki.capVocab(list);
-  } catch {}
-  return vocab;
-}
-// Two tabs that write at the same moment do not see each other yet, and the second write hides the first.
-// So a tab repeats its own change of the last two seconds when the list arrives without it.
-const recentWords = new Map(); // card key -> { change, at }
-function changeVocab(change, key) {
-  if (key) recentWords.set(key, { change, at: Date.now() }); else recentWords.clear();
-  writeVocab(change);
-}
-function writeVocab(change) {
-  const res = LingoAnki.persistVocab(localStorage, "gbat-vocab", change(readVocab()));
-  vocab = res.cards;
-  vocabStored = res.saved;
-  bumpVocab();
-  renderVocab();
-  markSaved();
-  const st = LingoAnki.formatPersistStatus(res, { fail: t("vocabPersistFail"), dropped: t("vocabThumbsDropped") });
-  if (st) setStatus(st.message, st.isErr);
-  publishState();
-}
-window.addEventListener("storage", (e) => {
-  if (e.key !== "gbat-vocab" || e.newValue === null) return;
-  vocab = readVocab();
-  for (const [key, own] of recentWords) if (Date.now() - own.at > 2000) recentWords.delete(key);
-  const keys = (list) => list.map(LingoAnki.cardKey).join();
-  const all = [...recentWords.values()].reduce((list, own) => own.change(list), vocab);
-  if (keys(all) !== keys(vocab)) return writeVocab(() => all);
+function changeVocab(change) {
+  vocab = LingoAnki.capVocab(change(vocab));
+  storeList("words", () => vocab);
   bumpVocab();
   renderVocab();
   markSaved();
   publishState();
-});
+}
 // -- vocabulario
 const isSaved = (item) => vocab.some((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
 function toggleVocab(item) {
@@ -1126,11 +1154,11 @@ function toggleVocab(item) {
   const want = !isSaved(item);
   const at = (list) => list.findIndex((v) => LingoAnki.cardKey(v) === key);
   const add = (card, index) => (list) => (at(list) >= 0 ? list : [...list.slice(0, index), card, ...list.slice(index)]);
-  if (want) return changeVocab(add(LingoAnki.normalizeCard({ ...item, at: Date.now() }), 0), key);
+  if (want) return changeVocab(add(LingoAnki.normalizeCard({ ...item, at: Date.now() }), 0));
   const index = at(vocab), card = vocab[index];
-  changeVocab((list) => list.filter((_, i) => i !== at(list)), key);
+  changeVocab((list) => list.filter((_, i) => i !== at(list)));
   setStatus(t("wordRemoved", { term: card.term }));
-  offerUndo(() => changeVocab(add(card, index), key));
+  offerUndo(() => changeVocab(add(card, index)));
 }
 function markSaved() {
   for (const b of document.querySelectorAll("#wordpanel .save")) {
@@ -1139,7 +1167,7 @@ function markSaved() {
   }
 }
 function correctSaved(item) {
-  if (LingoAnki.correctCard(vocab, item)) changeVocab((list) => LingoAnki.correctCard(list, item) || list, "correct " + LingoAnki.cardKey(item));
+  if (LingoAnki.correctCard(vocab, item)) changeVocab((list) => LingoAnki.correctCard(list, item) || list);
 }
 function renderVocab() {
   $("vocabn").textContent = vocab.length || "";
@@ -1726,7 +1754,6 @@ const gpad = new LingoGamepad.GamepadManager({
       return padNav.start("#showmode .on");
     }
     if (menuOpen) return;
-    claim = true;
     unlockAudio();
     if (action === "translate") doTranslate();
     else if (action === "replay") replayVoice();
@@ -1850,16 +1877,13 @@ let lanUrl = "";
 let pubTimer = 0;
 let pairRetryTimer = 0;
 let pairing = null;
-// The words the server has, and whether the player has just used this tab.
-let sentVocab = null;
-let claim = document.hasFocus();
-for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => { claim = true; }, true);
-window.addEventListener("focus", () => { claim = true; publishState(); });
+let sentVocab = null; // the words the server has
 function cancelPairRetry() {
   if (pairRetryTimer) { clearTimeout(pairRetryTimer); pairRetryTimer = 0; }
 }
 function startPairing(fresh = false) {
   cancelPairRetry();
+  if (stopped) return;
   if (pairing) return pairing;
   pairing = (async () => {
     try {
@@ -1881,6 +1905,7 @@ function startPairing(fresh = false) {
   return pairing;
 }
 function connectEvents() {
+  if (stopped) return;
   if (events) events.close();
   const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main&client=" + tabId));
   es.addEventListener("open", () => { serverUp = true; sentVocab = null; cancelPairRetry(); renderScreenInfo(); publishState(true); });
@@ -1927,7 +1952,7 @@ function onCommand(cmd) {
   }
 }
 function publishState(now = false) {
-  if (!pairCode || !serverUp) return;
+  if (stopped || !pairCode || !serverUp) return;
   clearTimeout(pubTimer);
   pubTimer = setTimeout(() => {
     const start = Math.max(0, entries.length - 20);
@@ -1946,13 +1971,11 @@ function publishState(now = false) {
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
     };
-    const body = { code: pairCode, client: tabId, claim, state };
-    claim = false;
-    Lingo.postJSON("/api/publish", body).then((r) => {
+    if (stopped) return;
+    Lingo.postJSON("/api/publish", { code: pairCode, client: tabId, state }).then((r) => {
       if (r.needVocab) { sentVocab = null; publishState(true); }
-      else if (!r.ignored) sentVocab = words;
+      else sentVocab = words;
     }, (e) => {
-      if (body.claim) claim = true;
       if (e.status === 404) { sentVocab = null; startPairing(); }
     });
   }, now ? 0 : 150);
@@ -1965,8 +1988,10 @@ async function loadNetworkInfo() {
   } catch { lanUrl = ""; }
   renderScreenInfo();
 }
+// The address of this page also works on the other screen, unless it means this computer only.
 function panelLink() {
-  const base = lanUrl || (API || location.origin);
+  let base = API || location.origin;
+  if (Lingo.isLocalHost(new URL(base).hostname)) base = lanUrl || base;
   return base.replace(/\/+$/, "") + "/panel" + (pairCode ? "?code=" + pairCode : "");
 }
 function renderScreenInfo() {
@@ -2009,6 +2034,29 @@ renderScreenInfo();
 renderRoi();
 mountAsk();
 gpad.start();
+const ready = (async () => {
+  try {
+    await store.open();
+    const other = await tabs.other();
+    if (other) await askOtherTab();
+    await tabs.take(store, other);
+  } catch (e) { return notStored(e); } // the game can run, and each save says that it is not kept
+  try {
+    await LingoStore.copyOldData(store, localStorage, indexedDB);
+  } catch (e) {
+    copyFailed = true;
+    store.db = null; // nothing may be written before the old data
+    return notStored(e, t("copyFail"));
+  }
+  const server = await LingoBackup.applySettings(store, localStorage); // of an import that did not finish
+  if (server) {
+    if (Object.keys(server).length) await Lingo.postJSON("/api/config", server).catch(() => {});
+    return location.reload();
+  }
+  await loadLists();
+  renderEntry();
+  renderVocab();
+})();
 loadConfig();
 loadNetworkInfo();
-startPairing();
+ready.then(() => startPairing());

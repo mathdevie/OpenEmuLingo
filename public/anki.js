@@ -339,47 +339,6 @@
     return out;
   }
 
-  // Persists vocab to storage, evicting only the oldest screenshot(s) one at a time on quota errors so text cards survive.
-  function persistVocab(storage, key, list, opts = {}) {
-    let cards = capVocab(list, opts);
-    let droppedThumbs = 0;
-    while (true) {
-      try {
-        storage.setItem(key, JSON.stringify(cards));
-        return { cards, saved: true, droppedThumbs };
-      } catch {
-        let oldestIdx = -1;
-        for (let i = cards.length - 1; i >= 0; i--) {
-          if (cards[i] && cards[i].screenshot) { oldestIdx = i; break; }
-        }
-        if (oldestIdx < 0) return { cards, saved: false, droppedThumbs };
-        cards = cards.slice();
-        const copy = { ...cards[oldestIdx] };
-        delete copy.screenshot;
-        cards[oldestIdx] = copy;
-        droppedThumbs++;
-      }
-    }
-  }
-
-  function formatPersistStatus(res, labels = {}) {
-    if (!res) return null;
-    if (!res.saved) {
-      return {
-        message: labels.fail || "Browser storage full: vocabulary changes could not be saved.",
-        isErr: true,
-      };
-    }
-    if (res.droppedThumbs > 0) {
-      const tpl = labels.dropped || "Storage tight: dropped {n} older screenshot(s) to keep all vocabulary saved.";
-      return {
-        message: tpl.replaceAll("{n}", String(res.droppedThumbs)),
-        isErr: false,
-      };
-    }
-    return null;
-  }
-
   function stripScreenshots(list) {
     return (Array.isArray(list) ? list : []).map((v) => {
       const c = { ...v };
@@ -631,7 +590,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, readingKey, wordView, cardReading, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, readingKey, wordView, cardReading, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, stripScreenshots, validThumb, parseDataUrl, base64ToBytes, bytesToBase64,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

@@ -223,53 +223,6 @@ test("capVocab never deletes saved text cards beyond 200 and only bounds screens
   assert.equal(stripped.length, 250);
 });
 
-test("persistVocab evicts screenshots oldest-first on quota errors without losing text cards (Low #3)", () => {
-  const cards = [
-    { term: "newest", meaning: "1", screenshot: TINY_JPG, at: 3 },
-    { term: "middle", meaning: "2", screenshot: TINY_JPG, at: 2 },
-    { term: "oldest", meaning: "3", screenshot: TINY_JPG, at: 1 },
-  ];
-  // Measure JSON size with 1 screenshot kept (newest) vs 2 screenshots
-  const oneThumbBytes = JSON.stringify([
-    Anki.normalizeCard(cards[0]),
-    { ...Anki.normalizeCard(cards[1]), screenshot: undefined },
-    { ...Anki.normalizeCard(cards[2]), screenshot: undefined },
-  ]).length;
-  let stored = "";
-  const quotaStorage = {
-    setItem(k, v) {
-      if (v.length > oneThumbBytes + 5) throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
-      stored = v;
-    },
-  };
-  const res = Anki.persistVocab(quotaStorage, "gbat-vocab", cards);
-  assert.equal(res.saved, true);
-  assert.equal(res.droppedThumbs, 2); // oldest + middle dropped, newest preserved
-  assert.equal(res.cards.length, 3);
-  assert.equal(res.cards[0].screenshot, TINY_JPG);
-  assert.equal(res.cards[1].screenshot, undefined);
-  assert.equal(res.cards[2].screenshot, undefined);
-  assert.equal(JSON.parse(stored).length, 3);
-
-  // Even if quota rejects text-only payload, returns saved: false cleanly without throwing
-  const tinyStorage = { setItem() { throw new Error("QuotaExceededError"); } };
-  const failRes = Anki.persistVocab(tinyStorage, "gbat-vocab", cards);
-  assert.equal(failRes.saved, false);
-  assert.equal(failRes.droppedThumbs, 3);
-  assert.equal(failRes.cards.length, 3);
-
-  // Low #1: !saved takes precedence over droppedThumbs > 0 so UI shows error banner instead of tight-storage info
-  const failStatus = Anki.formatPersistStatus({ saved: false, droppedThumbs: 1 });
-  assert.equal(failStatus.isErr, true);
-  assert.match(failStatus.message, /could not be saved/i);
-
-  const dropStatus = Anki.formatPersistStatus({ saved: true, droppedThumbs: 2 });
-  assert.equal(dropStatus.isErr, false);
-  assert.match(dropStatus.message, /dropped 2 older screenshot/i);
-
-  assert.equal(Anki.formatPersistStatus({ saved: true, droppedThumbs: 0 }), null);
-});
-
 test("M4 card identity ignores reading notation but preserves different pronunciations", () => {
   const key = (term, reading) => Anki.cardKey({ term, reading });
   for (const reading of ["kě'ài", "kě’ài", "kě ài"]) assert.equal(key("可爱", reading), key("可爱", "kěài"));

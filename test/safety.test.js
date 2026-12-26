@@ -63,9 +63,8 @@ test("H2 remembered key", () => {
   assert.equal(other.Lingo.rememberedKey(), "");
   assert.equal(openPage(page, store).Lingo.rememberedKey(), "");
   assert.equal(openPage(page + "?api=", store).Lingo.rememberedKey(), "secret");
-  const old = { "gbat-gemini-key": "old" };
-  assert.equal(openPage(page, old).Lingo.rememberedKey(), "old");
-  assert.equal(openPage(page + "?api=http%3A%2F%2F127.0.0.1%3A9", old).Lingo.rememberedKey(), "");
+  // Without a server beside it, nobody knows where it belongs. The player types it again.
+  assert.equal(openPage(page, { "gbat-gemini-key": "old" }).Lingo.rememberedKey(), "");
 });
 
 function raw(base, { path: p = "/api/config", method = "POST", headers = {}, body = "" } = {}) {
@@ -163,6 +162,15 @@ test("Low: a network error of the provider does not show the key", async () => {
   } finally { await close(); }
 });
 
+test("a request with a key does not follow a redirect", async () => {
+  const inits = [], fetchImpl = async (_, init) => { inits.push(init); return { ok: true, json: async () => ({ candidates: [] }) }; };
+  await openPage("http://localhost:3000/", {}, { fetchImpl }).Lingo.postJSON("/api/config", { geminiApiKey: "k" });
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: "odd-shaped-key" }, fetchImpl });
+  try { for (const [route, body] of [["word", { word: "a" }], ["tts", { text: "c" }]]) await postJSON(base, "/api/" + route, body); } finally { await close(); }
+  assert.ok(inits.length >= 3);
+  assert.ok(inits.every((i) => i.redirect === "error"));
+});
+
 const answer = (value) => ({ json: { message: { content: JSON.stringify(value) } } });
 
 test("M3 one spelling with two readings gives two answers, on the page and on the server", async () => {
@@ -224,24 +232,20 @@ test("M6 one tap gives one model call, also from two pages at the same time", as
   } finally { await close(); }
 });
 
-test("M6 a command goes to the tab in use, and only that tab writes to the panel", async () => {
+test("M6 a command goes only to the tab in use", async () => {
   const { base, close } = await startApp({ env: { SSE_HEARTBEAT_MS: "0" } });
   const open = [];
   try {
     const { json: { code } } = await postJSON(base, "/api/session", {});
     const listen = async (role, client = "") => { const s = sse(`${base}/api/session/${code}/events?role=${role}&client=${client}`); open.push(s); await s.ready; return s; };
     const a = await listen("main", "a"), b = await listen("main", "b"), panel = await listen("panel");
-    const publish = (client, claim, state) => postJSON(base, "/api/publish", { code, client, claim, state });
-    await publish("a", true, { rom: "A", vocab: [], vocabVer: "a1" });
-    assert.equal((await publish("b", false, { rom: "B", vocab: [], vocabVer: "b1" })).json.ignored, true);
-    await postJSON(base, "/api/command", { code, action: "translate" });
-    await a.next("command");
-    await publish("b", true, { rom: "B", vocab: [], vocabVer: "b1" });
-    await panel.next("state", (s) => s.rom === "B");
-    await postJSON(base, "/api/command", { code, action: "translate" });
-    await b.next("command");
+    for (const [client, tab] of [["a", a], ["b", b]]) {
+      await postJSON(base, "/api/publish", { code, client, state: { rom: client, vocab: [], vocabVer: client } });
+      await panel.next("state", (s) => s.rom === client);
+      await postJSON(base, "/api/command", { code, action: "translate" });
+      await tab.next("command");
+    }
     assert.equal([...a.events, ...b.events].filter((e) => e.event === "command").length, 2);
-    assert.ok(!panel.events.some((e) => e.event === "state" && e.data.rom === "A" && e.taken));
   } finally { open.forEach((s) => s.close()); await close(); }
 });
 

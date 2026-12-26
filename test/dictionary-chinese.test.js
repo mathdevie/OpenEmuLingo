@@ -157,13 +157,9 @@ test("saved cards keep both readings through storage, backup and export", async 
   assert.equal(Anki.cardKey(card), Anki.cardKey({ term: "箱子", reading: "xiāng zǐ" }), "old cards still match");
   assert.match(Anki.formatAnkiTsv([card]), /\txiāng zǐ \(dictionary: xiāng zi\)\t/);
   assert.match(Anki.formatPlainTsv([card]), /^箱子 \(xiāng zǐ \(dictionary: xiāng zi\)\)/);
-  const map = new Map([["gbat-vocab", JSON.stringify([{ term: "箱子", reading: "xiāng zǐ", at: 5 }])]]);
-  const storage = { get length() { return map.size; }, key: (i) => [...map.keys()][i], getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, v), removeItem: (k) => map.delete(k) };
-  const statesStore = { getAll: async () => [], put: async () => {}, clear: async () => {} };
-  const bundle = await Backup.exportBundle({ storage, statesStore, vocab: [card] });
-  const restored = await Backup.importBundle(typeof bundle === "string" ? bundle : JSON.stringify(bundle.bundle || bundle), { mode: "merge", storage, statesStore });
-  assert.equal(restored.ok, true);
-  assert.deepEqual(restored.vocab.map((v) => [v.reading, v.dictReading]), [["xiāng zǐ", "xiāng zi"]]);
+  const store = { all: async () => [], read: async (_, name) => (name === "words" ? [card] : null), write: async (change) => change(() => ({ put(v, k) { if (k === "words") store.words = v; } })) };
+  await Backup.importText({ ...store, read: async () => null, write: store.write }, await Backup.exportText(store, { getItem: () => null }));
+  assert.deepEqual(store.words.map((v) => [v.reading, v.dictReading]), [["xiāng zǐ", "xiāng zi"]]);
   const old = Anki.normalizeCard({ term: "箱子", reading: "xiāng zǐ" });
   assert.equal("dictReading" in old, false);
   assert.doesNotMatch(Anki.formatAnkiTsv([old]), /dictionary/);

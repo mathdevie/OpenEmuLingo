@@ -403,13 +403,14 @@ to move everything in one file:
    `openemulingo-backup.json`.
 2. On the new origin (`https://...`), open **Menu → More → Backup**, pick **Merge** or **Replace**, and click
    **Import**.
+   - The complete file is checked first. An empty save, a damaged state or an impossible date stops the import, and
+     nothing changes. The import itself is one step: all of it is stored, or nothing.
    - **Merge** (default) keeps your cards and history and adds what is missing. The newer of two saves stays.
-     When the dates cannot tell, the app asks. No answer keeps the save on this device.
-   - **Replace** deletes what is on this device first. It asks before that and offers an export. If the saves in
-     the file do not fit, nothing changes.
-3. OpenEmuLingo immediately reloads vocabulary, dialogue history, settings, textbox ROI, and saves, and syncs the
-   restored state to `/panel`. If a pairing session is already active, its pairing code is preserved so any connected
-   `/panel` stays live; otherwise the backup's pairing code is restored.
+     With the same date, or without one, the app asks. No answer keeps the save on this device.
+   - **Replace** deletes what is on this device. It asks before that and offers an export. If the export fails,
+     it stops.
+3. The app shows the imported words, lines and settings at once, also on `/panel`. The pairing code stays the one
+   of this device.
 
 What is included:
 
@@ -417,8 +418,10 @@ What is included:
 - **Dialogue history** entries
 - **Settings** (languages, theme, speed, reading aids, gamepad hotkeys, textbox ROI crop, AnkiConnect URL/deck/model,
   and non-secret provider/model/voice selections)
-- **GBA saves & save states** (in-game SRAM saves from `localStorage` and manual save states from `IndexedDB`, encoded
-  safely as base64)
+- **Game saves and save states**, with the version of the game they belong to
+
+Files of older releases can be imported. Their saves often do not say which version of a game they are for. They
+replace nothing: the app asks when you load that game.
 
 **API keys and secrets are never exported:** Gemini API keys (`gbat-gemini-key` / `GEMINI_API_KEY`) and any secret/token
 fields are strictly excluded by allowlist/denylist filtering. Re-enter your Gemini key on the new origin if needed.
@@ -455,14 +458,19 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 
 ## Saves
 
-- **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per ROM. Nothing is saved or
-  loaded automatically: a ROM always starts from the beginning until you press *Load*.
+- Game saves, save states, words and lines are in one browser database (IndexedDB). Each change is stored
+  completely or not at all, also when the tab closes.
+- **Save states** (`Ctrl+S` / `Ctrl+L`): one for each game. Nothing is saved or loaded automatically: a game always
+  starts from the beginning until you press *Load*.
 - **In-game saves** (`.sav`): load one from the Menu → More → *Load .sav* (this resets the game, as on real
   hardware) and download it with *Download .sav*. Loading asks first when the game already has a save.
 - Each version of a game has its own save, also when two versions share a cartridge code (for example an
   original and a translated copy). The first time you load another version, you can copy the save to it.
-- Saves from older releases still load. The old entry stays in the browser after the game writes a new one.
-  It is given up only when the browser has no space for both.
+- Saves from older releases are copied and stay in their old place too. If one does not say its version, the app
+  asks one time when you load the game.
+- Only one tab can run the game. A second one shows **Open in another tab**. With **Use here** the first tab saves
+  and stops. `/panel` is not affected.
+- If the browser has no space, the last good save stays and the app offers the new one as a `.sav` file.
 - **Undo** appears after you overwrite a save state, delete a line or remove a word.
 
 ## Rich Anki export & AnkiConnect
@@ -623,8 +631,9 @@ public/dictionary.*  Marker and card line when the dictionary disagrees, Sources
 public/roi.js        Textbox sampling, wait and crop presets (240x160 GBA frame)
 public/learning.js   Bounded dialogue context and two-page sentence checks
 public/pacer.js      120 Hz-safe GBA frame pacer (59.73 fps) & multi-resume lifecycle state
-public/anki.js       Rich Anki TSV/ZIP bundle builder, storage-bounded persistence, optional AnkiConnect
-public/backup.js     Full JSON backup/restore bundle (vocab, history, validated settings, SRAM & IndexedDB saves)
+public/anki.js       Word cards, Anki TSV/ZIP files, optional AnkiConnect
+public/store.js      The database: saves, states, words and lines, the tab in use, copy of older data
+public/backup.js     Backup file: export, complete check, import in one step
 public/lingo-common.js  Shared browser helpers (voice with fallback, reading aids, Anki export, tutor box)
 public/js/           gbajs emulator core (BSD-2) + savestate.js (own save-state support)
 public/index.html, style.css
