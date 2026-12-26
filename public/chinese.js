@@ -37,8 +37,8 @@
     const ending = text.slice(-1);
     const sound = { "は": "wa", "へ": "e", "を": "o" }[ending];
     if (!sound) return word.r;
-    const pos = (word.pos || word.partOfSpeech || "").trim();
-    const gloss = (word.g || "").trim();
+    const pos = String(word.pos || word.partOfSpeech || "").trim();
+    const gloss = String(word.g || "").trim();
     const noun = /^(?:(?:common |proper )?noun|sustantivo|nom|nomen|名詞|名词|명사)$/i.test(pos);
     if (text.length === 1) {
       if (noun || lexicalGloss[ending].test(gloss)) return word.r;
@@ -91,9 +91,22 @@
     return body.slice(0, idx) + MARKS[body[idx]][tone - 1] + body.slice(idx + 1);
   }
 
-  // Splits a numbered string ("ni3 hao3", "ni3hao3", "ni3-hao3", or hybrid "huan2 yíng2") into syllables.
+  // Split on explicit tone numbers first. A marked syllable beside a numbered
+  // one still carries its own tone, even without a space (you4ér, yòuer2).
   function numberedSyllables(str) {
-    return stripToneMarks(str).replace(/([a-zü]+)([0-5])r\b/gi, "$1r$2").match(/[a-zü:v]+[0-5]/gi) || [];
+    const input = String(str || "").normalize("NFC").toLowerCase()
+      .replace(/([0-5])r(?![\p{L}\d])/gu, "r$1");
+    const result = [];
+    for (const [, body, digit] of input.matchAll(/([a-zü:āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+)([0-5]?)/gu)) {
+      if (body === stripToneMarks(body)) {
+        if (digit) result.push(body + digit);
+        continue;
+      }
+      const parts = splitMarked(body).map(unmarkSyllable).filter(Boolean);
+      if (digit && parts.length) parts[parts.length - 1] = parts.at(-1).slice(0, -1) + digit;
+      result.push(...parts);
+    }
+    return result;
   }
 
   function numberedToMarked(str) {
@@ -207,11 +220,16 @@
     if (!n && /[a-zü]\d/i.test(r)) n = numberedSyllables(r).join(" ");
     if (!n && r) n = markedToNumbered(r);
     if (n) {
-      const syllables = numberedSyllables(n).map(clean);
+      let syllables = numberedSyllables(n).map(clean);
       // Some responses give Nǎr but na3, or split off a standalone r5.
       // Keep genuine ér (e.g. 女儿) as its own syllable.
       if (/[儿兒]$/.test(w.w)) {
         if (syllables.at(-1) === "r5") syllables.pop();
+        // Prefer an explicitly pronounced ér in the other field over an
+        // incomplete numbered reading or a mistaken rhotic suffix.
+        const spelled = numberedSyllables(r);
+        if (spelled.at(-1) === "er2" && spelled.length === hanChars(w.w).length &&
+            syllables.length < spelled.length) syllables = spelled.map(clean);
         const last = syllables.length - 1;
         if (last >= 0 && hanChars(w.w).length === syllables.length + 1 && !/r[0-5]$/.test(syllables[last])) {
           syllables[last] = syllables[last].replace(/([0-5])$/, "r$1");

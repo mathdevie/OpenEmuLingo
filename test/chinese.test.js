@@ -270,3 +270,19 @@ test("C5 L5 attached particles require a safe stem or explicit particle data", (
   ]) assert.equal(C.particleReading({ w, r, g }), expected);
   assert.equal(C.particleReading({ w: "そらへ", r: "sorahe", pos: "proper noun" }), "sorahe");
 });
+
+test("C5 L9 mixed marked and numbered syllables preserve independent ér in 幼儿", () => {
+  for (const reading of ["yòu er2", "you4 ér", "you4ér", "yòuer2", "yòu'ér2", "YÒU ÉR2"]) {
+    assert.deepEqual(C.numberedSyllables(reading), ["you4", "er2"]);
+    const word = C.completeReading({ w: "幼儿", r: reading });
+    assert.equal(word.n, "you4 er2");
+    assert.equal(word.r, "yòu ér");
+    assert.equal(C.toZhuyin(word.n), "ㄧㄡˋ ㄦˊ");
+  }
+  for (const n of ["you4 ér", "yòu er2", "you4", "your4", "you4 r5"]) {
+    const raw = { detectedLanguage: "Chinese", regions: [{ original: "幼儿", words: [{ w: "幼儿", r: "yòuér", n }] }] };
+    assert.equal(normalize(JSON.stringify(raw)).regions[0].words[0].n, "you4 er2");
+  }
+  assert.equal(C.completeReading({ w: "花儿", r: "huār", n: "hua1 r5" }).n, "huar1");
+  assert.equal(C.completeReading({ w: "女兒", r: "nǚér", n: "nü3 ér" }).n, "nü3 er2");
+});

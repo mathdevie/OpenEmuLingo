@@ -14,8 +14,8 @@ const chrome = [process.env.CHROME_BIN, "/Applications/Google Chrome.app/Content
   path.join(process.env.PROGRAMFILES || "", "Google/Chrome/Application/chrome.exe"),
 ].find((file) => file && fs.existsSync(file));
 
-// Runs in the parent of the app iframe. Synchronous measurements finish before --dump-dom.
-function measure() {
+// Runs in the parent of the app iframe. Keep the word lookup in memory so --dump-dom can finish without a provider.
+async function measure() {
   const frame = document.querySelector("iframe");
   const w = frame.contentWindow;
   const doc = frame.contentDocument;
@@ -25,6 +25,11 @@ function measure() {
       throw Error("Legacy " + key + " should start in Automatic mode");
     }
   }
+  const fetch = w.fetch;
+  w.fetch = (url, opts) => url.endsWith("/api/word")
+    ? Promise.resolve({ ok: true, json: async () => ({ meaning: "river",
+      examples: Array.from({ length: 24 }, () => ({ text: "A long example sentence.", translation: "Some extra text." })),
+    }) }) : fetch(url, opts);
   const results = [];
   for (const width of [1920, 1240]) {
     for (const scale of [1, 1.5, 2, 2.5]) {
@@ -39,6 +44,23 @@ function measure() {
             game.right > w.innerWidth || bar.bottom > w.innerHeight + 1 || bar.right > w.innerWidth ||
             (rect("#pad").height > 0) !== shown || (rect("aside").width > 0) !== shown) {
           throw Error("Viewport overflow at " + [width, scale, shown]);
+        }
+        if (shown) {
+          const word = { w: "川", r: "kawa" };
+          await w.openWord(word, { original: word.w, words: [word] }, { src: "Japanese", dst: "English" });
+          const panel = doc.querySelector("#wordpanel");
+          const save = panel.querySelector(".save");
+          if (panel.scrollHeight <= panel.clientHeight) throw Error("Expected scrollable examples");
+          for (const scroll of [0, panel.scrollHeight]) {
+            panel.scrollTop = scroll;
+            const r = save.getBoundingClientRect();
+            const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (r.top < 0 || r.bottom > w.innerHeight || r.left < 0 || r.right > w.innerWidth || hit !== save) {
+              throw Error("Save off-screen or covered at " + [width, scale, scroll]);
+            }
+          }
+          w.closeWord();
+          w.scrollTo(0, 0);
         }
         results.push(true);
       }
@@ -60,7 +82,7 @@ function measure() {
   return results.length;
 }
 
-test("Thor viewports fit the screen and controls, dark speaker names meet 4.5:1", {
+test("Thor viewports fit the controls, word Save stays reachable, dark speaker names meet 4.5:1", {
   skip: chrome ? false : "Install Chrome or set CHROME_BIN for the layout smoke test",
 }, async () => {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "lingo-layout-"));
@@ -73,9 +95,9 @@ test("Thor viewports fit the screen and controls, dark speaker names meet 4.5:1"
     res.end(`<!doctype html><script>
       localStorage.setItem("gbat-prefs", JSON.stringify({ touch: true, side: true }));
     </script><iframe src="/"></iframe><output></output><script>
-      window.onload = () => {
+      window.onload = async () => {
         const output = document.querySelector("output");
-        try { output.textContent = (${measure})(); }
+        try { output.textContent = await (${measure})(); }
         catch (e) { output.textContent = e.message; }
       };
     </script>`);
