@@ -61,6 +61,12 @@ each("H2: no dictionary form if more than one verb is possible", async (d) => {
   for (const language of ["Spanish", "French", "German", "Chinese (Simplified)"]) assert.equal((await japanese(d, [{ w: "いった", g: "went" }], language)).words[0].dict, undefined, language);
 });
 
+each("H2: a verb with its own entry is not the causative of another verb", async (d) => {
+  for (const [w, form] of [["動かすと", "動かす"], ["動かす", undefined], ["動かした", undefined], ["うごかすと", "うごかす"], ["動いた", "動く"]]) {
+    assert.equal((await japanese(d, [{ w, g: "moved" }])).words[0].dict?.form, form, w);
+  }
+});
+
 each("H3: local pinyin only for one possible reading", async (d) => {
   const supplied = async (text, translation = "") => (await d.annotate({ detectedLanguage: "Chinese (Simplified)", regions: [{ kind: "dialogue", original: text, translation }] }, { targetLanguage: "English" }))
     .regions[0].words.map((w) => [w.w, w.r]);

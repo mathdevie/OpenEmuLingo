@@ -111,6 +111,8 @@ const JMDICT = `
 時計 とけい n c clock
 名前 なまえ n c name
 世界 せかい n c world
+動く うごく v5k c to move
+動かす うごかす v5s c to move; to shift
 待つ まつ v5t c to wait
 泳ぐ およぐ v5g c to swim
 書く かく v5k c to write
