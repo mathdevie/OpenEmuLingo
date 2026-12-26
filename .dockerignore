@@ -1,0 +1,11 @@
+# Only these files can enter the image. Keys, saves and games stay out.
+*
+!LICENSE
+!package.json
+!server.js
+!lib
+!public
+**/.env*
+**/*.pem
+**/*.gba
+**/*.sav
