@@ -21,6 +21,10 @@ const samples = {
   zhDiffers: line("Chinese (Simplified)", "箱子不重。", "The box is not heavy.",
     [{ w: "箱子", r: "xiāng zǐ", n: "xiang1 zi3", g: "box" }, { w: "不", r: "bú", n: "bu2", g: "not" }, { w: "重", r: "zhòng", n: "zhong4", g: "heavy" }],
     [{ term: "箱子", reading: "xiāng zǐ", meaning: "box" }]),
+  jaAgrees: line("Japanese", "山は高い。", "The mountain is high.",
+    [{ w: "山", r: "yama", k: "やま", g: "mountain" }, { w: "は", r: "wa", g: "topic" }, { w: "高い", r: "takai", k: "たかい", g: "high" }], [{ term: "山", reading: "yama", meaning: "mountain" }]),
+  jaDiffers: line("Japanese", "村へ行きました。", "I went to the village.",
+    [{ w: "村", r: "mori", k: "もり", g: "village" }, { w: "へ", r: "e", g: "to" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }], []),
 };
 
 let sample = "";
@@ -143,6 +147,46 @@ async function check(browser, withIndex, without, layout) {
   assert.match(await a.main.textContent("#wordpanel .wp-dict"), /AI: ㄒㄧㄤ ㄗˇ · Dictionary: ㄒㄧㄤ ˙ㄗ/);
   await a.main.evaluate(() => { setPref("zh", "pinyin"); });
 
+  // Japanese: the dictionary form is only in the card, never a mark on the word.
+  await a.translate("jaDiffers");
+  for (const [p, out, card] of screens(a)) {
+    const where = out + " " + tag;
+    assert.deepEqual(await p.locator(out + " .w.differs .wt").allTextContents(), ["村"], where);
+    await p.locator(out + " .w", { hasText: "村" }).tap();
+    await p.waitForSelector(card + " .wp-ex");
+    assert.deepEqual(await p.locator(card + " .wp-dict").allTextContents(), ["AI: もり · Dictionary: むら"]);
+    await p.locator(out + " .w", { hasText: "行きました" }).tap();
+    await p.waitForSelector(card + " .wp-ex");
+    await settle(p);
+    assert.deepEqual(await p.locator(card + " .wp-dict").allTextContents(), ["行きました → 行く · polite past"]);
+    if (out === "#out") await p.locator(card).scrollIntoViewIfNeeded();
+    assert.ok(await visible(p, card + " .wp-dict"), "the dictionary form is on screen, " + where);
+    await noOverflow(p, where + " Japanese card");
+    await shot(p, `${tag}-${out.slice(1)}-japanese`);
+  }
+  await a.panel.locator("#pword .save").tap();
+  await a.main.waitForFunction(() => vocab.length === 2);
+  assert.deepEqual(await a.main.evaluate(() => [vocab[0].term, vocab[0].dictForm]), ["行きました", "行く"]);
+  assert.match(await a.main.textContent("#vocablist"), /行きました ikimashita → 行く/);
+  await a.main.evaluate(() => { setPref("ja", "romaji"); });
+  await a.main.locator("#out .w.differs").click();
+  assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "AI: mori · Dictionary: mura");
+  await a.main.evaluate(() => { setPref("ja", "furigana"); setPref("ui", "es"); });
+  await a.main.locator("#out .w", { hasText: "行きました" }).click();
+  assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "行きました → 行く · cortés, pasado");
+  await a.main.evaluate(() => { setPref("ui", "en"); });
+
+  // A line saved before this feature, or a damaged import: no error, and the lookup still adds the form.
+  await a.main.evaluate(() => {
+    entries[0].data.regions[0].words.forEach((w, i) => { if (i) delete w.dict; else w.dict = { readings: "x", form: 5 }; });
+    renderEntry();
+  });
+  assert.equal(await a.main.locator("#out .w.differs").count(), 0);
+  await a.main.locator("#out .w", { hasText: "行きました" }).click();
+  await a.main.waitForSelector("#wordpanel .wp-dict");
+  assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "行きました → 行く · polite past");
+  await a.main.locator("#wordpanel .wp-head .ico").last().click();
+
   // Credits, on both screens.
   await a.main.click("#menubtn");
   await a.main.locator("#menu [data-sources] > summary").click();
@@ -150,7 +194,7 @@ async function check(browser, withIndex, without, layout) {
   await a.panel.locator("#psettings [data-sources] > summary").click();
   for (const p of [a.main, a.panel]) {
     await p.waitForSelector("[data-sources] .sources");
-    assert.match(await p.textContent(".sources"), /CC-CEDICT · MDBG · CC BY-SA 4\.0.*2026-01-01/);
+    assert.match(await p.textContent(".sources"), /CC-CEDICT · MDBG · CC BY-SA 4\.0.*2026-01-01.*JMdict · James William Breen, EDRDG · EDRDG, CC BY-SA 4\.0.*2026-02-02.*Yomitan.*GPL-3\.0/);
     await p.locator(".sources").scrollIntoViewIfNeeded();
     await noOverflow(p, "Sources");
   }

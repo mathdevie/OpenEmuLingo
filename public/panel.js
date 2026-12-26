@@ -408,7 +408,8 @@
       }
       const main = el("div", "vmain");
       main.append(el("b", null, v.term));
-      if (v.reading) main.append(el("span", "rd", " " + LingoDictionary.savedReading(v)));
+      const reading = LingoDictionary.savedReading(v);
+      if (reading) main.append(el("span", "rd", " " + reading));
       main.append(el("div", "vm", v.meaning || ""));
       if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
       if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -523,7 +524,7 @@
       body.replaceChildren();
       selected = LingoAnki.gameCard(w, r, e, d);
       updateSaveBtn();
-      if (!w.dict) LingoDictionary.show(head, d, aids());
+      LingoDictionary.show(head, w, aids(), d);
       const reading = d.readingNumbered ? Lingo.readingFor({ w: d.word, r: d.reading, n: d.readingNumbered }, aids()) : selected.reading;
       meta.textContent = reading || selected.reading || w.k || "";
       meaning.textContent = selected.meaning || "";

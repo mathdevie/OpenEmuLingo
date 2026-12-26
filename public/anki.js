@@ -205,6 +205,7 @@
       term, meaning: detail.meaning || word.g || word.meaning || "",
       reading: ownReading || detail.reading || "",
       dictReading: listed(ownReading ? word : detail),
+      dictForm: (word.dict || detail.dict)?.form || "",
       partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
       example: region.original, exampleTr: region.translation, exampleReading,
       note: detail.note || region.note || "",
@@ -229,6 +230,7 @@
     };
     if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
     if (v.dictReading) card.dictReading = cleanStr(v.dictReading, 120);
+    if (v.dictForm) card.dictForm = cleanStr(v.dictForm, 120);
     const thumb = validThumb(v.screenshot);
     if (thumb) card.screenshot = thumb;
     if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
@@ -238,6 +240,8 @@
 
   // A disputed reading always travels with the dictionary's one.
   const fullReading = (v, label = "dictionary") => (v.reading || "") + (v.dictReading ? ` (${label}: ${v.dictReading})` : "");
+
+  const formNote = (v) => (v.dictForm ? `${v.term} → ${v.dictForm}` : "");
 
   // Enforces thumbnail storage budgets while preserving EVERY saved text card (including legacy lists >200 items).
   function capVocab(list, { maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
@@ -357,7 +361,7 @@
     return (Array.isArray(cards) ? cards : []).map((v) => {
       let front = f((v.term || "") + (v.reading ? " (" + fullReading(v) + ")" : ""));
       if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
-      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
+      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.dictForm ? " (" + formNote(v) + ")" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
       return [front, back].join("\t");
     }).join("\n");
   }
@@ -386,7 +390,7 @@
         tsvCell(meaning),
         tsvCell(v.example) + (v.exampleReading ? "<br>" + tsvCell(v.exampleReading) : ""),
         tsvCell(v.exampleTr),
-        tsvCell(v.note),
+        tsvCell([formNote(v), v.note].filter(Boolean).join("\n")),
         imgTag,
         audioTag,
       ].join("\t"));
@@ -453,6 +457,7 @@
     if (v.meaning || v.partOfSpeech) {
       backParts.push(`<div>${escapeHtml(v.meaning)}${v.partOfSpeech ? ` <i>[${escapeHtml(v.partOfSpeech)}]</i>` : ""}</div>`);
     }
+    if (v.dictForm) backParts.push(`<div>${escapeHtml(formNote(v))}</div>`);
     if (v.exampleTr) backParts.push(`<div class="translation">${escapeHtml(v.exampleTr)}</div>`);
     if (v.note) backParts.push(`<div class="note">${escapeHtml(v.note)}</div>`);
 
@@ -551,7 +556,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, gameCard, normalizeCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, readingKey, gameCard, normalizeCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

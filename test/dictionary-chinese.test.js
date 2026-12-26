@@ -108,6 +108,17 @@ test("translate adds the dictionary reading and never edits the model's", async 
   assert.equal(app.server.listening, true);
 });
 
+test("local pinyin never hides word help with meanings", () => {
+  const { withWordHelp } = require("../public/learning.js");
+  const region = { kind: "dialogue", original: "天气", translation: "Weather" };
+  const local = [{ w: "天气", g: "", r: "tiān qì", local: true }];
+  const full = [{ w: "天气", g: "weather", r: "tiān qì" }];
+  const merge = (a, b) => withWordHelp({ regions: [{ ...region, words: a }] }, { regions: [{ ...region, words: b }] }).regions[0].words;
+  assert.equal(merge(local, full), full);
+  assert.equal(merge(full, local), full);
+  assert.equal(merge(undefined, local), local);
+});
+
 test("a damaged index is reported once and the app keeps working", async (t) => {
   const dir = tempDir(t);
   fs.writeFileSync(path.join(dir, FILES.zh), "broken");

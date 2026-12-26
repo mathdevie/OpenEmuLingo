@@ -511,7 +511,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   const POST_ROUTES = {
     // Dictionary checks run after the model cache, so a new index applies at once.
     "/api/translate": [8e6, async (b) => { const out = await handleTranslate(b); return b.learn === true ? dictionaries.annotate(out, b) : out; }],
-    "/api/word": [64e3, async (b) => dictionaries.annotateWord(await handleWord(b), b.sourceLanguage)],
+    "/api/word": [64e3, async (b) => dictionaries.annotateWord(await handleWord(b), b.sourceLanguage, clean(b.word, 80))],
     "/api/ask": [64e3, handleAsk],
     "/api/config": [16e3, async (b) => updateConfig(config, b)],
     "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],

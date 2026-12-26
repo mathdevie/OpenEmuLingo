@@ -272,7 +272,7 @@ the panel URL.
   describes the earlier sample. Browser tests with mock answers verify UI behavior. They cannot
   establish live recognition accuracy or physical Thor performance.
 
-Optional: `node scripts/build-dictionaries.cjs` installs an [offline dictionary check](docs/dictionary-check.md). A word gets `≠` only when the dictionary disagrees with the reading.
+Optional: `node scripts/build-dictionaries.cjs` installs an [offline dictionary check](docs/dictionary-check.md). A word gets `≠` only when the dictionary disagrees with the reading. For Japanese, the word card also shows the dictionary form.
 
 ### Captures and second checks
 
@@ -574,6 +574,11 @@ docs/                Screenshots used in this README
   (see `public/js/GBAJS-LICENSE.txt`).
 - Optional dictionary data, downloaded by you and not part of this repository:
   [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) by its contributors, published by
-  MDBG, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+  MDBG, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and
+  [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of James
+  William Breen and the Electronic Dictionary Research and Development Group, used under the
+  [Group's licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0).
+- Japanese word forms: rules from [Yomitan](https://github.com/yomidevs/yomitan) by the Yomitan Authors,
+  GPL-3.0-or-later, modified (see `lib/dictionary/yomitan`).
 - Not affiliated with Emulingo. This is an independent project with its own code.
 - Please only play games you own.

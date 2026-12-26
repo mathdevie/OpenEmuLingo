@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { parseCedict } = require("../lib/dictionary/chinese");
+const { addJmdictEntry, joinEntries } = require("../lib/dictionary/japanese");
 const { writeIndex } = require("../lib/dictionary/index-file");
 const { FILES } = require("../lib/dictionary");
 
@@ -47,6 +48,89 @@ const CEDICT = `# test
 票 票 [piao4] /ticket/
 `;
 
+// kanji spelling (or -), kana, word class, common or rare, meaning
+const JMDICT = `
+食べる たべる v1 c to eat
+飲む のむ v5m c to drink
+行く いく v5k-s c to go
+言う いう v5u c to say
+入る いる v5r c to enter; to go in
+来る くる vk c to come
+勉強 べんきょう n,vs c study
+見る みる v1 c to see; to watch
+買う かう v5u c to buy
+勝つ かつ v5t c to win
+刈る かる v5r c to mow; to cut
+待つ まつ v5t c to wait
+泳ぐ およぐ v5g c to swim
+書く かく v5k c to write
+話す はなす v5s c to talk
+急ぐ いそぐ v5g c to hurry
+死ぬ しぬ v5n c to die
+遊ぶ あそぶ v5b c to play
+読む よむ v5m c to read
+帰る かえる v5r c to return; to come home
+忘れる わすれる v1 c to forget
+出かける でかける v1 c to go out
+開ける あける v1 c to open
+走る はしる v5r c to run
+着く つく v5k c to arrive
+歌う うたう v5u c to sing
+寝る ねる v1 c to sleep; to fall asleep
+教える おしえる v1 c to teach
+呼ぶ よぶ v5b c to call
+隠れる かくれる v1 c to hide
+作る つくる v5r c to make
+降りる おりる v1 c to get off; to descend
+折る おる v5r c to break; to fold; to turn off
+高い たかい adj-i c high
+寒い さむい adj-i c cold
+楽しい たのしい adj-i c fun
+新しい あたらしい adj-i c new
+早い はやい adj-i c early; fast
+優しい やさしい adj-i c kind
+助ける たすける v1 c to help
+知る しる v5r c to know
+座る すわる v5r c to sit
+笑う わらう v5u c to laugh
+探す さがす v5s c to look for
+探しに さがしに exp r in order to look for
+下さい ください exp c please
+- くれる v1 c to give
+- する vs-i c to do
+下 した n c below
+山 やま n c mountain
+静か しずか adj-na,n c quiet
+友達 ともだち n c friend
+- ゆっくり adv c slowly
+鳥 とり n c bird
+母 はは n c mother
+兄 あに n c older brother
+空 そら n c sky
+本 ほん n c book
+光 ひかり n c light
+今日 きょう/こんにち n c today
+村 むら n c village
+- こんにちは int c hello
+- は prt c topic
+- から prt c from
+- には exp,prt c for
+木の葉 このは/きのは n c leaf`;
+
+function buildJapanese(dir) {
+  const entries = new Map();
+  JMDICT.trim().split("\n").forEach((row, i) => {
+    const [kanji, kana, pos, common, ...gloss] = row.split(" ");
+    addJmdictEntry(entries, { id: String(i + 1),
+      kanji: kanji === "-" ? [] : [{ text: kanji, common: common === "c", tags: [] }],
+      kana: kana.split("/").map((text) => ({ text, common: common === "c", tags: [], appliesToKanji: ["*"] })),
+      sense: [{ partOfSpeech: pos.split(","), misc: [], gloss: gloss.join(" ").split("; ").map((text) => ({ text })) }] });
+  });
+  const file = path.join(dir, FILES.ja);
+  writeIndex(file, { source: "test", edition: "2026-02-02" }, joinEntries(entries));
+  return file;
+}
+
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oel-dict-"));
   t?.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -59,4 +143,4 @@ function buildChinese(dir) {
   return file;
 }
 
-module.exports = { CEDICT, tempDir, buildChinese };
+module.exports = { CEDICT, tempDir, buildChinese, buildJapanese };
