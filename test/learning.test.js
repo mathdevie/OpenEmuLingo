@@ -214,3 +214,23 @@ test("speaker names share the original line budget and survive prompt normalizat
     assert.ok(mock.calls[0].body.messages[0].content.endsWith(Learning.contextPrompt(context)));
   } finally { await close(); }
 });
+
+test("C5 N2 checked translations gain missing word help only from matching text", () => {
+  const checked = page(1, "雨", "the rain", "").data;
+  const other = page(2, "雨", "rain", "a").data;
+  const r = checked.regions[0];
+  const word = { w: "雨", r: "yǔ" };
+  delete r.words;
+  Object.assign(other.regions[0], { words: [word], vocab: [{ term: "雨" }], tw: [{ w: "rain" }] });
+  const result = Learning.withWordHelp(checked, other);
+  assert.equal(result.translation, "the rain");
+  assert.equal(result.regions[0].translation, "the rain");
+  assert.deepEqual(result.regions[0].words, [word]);
+  assert.deepEqual(result.regions[0].vocab, [{ term: "雨" }]);
+  assert.equal(result.regions[0].tw, undefined);
+  assert.equal(r.words, undefined);
+  const richer = { ...r, words: [{ ...word, g: "rain" }] };
+  assert.deepEqual(Learning.withWordHelp({ regions: [richer] }, other).regions[0].words, richer.words);
+  other.regions[0].original = "雪";
+  assert.equal(Learning.withWordHelp(checked, other).regions[0].words, undefined);
+});

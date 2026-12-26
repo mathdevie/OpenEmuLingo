@@ -361,6 +361,76 @@ async function reviewChecks(main, panel) {
   });
 }
 
+async function checkRecovery(main, panel) {
+  // N2. Check without learning aids, then request them on the same line.
+  await main.evaluate(() => {
+    setPref("context", false);
+    setPref("learn", false);
+    const original = window.fetch;
+    window.reviews = [];
+    window.fetch = async (url, opts) => {
+      if (!url.endsWith("/api/translate")) return original(url, opts);
+      const { check, imageBase64, learn } = JSON.parse(opts.body);
+      if (check) reviews.push(imageBase64);
+      if (check && window.delayCheck) {
+        window.delayCheck = false;
+        return new Promise((resolve) => { window.failCheck = (empty) => resolve(empty
+          ? Response.json({ regions: [] })
+          : Response.json({ error: "review unavailable" }, { status: 400 })); });
+      }
+      if (!check && window.delayNormal) {
+        window.delayNormal = false;
+        await new Promise((resolve) => { window.finishNormal = resolve; });
+      }
+      const line = check ? "river" : window.nextLine;
+      const result = { original: line, translation: check ? "checked" : "ordinary" };
+      return Response.json({ ...result, confidence: 1, detectedLanguage: "English",
+        regions: [{ ...result, kind: "dialogue", ...(learn ? { words: [{ w: line }] } : {}) }] });
+    };
+    window.nextLine = "river";
+    return captureLine(110);
+  });
+  await main.click("#out .recheck");
+  await main.waitForFunction(() => entries[cur].checked && !checking);
+  assert.equal(await main.locator("#out button.w").count(), 0);
+  await main.evaluate(() => { setPref("learn", true); return doTranslate(); });
+  await panel.waitForSelector("#pout button.w:has-text('river')");
+  for (const [page, out] of [[main, "#out"], [panel, "#pout"]]) {
+    assert.equal(await page.textContent(out + " .t"), "checked");
+    assert.equal(await page.textContent(out + " .wt"), "river");
+  }
+
+  // N3. Exercise both completion orders and both empty answers and HTTP errors.
+  for (const early of [false, true]) {
+    await main.evaluate((early) => {
+      window.failCheck = window.finishNormal = null;
+      window.delayCheck = true;
+      window.delayNormal = early;
+      window.nextLine = early ? "mountain" : "lake";
+      checkEntry(entries[0]);
+    }, early);
+    await main.waitForFunction(() => !!window.failCheck);
+    await main.evaluate((early) => { captureLine(early ? 130 : 120); }, early);
+    if (early) await main.waitForFunction(() => !!window.finishNormal);
+    else await main.waitForFunction(() => !busy);
+    await main.evaluate((early) => failCheck(early), early);
+    await main.waitForFunction(() => !checking);
+    if (early) await main.evaluate(() => finishNormal());
+    await main.waitForFunction(() => !busy);
+    await panel.waitForSelector("#ptryagain:enabled");
+    for (const [page, prefix] of [[main, ""], [panel, "p"]]) {
+      assert.match(await page.textContent("#" + prefix + "status"), early ? /No readable/ : /review unavailable/);
+      assert.equal(await page.textContent("#" + prefix + "out .wt"), early ? "mountain" : "lake");
+      assert.ok(await page.isEnabled("#" + prefix + "tryagain"));
+    }
+    await (early ? main.click("#tryagain") : panel.click("#ptryagain"));
+    await main.waitForFunction(() => !pendingRetry && !checking);
+    await panel.waitForSelector("#ptryagain", { state: "hidden" });
+    assert.ok(await main.evaluate(() => reviews.every((image) => image === reviews[0])));
+  }
+  assert.equal(await main.evaluate(() => reviews.length), 5);
+}
+
 async function scenario(browser, base, width, scale, rom) {
   const main = await page(browser, width, scale);
   const panel = await page(browser, width === 1920 ? 1240 : 1920, scale);
@@ -451,7 +521,10 @@ async function scenario(browser, base, width, scale, rom) {
       await billing(panel, "p");
     }
     await study(main, panel, rom);
-    if (!rom && scale === 1) await reviewChecks(main, panel);
+    if (!rom && scale === 1) {
+      await reviewChecks(main, panel);
+      await checkRecovery(main, panel);
+    }
     assert.deepEqual(errors, []);
     console.log("Passed", width, "x 1080 at scale", scale);
   } finally {

@@ -29,6 +29,23 @@
       " When it ends, also return joinedTranslation: one natural translation of the entire split sentence, excluding later sentences.";
   }
 
+  // Keep the reviewed transcription and translation. Only borrow learning
+  // aids from the same region, never from corrected or reordered text.
+  function withWordHelp(checked, other) {
+    if (!checked.regions?.length || !other.regions?.length) return checked;
+    const regions = checked.regions.map((region, i) => {
+      const match = other.regions[i];
+      if (!match || region.kind !== match.kind || region.original !== match.original || !region.original) return region;
+      const enriched = { ...region };
+      for (const field of ["words", "vocab"]) {
+        if (!region[field]?.length && match[field]?.length) enriched[field] = match[field];
+      }
+      if (!region.tw?.length && region.translation === match.translation && match.tw?.length) enriched.tw = match.tw;
+      return enriched;
+    });
+    return { ...checked, regions };
+  }
+
   // Restrict joining to adjacent, single-dialogue pages. A model flag alone is insufficient.
   function dialogue(data) {
     const regions = data.regions || [];
@@ -171,5 +188,5 @@
     }
   }
 
-  return { limitLines, contextPrompt, joinPages, Conversation };
+  return { limitLines, contextPrompt, withWordHelp, joinPages, Conversation };
 });

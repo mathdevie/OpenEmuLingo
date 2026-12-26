@@ -275,7 +275,8 @@
     const st = s.status || {};
     setStatus(st.msg, st.err);
     $("ptranslate").disabled = !!s.busy;
-    $("pretry").hidden = !s.retryId || s.busy;
+    $("pretry").hidden = !s.retryId;
+    $("ptryagain").disabled = !!(s.busy || s.waiting);
     $("ptrystrong").hidden = !!s.retryCheck;
     renderCurrent();
     renderHistory();

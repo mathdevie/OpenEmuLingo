@@ -48,7 +48,7 @@ const I18N = {
     noServer: "Can't reach the translation server at {url}. Run \"node server.js\" and make sure Ollama is running.",
     badResp: "Unreadable server response.", noText: "No readable text found on screen.",
     checkModel: "Stronger model for Check again", checkAgain: "Check again (slower)", checking: "Checking with the stronger model… This takes longer.",
-    tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
+    checkFailed: "Check failed. {reason}", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
     translating: "Translating…", done: "Done · {lang} · confidence {pct}%",
     vocabEmpty: "Tap “+” on a key word to save it here.", noWordsSaved: "You haven't saved any words yet",
     confirmClear: "Delete all saved vocabulary?", remove: "Remove", listen: "Listen", close: "Close",
@@ -131,7 +131,7 @@ const I18N = {
     noServer: "No se pudo conectar con el servidor de traducción en {url}. Ejecuta \"node server.js\" y verifica que Ollama esté activo.",
     badResp: "Respuesta ilegible del servidor.", noText: "No se encontró texto legible en la pantalla.",
     checkModel: "Modelo avanzado para revisar", checkAgain: "Revisar (más lento)", checking: "Revisando con el modelo avanzado… Esto tarda más.",
-    tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
+    checkFailed: "Falló la revisión. {reason}", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
     translating: "Traduciendo…", done: "Listo · {lang} · confianza {pct}%",
     vocabEmpty: "Toca «+» en una palabra clave para guardarla aquí.", noWordsSaved: "Todavía no has guardado palabras",
     confirmClear: "¿Borrar todo el vocabulario guardado?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
@@ -1199,7 +1199,7 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   // A review is an edit to one history slot. Keep its identity, order and reveal stage.
   if (previous) {
     const visibleJoin = entries[cur]?.data.joined;
-    previous.data = data;
+    previous.data = LingoLearning.withWordHelp(data, previous.data);
     previous.checked = true;
     if (snapshot && prefs.context && shot.contextVersion === contextVersion) conversation.remember(previous, snapshot, previous, entries);
     captures.set(previous, shot);
@@ -1222,7 +1222,7 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   // Ordinary captures still follow live play on both screens. Reuse the checked
   // translation without carrying over a joined sentence from an earlier context.
   if (retained && retained !== checking) {
-    fresh.data = { ...retained.data };
+    fresh.data = { ...LingoLearning.withWordHelp(retained.data, data) };
     delete fresh.data.joined;
     const original = conversation.snapshots.get(retained);
     if (!original || JSON.stringify(original.lines) !== JSON.stringify(snapshot?.lines)) {
@@ -1232,7 +1232,10 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
     fresh.checked = true;
   }
   const entry = retained && retained === checking ? retained : fresh;
-  if (entry === fresh) {
+  if (entry === checking) {
+    // Word help may arrive before the stronger answer.
+    entry.data = LingoLearning.withWordHelp(entry.data, data);
+  } else {
     if (prefs.originalFirst) {
       const match = retained || entries.find((e) => LingoBackup.historyKey(e) === key);
       if (match) stages.set(entry, stageFor(match));
@@ -1269,6 +1272,7 @@ async function doTranslate() {
   if (waiting) return waiting.finish();
   if (!gba || !gba.hasRom()) return setStatus(t("needRom"), true);
   latestRequest++;
+  clearRetry();
   const area = { preset: prefs.roiPreset, custom: prefs.roiCustom };
   if (prefs.waitText) {
     const task = waiting = LingoRoi.waitForText(frameCanvas, area);
@@ -1291,10 +1295,16 @@ function checkEntry(entry) {
   const shot = captures.get(entry);
   if (shot) return runCapture(shot, { check: true, previous: entry, snapshot: conversation.snapshots.get(entry) });
 }
-function offerRetry(shot, options) {
-  pendingRetry = { shot, options, id: uid() };
+function offerRetry(shot, options, reason) {
+  // A background check owns its retry even if a newer capture is still
+  // settling or returns empty. Keep the original frame and check options.
+  if (!options.check && pendingRetry?.options.check) return;
+  const message = options.check ? t("checkFailed", { reason }) : reason;
+  pendingRetry = { shot, options, message, id: uid() };
   $("retry").hidden = false;
+  $("tryagain").disabled = !!(busy || waiting);
   $("trystrong").hidden = !!options.check;
+  setStatus(message, true);
 }
 function retryCapture(stronger = false) {
   if (!pendingRetry) return;
@@ -1312,11 +1322,11 @@ async function runCapture(shot, options) {
   const context = snapshot?.lines || [];
   if (previous) checking = previous;
   else busy = true;
-  clearRetry();
+  if (check || !pendingRetry?.options.check) clearRetry();
   $("translate").disabled = busy;
   const button = $("out").querySelector(".recheck");
   if (button) button.disabled = true;
-  setStatus(t(check ? "checking" : "translating"));
+  if (!pendingRetry?.options.check) setStatus(t(check ? "checking" : "translating"));
   try {
     const result = await LingoRoi.translateCapture(shot, (image, focus) => {
       if (started !== session) throw new Error("Session changed");
@@ -1329,19 +1339,26 @@ async function runCapture(shot, options) {
       return;
     }
     if (!data.original && !data.translation) {
-      if (request !== latestRequest) return;
-      offerRetry(result.shot, options);
-      setStatus(t("noText"), true);
+      if (check || request === latestRequest) offerRetry(result.shot, options, t("noText"));
       return;
     }
     const entry = addEntry(data, result.shot, options);
     if (request !== latestRequest) return;
     if (!previous && !prefs.originalFirst) speakEntry(entry);
-    setStatus(t("done", { lang: entry.data.detectedLanguage || "?", pct: Math.round(entry.data.confidence * 100) }));
+    if (pendingRetry?.options.check) setStatus(pendingRetry.message, true);
+    else setStatus(t("done", { lang: entry.data.detectedLanguage || "?", pct: Math.round(entry.data.confidence * 100) }));
   } catch (e) {
-    if (started !== session || request !== latestRequest) return;
-    if (check) offerRetry(shot, options);
-    setStatus(check && e.code === "model_missing" ? t("missingCheck", { model: e.model }) : e.message, true);
+    if (started !== session) return;
+    if (previous && !entries.includes(previous)) {
+      if (request === latestRequest) setStatus(t("ready"));
+      return;
+    }
+    if (check) {
+      const reason = e.code === "model_missing" ? t("missingCheck", { model: e.model }) : e.message;
+      offerRetry(shot, options, reason);
+    }
+    if (request !== latestRequest) return;
+    if (!check) setStatus(pendingRetry?.options.check ? e.message + " " + pendingRetry.message : e.message, true);
     if (["server_down", "ollama_down", "model_missing"].includes(e.code)) showHelp(e.code, e.model);
     if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
     showBilling(e);
@@ -1351,6 +1368,7 @@ async function runCapture(shot, options) {
       if (previous) checking = null;
       else busy = false;
       $("translate").disabled = busy;
+      $("tryagain").disabled = !!(busy || waiting);
       const current = $("out").querySelector(".recheck");
       if (current) current.disabled = busy || !!checking;
       publishState();
@@ -1681,7 +1699,7 @@ function publishState(now = false) {
         return { ...rest, canCheck: captures.has(entry), stage: stageFor(entry) };
       }), cur: cur - start, total: entries.length,
       originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, retryCheck: !!pendingRetry?.options.check,
-      busy, checking: !!checking, vocabVer: sendVocabVer,
+      busy, waiting: !!waiting, checking: !!checking, vocabVer: sendVocabVer,
       ...(includeVocab ? { vocab } : {}),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
