@@ -90,17 +90,6 @@ test("uncertain, cross-speaker, mixed UI, completed and unrelated pages stay sep
   }
 });
 
-test("dictionary proposal stays design-only and addresses both source licences and resource limits", () => {
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const docs = path.join(__dirname, "../docs");
-  const note = fs.readFileSync(path.join(docs, "dictionary-check.md"), "utf8");
-  for (const required of ["CC-CEDICT", "JMdict", "EDRDG", "CC BY-SA 4.0", "MB", "MiB", "ms", "Check reading"]) {
-    assert.ok(note.includes(required), required);
-  }
-  assert.deepEqual(fs.readdirSync(docs).filter((f) => /^(cedict|jmdict)|\.sqlite$/i.test(f)), []);
-});
-
 test("H1 suppresses only separate dialogue echoes, keeping repeats, longer lines and choices", () => {
   const { normalize } = require("../server");
   const read = (...lines) => normalize(JSON.stringify({ regions: lines.map((x) =>

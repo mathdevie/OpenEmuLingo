@@ -326,6 +326,7 @@
         const on = isSaved(v);
         const b = el("button", "chip" + (on ? " on" : ""), (on ? "✓ " : "+ ") + v.term);
         b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
+        LingoDictionary.mark(b, v);
         b.addEventListener("click", () => {
           const item = LingoAnki.gameCard(v, r, e);
           command(isSaved(v) ? "removeWord" : "saveWord", item);
@@ -407,7 +408,7 @@
       }
       const main = el("div", "vmain");
       main.append(el("b", null, v.term));
-      if (v.reading) main.append(el("span", "rd", " " + v.reading));
+      if (v.reading) main.append(el("span", "rd", " " + LingoDictionary.savedReading(v)));
       main.append(el("div", "vm", v.meaning || ""));
       if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
       if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -507,6 +508,7 @@
     head.append(el("b", "wp-word", w.w), meta, meaning, save, listen, close);
     const body = el("div", "wp-body", t("lookingUp"));
     panel.append(head, body);
+    LingoDictionary.show(head, w, aids());
     updateSaveBtn();
     panel.scrollTop = 0;
     btn?.scrollIntoView({ block: "nearest" });
@@ -521,6 +523,7 @@
       body.replaceChildren();
       selected = LingoAnki.gameCard(w, r, e, d);
       updateSaveBtn();
+      if (!w.dict) LingoDictionary.show(head, d, aids());
       const reading = d.readingNumbered ? Lingo.readingFor({ w: d.word, r: d.reading, n: d.readingNumbered }, aids()) : selected.reading;
       meta.textContent = reading || selected.reading || w.k || "";
       meaning.textContent = selected.meaning || "";

@@ -958,7 +958,7 @@ function renderVocab() {
     }
     const main = el("div", "vmain");
     main.append(el("b", null, v.term));
-    if (v.reading) main.append(el("span", "rd", " " + v.reading));
+    if (v.reading) main.append(el("span", "rd", " " + LingoDictionary.savedReading(v)));
     main.append(el("div", "vm", v.meaning || ""));
     if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
     if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -1077,6 +1077,7 @@ async function openWord(token, r, e, btn) {
   head.append(el("b", "wp-word", word), save, listen, close);
   const body = el("div", "wp-body", t("lookingUp"));
   panel.append(head, body);
+  LingoDictionary.show(head, token, aids());
   panel.scrollTop = 0;
   head.scrollIntoView({ block: "nearest" });
   try {
@@ -1085,6 +1086,7 @@ async function openWord(token, r, e, btn) {
     body.replaceChildren();
     item = LingoAnki.gameCard(token, r, e, d, entries);
     refresh();
+    if (!token.r) LingoDictionary.show(head, d, aids());
     const meta = [item.reading, d.partOfSpeech].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
@@ -1154,6 +1156,7 @@ function card(r, speaker, e) {
       b.type = "button";
       b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
       b.dataset.cardKey = LingoAnki.cardKey(v);
+      LingoDictionary.mark(b, v);
       b.addEventListener("click", () => toggleVocab(LingoAnki.gameCard(v, r, e, {}, entries)));
       chips.append(b);
     }

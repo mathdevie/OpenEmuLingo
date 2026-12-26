@@ -1,0 +1,11 @@
+/* Shown only when the offline dictionary disagrees with the model. */
+.differs { position: relative; }
+.differs::after { content: "≠"; content: "≠" / ""; color: var(--gold); font-weight: 800; font-size: 14px; line-height: 1; }
+/* Room of its own: the marker must never cover a tone mark. */
+.w.w.differs { padding-right: 15px; }
+.w.differs::after { position: absolute; top: 0; right: 1px; }
+.chip.differs::after { margin-left: 5px; }
+.chip.on.differs::after { color: inherit; }
+.wp-dict { margin: 4px 0; font-size: .95em; font-weight: 600; }
+.sources p { margin: 6px 0; font-size: 12.5px; line-height: 1.4; }
+.sources .link { color: inherit; text-decoration: underline; }

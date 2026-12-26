@@ -1,53 +1,55 @@
 # Optional dictionary checks
 
-Design only. No dictionary files, lookup service or runtime downloads are included.
+The model gives the readings. An offline dictionary can check them on the server. No game text,
+screenshot or key leaves the computer for this, and the app works the same without it.
 
-## Local check
+## Install and update
 
-Build a separate, versioned SQLite index per language offline. Stream source records into
-a temporary database, test it and atomically replace the last known good version. The local
-Node server would open it read-only on first lookup. Batch distinct tokens for one screen
-in one request. Keep the emulator usable if the index is missing, outdated or slow.
-No screenshots, game lines or keys go to a dictionary website.
+```bash
+node scripts/build-dictionaries.cjs
+```
 
-- **Chinese** — Index both CC-CEDICT headwords. Compare NFC pinyin as syllables with
-  numbered tones, normalizing case, ü/v/u: and neutral 0/5. Keep multiple pronunciations.
-  Treat sandhi and erhua as possible contextual variants.
-- **Japanese** — Use the Japanese/English JMdict file. Index written forms and kana, respecting
-  [reading and sense restrictions](https://www.edrdg.org/jmdict/jmdict_dtd_h.html)
-  (`re_restr`, `re_nokanji`, `stagk`, `stagr`). Compare kana after width and script
-  normalization. Try a dictionary form only with a compatible inflection and part of speech.
-  Keep particle pronunciation distinct from spelling.
+This downloads the dictionary from its official source and writes a compact index in
+`.cache/dictionaries`, outside git. Run it again each month. A running server uses the new index
+at the next translation. A failed build keeps the last good index. Delete the folder to remove
+the feature. Set `DICTIONARY_DIR` to use another folder, or set it empty to switch the check off.
 
-In the expanded word card show **Reading listed** for an allowed pair, **Check reading**
-for a known spelling with a different reading, or **Unverified** for unknowns, possible names
-and ambiguous analyses. Show alternatives, source and edition on tap. A listed reading alone
-cannot validate a meaning. Never silently change a capture, saved reading or audio.
-In Original first mode, wait until the learner reveals the meaning.
+## What the learner sees
 
-## Size and latency budget
+- **The dictionary agrees, or has no entry:** nothing.
+- **It disagrees:** the word gets one `≠`. The word card shows both readings, for example
+  `AI: xiāng zǐ · Dictionary: xiāng zi`. The model's reading is never replaced. A saved card and its
+  Anki export keep both.
+- **The model gave no pinyin for a line:** the dictionary supplies it, but only where it lists one
+  usable reading. Other characters stay blank. These words have no short meaning until you tap them.
+- **Sources**, in the menu and in the panel settings, shows the credits and the edition dates.
 
-These are planning estimates for a readings-only index, excluding glosses and raw source files.
-At roughly 100 bytes per indexed spelling/reading pair including lookup overhead, budget
-15–30 MB for 150–300k Chinese pairs and 30–60 MB for 300–600k Japanese pairs.
-Cap the SQLite page cache at 4 MiB per open file and keep at most 1 MiB of recent results.
-Measure actual process memory separately from the OS file cache. Aim for zero startup load,
-under 200 ms for a cold first batch and under 30 ms warm at p95. Before shipping, measure
-file size, RSS change and 100 batches of 40 words on the host. Include LAN time separately.
+## Chinese rules
 
-## Distribution and maintenance
+[CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) is indexed by Traditional and
+Simplified headword. A word that is not a headword is divided into the fewest headwords. Any listed
+reading is accepted. These are accepted too:
 
-- Credit CC-CEDICT contributors and link the [MDBG release and terms](https://www.mdbg.net/chinese/dictionary?page=cc-cedict).
-- Credit JMdict, James William Breen and the Electronic Dictionary Research and Development
-  Group. Include the [project documentation](https://www.edrdg.org/jmdict/j_jmdict.html)
-  and [EDRDG licence](https://www.edrdg.org/edrdg/licence.html) with the package. Acknowledge
-  sources in docs, publicity, a permanent Sources view and each dictionary display. Provide
-  a monthly refresh process. Check separate rights before adding other translation languages.
-- Both sources above specify [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-  Preserve notices and attribution, link the licence, date each source and describe changes.
-  Distribute adapted indexes separately under the same licence without additional restrictions.
-  Include applicable credits and terms with exported dictionary material.
+- tone changes of 一 and 不, and a third tone before another third tone, where the next syllable permits them
+- a full or neutral tone on direction and place words such as 来, 去, 上 and 里, and on 个
+- a neutral second syllable in a doubled word, and both spellings of 儿
+- a Taiwan pronunciation, unless the text is known to be Simplified
 
-Before release, test synthetic homographs, restricted readings, inflections, missing files
-and stale editions. Verify that disagreement markers remain accessible without color and
-that choosing a different reading requires explicit confirmation.
+The check cannot find a wrong reading that is listed for the same character, such as a name.
+
+## Cost
+
+Measured on an Apple M4 with Node 24, for one screen of 40 words, 200 times.
+
+| Dictionary | Index | Server memory | First check | Later checks, median / p95 | Server start |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Chinese | 4.8 MB | +6.3 MB | 4–6 ms | 0.5 / 0.7 ms | unchanged, 18–23 ms |
+
+The index is loaded at the first translation that needs it. Network time is not included.
+
+## Files and licence
+
+The index has readings only, no definitions. Its header gives the source, edition, credit, licence
+and changes. CC-CEDICT is by its contributors, published by MDBG, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Keep the index as a separate file
+and under the same licence if you give it to others.

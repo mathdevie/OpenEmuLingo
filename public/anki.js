@@ -197,11 +197,14 @@
     const source = sourceAt === entry.at ? entry : history.find((e) => e.at === sourceAt);
     const term = word.w || word.term;
     const tokens = region.words || [];
+    const listed = (w) => (Array.isArray(w?.dict?.readings) ? w.dict.readings.join(" / ") : "");
     const exampleReading = tokens.some((w) => w.r || w.k)
-      ? tokens.map((w) => w.r || w.k || w.w).join(" ") : "";
+      ? tokens.map((w) => (w.r || w.k || w.w) + (listed(w) && ` (≠ ${listed(w)})`)).join(" ") : "";
+    const ownReading = word.r || word.reading || word.k;
     return {
       term, meaning: detail.meaning || word.g || word.meaning || "",
-      reading: word.r || word.reading || word.k || detail.reading || "",
+      reading: ownReading || detail.reading || "",
+      dictReading: listed(ownReading ? word : detail),
       partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
       example: region.original, exampleTr: region.translation, exampleReading,
       note: detail.note || region.note || "",
@@ -225,12 +228,16 @@
       at: Number(v.at) || Date.now(),
     };
     if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
+    if (v.dictReading) card.dictReading = cleanStr(v.dictReading, 120);
     const thumb = validThumb(v.screenshot);
     if (thumb) card.screenshot = thumb;
     if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
     if (v.audioVoice) card.audioVoice = cleanStr(v.audioVoice, 60);
     return card;
   }
+
+  // A disputed reading always travels with the dictionary's one.
+  const fullReading = (v, label = "dictionary") => (v.reading || "") + (v.dictReading ? ` (${label}: ${v.dictReading})` : "");
 
   // Enforces thumbnail storage budgets while preserving EVERY saved text card (including legacy lists >200 items).
   function capVocab(list, { maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
@@ -348,7 +355,7 @@
   function formatPlainTsv(cards) {
     const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
     return (Array.isArray(cards) ? cards : []).map((v) => {
-      let front = f((v.term || "") + (v.reading ? " (" + v.reading + ")" : ""));
+      let front = f((v.term || "") + (v.reading ? " (" + fullReading(v) + ")" : ""));
       if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
       const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
       return [front, back].join("\t");
@@ -375,7 +382,7 @@
       if (expr.startsWith("#")) expr = "&#35;" + expr.slice(1);
       lines.push([
         expr,
-        tsvCell(v.reading),
+        tsvCell(fullReading(v)),
         tsvCell(meaning),
         tsvCell(v.example) + (v.exampleReading ? "<br>" + tsvCell(v.exampleReading) : ""),
         tsvCell(v.exampleTr),
@@ -436,7 +443,7 @@
   function buildAnkiConnectNote(raw, { deck = DEFAULT_DECK, model = DEFAULT_MODEL, image = "", audio = "" } = {}) {
     const v = normalizeCard(raw);
     const frontParts = [`<b>${escapeHtml(v.term)}</b>`];
-    if (v.reading) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
+    if (v.reading) frontParts.push(`<div class="reading">${escapeHtml(fullReading(v))}</div>`);
     if (v.example) frontParts.push(`<div class="sentence">${escapeHtml(v.example)}</div>`);
     if (v.exampleReading) frontParts.push(`<div class="reading">${escapeHtml(v.exampleReading)}</div>`);
     if (image) frontParts.push(`<div><img src="${escapeHtml(image)}"></div>`);
@@ -544,7 +551,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, gameCard, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, gameCard, normalizeCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

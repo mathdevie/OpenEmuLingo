@@ -30,3 +30,14 @@ test("metrics contain only anonymous screen IDs, models and numbers, scripts tak
   assert.match(script, /process\.argv\.slice\(2\)/);
   assert.doesNotMatch(script, /\/Users\/|\/home\/|\.gba\b|\.sav\b|inventory|collection size/i);
 });
+
+test("the C13 correction agrees in the table, the text and the metrics", () => {
+  const rows = read("docs/accuracy/metrics.csv").trim().split(/\r?\n/).slice(1).map((row) => row.split(","))
+    .filter(([id, model]) => id[0] === "C" && model.endsWith("lite"));
+  const han = rows.reduce((n, row) => n + Number(row[9]), 0);
+  const wrong = rows.reduce((n, row) => n + Number(row[10]), 0);
+  const passed = rows.filter((row) => row[11] === "1").length;
+  assert.deepEqual([han - wrong, han, passed], [248, 271, 9]);
+  assert.match(report, /248\/271 characters overall/);
+  assert.match(report, /\| Lite, Chinese \|(?: [\d/]+ \|){4} 9\/15 \|/);
+});

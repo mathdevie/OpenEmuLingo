@@ -280,6 +280,7 @@
     const g = gloss ? el("span", "g", w.g || "\u00a0") : null;
     if (layout === "stack") { if (rd) b.append(rd); b.append(face); if (g) b.append(g); }
     else { if (g) b.append(g); b.append(face); if (rd) b.append(rd); }
+    if (reading) root.LingoDictionary?.mark(b, w);
     if (onClick) b.addEventListener("click", () => onClick(w, b));
     return b;
   }

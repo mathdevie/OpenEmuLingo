@@ -42,12 +42,14 @@ All 11 opening text boxes fit the lower crop (native rows 99–159). The crop mi
 
 | Sample | Character edits / length | Exact content | With punctuation | Exact split | Reading | Meaning | Median / max, seconds |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Lite, Chinese | 13/279 | 13/15 | 10/15 | 6/15 | 10/15 | 11/15 | 1.972 / 2.195 |
+| Lite, Chinese | 13/279 | 13/15 | 10/15 | 6/15 | 9/15 | 11/15 | 1.972 / 2.195 |
 | Lite, Japanese | 2/128 | 5/6 | 5/6 | 0/6 | 2/6 | 5/6 | 1.519 / 1.801 |
 | Lite, matched | 5/210 | 8/10 | 8/10 | 2/10 | 4/10 | 7/10 | 1.973 / 2.127 |
 | Flash, matched | 0/210 | 10/10 | 9/10 | 2/10 | 9/10 | 9/10 | 9.455 / 15.155 |
 
-Lite supplied correct aligned pinyin for 249/271 characters overall. On the matched Chinese subset Lite scored 141/153 and Flash scored 144/153. Nine missing readings on both models were in one UI region. Word grouping differed frequently on both models, especially around particles, compound terms and inflected forms.
+Lite supplied correct aligned pinyin for 248/271 characters overall. On the matched Chinese subset Lite scored 141/153 and Flash scored 144/153. Nine missing readings on both models were in one UI region. Word grouping differed frequently on both models, especially around particles, compound terms and inflected forms.
+
+**Correction, 2026-12-26.** The first version missed one wrong tone on C13. The Lite figures for Chinese were 249/271 characters and 10/15 screens. They are now 248/271 and 9/15. C13 is not in the matched set, so those rows do not change.
 
 ### Error types
 
@@ -60,7 +62,8 @@ Lite supplied correct aligned pinyin for 249/271 characters overall. On the matc
 | C08 | Character substitution, invented name, segmentation |
 | C09 | Missing tokens and readings (8 items) |
 | C10, C11 | Tone, segmentation |
-| C12, C13, C15 | Punctuation, segmentation |
+| C12, C15 | Punctuation, segmentation |
+| C13 | Tone, punctuation, segmentation |
 | C14 | Segmentation, punctuation |
 | J01 | Particle reading, segmentation |
 | J02 | Kana insertion and deletion, name translation, reading, gloss, segmentation |

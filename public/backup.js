@@ -656,7 +656,7 @@
   function mergeCard(existing, incoming) {
     const merged = { ...existing };
     let changed = false;
-    const textFields = ["meaning", "reading", "partOfSpeech", "note", "lang"];
+    const textFields = ["meaning", "reading", "dictReading", "partOfSpeech", "note", "lang"];
     const sameLine = !existing.example || incoming.example === existing.example;
     if (sameLine) textFields.push("example", "exampleTr", "exampleReading", "audioText", "audioVoice");
     for (const f of textFields) {

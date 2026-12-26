@@ -9,6 +9,7 @@
 //   POST /api/ask         short tutor answer about the current dialogue
 //   POST /api/tts         Gemini native-audio TTS -> audio/wav (503 when no key: the browser falls back to Web Speech)
 //   GET/POST /api/config  provider / Gemini model / voice (the key is write-only, never returned or logged)
+//   GET  /api/dictionaries  editions of the optional offline dictionaries (see docs/dictionary-check.md)
 //   GET  /api/network-info  LAN URLs for the second screen (AYN Thor bottom screen, phone, tablet)
 //   POST /api/session, GET /api/events, POST /api/publish, POST /api/command   second-screen pairing + SSE sync
 //   GET  /panel           companion panel page
@@ -23,6 +24,7 @@ const gemini = require("./lib/gemini");
 const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
 const Learning = require("./public/learning.js");
+const { Dictionaries } = require("./lib/dictionary");
 
 const PUBLIC = path.join(__dirname, "public");
 const MIME = {
@@ -291,6 +293,7 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     maxEntries: Number(env.TTS_CACHE_MAX_ENTRIES) || 200,
     maxBytes: Number(env.TTS_CACHE_MAX_BYTES) || 64 * 1024 * 1024,
   });
+  const dictionaries = new Dictionaries({ dir: env.DICTIONARY_DIR !== undefined ? env.DICTIONARY_DIR : path.join(__dirname, ".cache", "dictionaries"), log });
   const ALLOWED = (env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
   let port = Number(env.PORT) || 3000;
 
@@ -506,8 +509,9 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   }
 
   const POST_ROUTES = {
-    "/api/translate": [8e6, handleTranslate],
-    "/api/word": [64e3, handleWord],
+    // Dictionary checks run after the model cache, so a new index applies at once.
+    "/api/translate": [8e6, async (b) => { const out = await handleTranslate(b); return b.learn === true ? dictionaries.annotate(out, b) : out; }],
+    "/api/word": [64e3, async (b) => dictionaries.annotateWord(await handleWord(b), b.sourceLanguage)],
     "/api/ask": [64e3, handleAsk],
     "/api/config": [16e3, async (b) => updateConfig(config, b)],
     "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
@@ -538,6 +542,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
         return send(200, await fn(await readJson(req, limit)));
       }
       if (req.method === "GET" && p === "/api/config") return send(200, publicConfig(config));
+      if (req.method === "GET" && p === "/api/dictionaries") return send(200, await dictionaries.sources());
       if (req.method === "GET" && p === "/api/health") return send(200, { ok: true });
       if (req.method === "GET" && p === "/api/network-info") return send(200, networkInfo(server.boundHost || "0.0.0.0"));
       if (req.method === "GET" && p === "/api/session") {
