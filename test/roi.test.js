@@ -91,32 +91,25 @@ test("an empty crop retries the same full frame once, a full or successful resul
   assert.equal(hit.shot, shot);
 });
 
-test("wait samples only the dialogue area, ignores cursor motion and waits through advancing glyphs", async () => {
-  // Use a deterministic clock so animation sampling is independent of CI scheduling.
-  for (const [mode, expected] of [["arrow", 150], ["printing", 350], ["continuous", 900], ["second press", 50]]) {
-    let time = 0, pending;
-    const frame = { getContext: () => ({ getImageData(x, y, w, h) {
-      assert.deepEqual([x, y, w, h], [0, 99, 240, 61]);
-      const pixels = new Uint32Array(w * h);
-      if (mode === "continuous" || mode === "printing") {
-        pixels.fill(1, 0, (mode === "printing" ? Math.min(time, 200) : time));
-      }
-      if (time % 100) {
-        for (let i = 0; i < 9; i++) pixels.fill(1, w * (40 + i), w * (40 + i) + 5);
-      }
-      return { data: pixels };
-    } }) };
-    const task = Roi.waitForText(frame, { preset: "full" }, {
-      now: () => time, schedule: (callback, ms) => { pending = () => { time += ms; callback(); }; },
-      cancel: () => { pending = null; },
-    });
-    while (pending && time < 1000) {
-      pending();
-      if (mode === "second press") task.finish();
-    }
-    await task.done;
-    assert.equal(time, expected, mode);
+test("M2 stable scenes and repeated cursor blinks settle quickly, second press always wins", async () => {
+  const blink = (time, draw) => { if (time % 100) draw(225, 125, 5, 9); };
+  assert.equal(await waitTime(() => {}), 250);
+  assert.equal(await waitTime(blink), 300);
+  assert.equal(await waitTime(blink, 50), 50);
+  assert.ok(await waitTime((time, draw) => draw(time / 10, 4, 10, 10)) <= 900);
+});
+
+test("M2 small advancing kana at eight or twelve frames per character extend the wait only while printing", async () => {
+  for (const frames of [8, 12]) {
+    const print = (time, draw) => {
+      if (time % 100) draw(225, 125, 5, 9);
+      for (let i = 1; i <= 10 && i * frames * 1000 / 60 <= time; i++) draw(i * 8, 126, 4, 5);
+    };
+    const elapsed = await waitTime(print);
+    assert.ok(elapsed >= 10 * frames * 1000 / 60 + 250 && elapsed < 10 * frames * 1000 / 60 + 301);
+    assert.equal(await waitTime(print, 1050), 1050);
   }
+  assert.equal(await waitTime((time, draw) => draw(0, 60, time / 25, 4)), 2500);
 });
 
 test("wait respects top and custom text areas", async () => {
@@ -129,5 +122,38 @@ test("wait respects top and custom text areas", async () => {
     const task = Roi.waitForText(frame, cfg);
     task.finish();
     await task.done;
+  }
+});
+
+async function waitTime(draw, interrupt = Infinity) {
+  let time = 0, pending;
+  const frame = { getContext: () => ({ getImageData(x, y, w, h) {
+    const data = new Uint32Array(w * h);
+    draw(time, (left, top, width, height) => {
+      for (let j = top; j < top + height; j++) {
+        if (j >= y && j < y + h) data.fill(1, (j - y) * w + left - x, (j - y) * w + left - x + width);
+      }
+    });
+    return { data };
+  } }) };
+  const task = Roi.waitForText(frame, { preset: "full" }, {
+    now: () => time, schedule: (callback, ms) => { pending = () => { time += ms; callback(); }; },
+    cancel: () => { pending = null; },
+  });
+  while (pending) {
+    pending();
+    if (time >= interrupt) task.finish();
+    assert.ok(time <= 3000);
+  }
+  await task.done;
+  return time;
+}
+
+test("M1 Full Screen follows text at the top, middle and bottom", async () => {
+  for (const y of [10, 78, 123]) {
+    const elapsed = await waitTime((time, draw) => {
+      for (let i = 1; i <= 5 && i * 100 <= time; i++) draw(i * 12, y, 9, 10);
+    });
+    assert.ok(elapsed >= 650 && elapsed < 900);
   }
 });

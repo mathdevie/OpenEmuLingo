@@ -75,20 +75,62 @@
     return false;
   }
 
+  // Follow newly painted pixels in horizontal text bands. A cursor reuses
+  // its pixels, while printed glyphs persist and advance along the same row.
+  function printTracker(first, width) {
+    const seen = new Uint8Array(first.length);
+    const erased = new Uint8Array(width);
+    const bands = Array.from({ length: Math.ceil(first.length / width / 16) }, () => ({}));
+    let last = first;
+    return (next) => {
+      let changed = false, advancing = false;
+      for (let row = 0; row < bands.length; row++) {
+        const band = bands[row];
+        const end = Math.min(next.length, (row + 1) * width * 16);
+        erased.fill(0);
+        let fresh = 0, left = width, right = -1, anchor = -1;
+        for (let i = row * width * 16; i < end; i++) {
+          if (last[i] === next[i]) continue;
+          if (seen[i]) {
+            if (next[i] === first[i]) erased[i % width]++;
+            continue;
+          }
+          seen[i] = 1;
+          fresh++;
+          left = Math.min(left, i % width);
+          if (i % width > right) { right = i % width; anchor = i; }
+        }
+        // Ignore noise and broad scene changes. A moving sprite erases
+        // earlier pixels, so it cannot earn a longer printing deadline.
+        if (fresh < 2 || fresh > 16 * 64) continue;
+        let removed = 0;
+        for (let x = Math.max(0, left - 24); x <= Math.min(width - 1, right + 24); x++) removed += erased[x];
+        if (removed >= fresh) continue;
+        changed = true;
+        if (right > band.right && right - band.right <= 48 && next[band.anchor] === band.ink) advancing = true;
+        Object.assign(band, { right, anchor, ink: next[anchor] });
+      }
+      last = next;
+      return { changed, advancing };
+    };
+  }
+
   function waitForText(frame, cfg, { now = () => performance.now(), schedule = setTimeout, cancel = clearTimeout } = {}) {
-    // Full-screen OCR still watches the usual bottom box, keeping sprites out of the comparison.
-    const { x, y, w, h } = resolveRoi(cfg.preset === "full" ? { preset: "bottom" } : cfg);
+    const { x, y, w, h } = resolveRoi(cfg);
     const ctx = frame.getContext("2d");
     const sample = () => new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer);
-    const start = now(), deadline = start + 900;
-    let last = sample(), changed = start, timer, resolve;
+    const track = printTracker(sample(), w);
+    const start = now();
+    let deadline = start + 900, changed = start, timer, resolve;
     const done = new Promise((accept) => { resolve = accept; });
     function finish() { cancel(timer); resolve(); }
     function poll() {
       const time = now();
-      const next = sample();
-      if (textChanged(last, next, w)) { changed = time; last = next; }
-      if (time >= deadline || time - changed >= 150) return finish();
+      const activity = track(sample());
+      if (activity.changed) changed = time;
+      // Renew only on progress. Keep a hard cap even for an endless ticker.
+      if (activity.advancing) deadline = Math.min(start + 2500, Math.max(deadline, time + 350));
+      if (time >= deadline || time - changed >= 250) return finish();
       timer = schedule(poll, Math.min(50, deadline - time));
     }
     timer = schedule(poll, 50);
