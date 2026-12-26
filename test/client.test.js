@@ -342,10 +342,18 @@ test("E3 examples and dictionary forms follow the reading settings", () => {
   assert.deepEqual(shown(ja, { zh: "off", ja: "furigana" }), ["月が出る。", "つきがでる。", "The moon comes out."]);
   assert.deepEqual(shown(ja, { ja: "off" }), ["月が出る。", "The moon comes out."]);
   assert.deepEqual(shown({ text: "Hola." }, {}), ["Hola."]);
-  const detail = { base: "出る", baseKana: "でる" };
-  assert.equal(Lingo.baseForm({ w: "出た" }, detail, { ja: "furigana" }, "from {form}"), "from 出る（でる）");
-  assert.equal(Lingo.baseForm({ w: "出た", b: "出る" }, {}, { ja: "romaji" }, "from {form}"), "from 出る");
-  assert.equal(Lingo.baseForm({ w: "出る" }, detail, {}, "from {form}"), "");
+  const window = { LingoChinese: Chinese, LingoAnki: Anki, Lingo };
+  const form = (lang, word, answer, aids) => {
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "public", "dictionary.js"), "utf8"), { window, document: { documentElement: { lang } } });
+    return window.LingoDictionary.form(Anki.wordView(word, answer), aids);
+  };
+  const answer = { base: "出る", baseKana: "でる" }, known = { form: "出る", grammar: ["-た"] };
+  assert.equal(form("en", { w: "出た" }, answer, { ja: "furigana" }), "from 出る（でる）");
+  assert.equal(form("en", { w: "出た", b: "出る" }, {}, { ja: "romaji" }), "from 出る");
+  assert.equal(form("en", { w: "出る" }, answer, {}), "");
+  // One line: the dictionary decides the form and adds the grammar, the model adds the kana.
+  assert.equal(form("en", { w: "出た", b: "出す", dict: known }, answer, { ja: "furigana" }), "from 出る（でる）, past");
+  assert.equal(form("es", { w: "出た", dict: known }, {}, { ja: "furigana" }), "de 出る, pasado");
 });
 
 test("F2 tone colors are on the reading only, and F1 a word has no meaning unless it is asked for", () => {

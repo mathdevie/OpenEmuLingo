@@ -186,11 +186,10 @@ test("M3 one spelling with two readings gives two answers, on the page and on th
 });
 
 test("M4 cards use kana while Furigana is selected", () => {
-  const { Lingo } = openPage("http://localhost:3000/");
   const word = { w: "川", r: "kawa", k: "かわ", g: "river" };
   const region = { original: "川へ", translation: "To the river", words: [word, { w: "へ", r: "e" }] };
   const entry = { src: "Japanese", dst: "English", data: {} };
-  const card = (w, ja, detail) => Lingo.gameCard(w, region, entry, detail, { aids: { ja } });
+  const card = (w, ja, detail) => Anki.gameCard(w, region, entry, detail, { aids: { ja } });
   assert.deepEqual([card(word, "furigana").reading, card(word, "romaji").reading], ["かわ", "kawa"]);
   assert.match(card(word, "furigana").exampleReading, /かわ/);
   assert.doesNotMatch(card(word, "furigana").exampleReading, /[a-z]/);

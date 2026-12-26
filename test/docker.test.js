@@ -7,6 +7,7 @@ const os = require("os");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 const { startApp, postJSON } = require("./helpers");
+const { tempDir, buildChinese } = require("./dictionary-fixtures");
 
 const ROOT = path.join(__dirname, "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
@@ -27,11 +28,12 @@ test("image runs as a non-root user, has a health check and installs nothing fro
   assert.equal(pkg.devDependencies, undefined);
 });
 
-test("compose restarts the server and keeps one volume mounted over the voice cache", () => {
+test("compose restarts the server, keeps the voice cache and mounts the dictionaries read-only", () => {
   const yaml = read("compose.yaml");
   assert.match(yaml, /^ {4}restart: unless-stopped$/m);
   assert.match(yaml, /^ {4}env_file: \.env$/m);
-  assert.deepEqual(yaml.match(/^ {6}- \w+:\/.*$/gm), ["      - data:/data"]);
+  assert.deepEqual(yaml.match(/^ {6}- [\w./]+:\/.*$/gm), ["      - data:/data", "      - ./.cache/dictionaries:/dictionaries:ro"]);
+  assert.match(yaml, /^ {6}DICTIONARY_DIR: \/dictionaries$/m);
   assert.ok(imageEnv.TTS_CACHE_DIR.startsWith("/data/"));
 });
 
@@ -65,13 +67,13 @@ const freePort = () => new Promise((resolve) => {
 });
 
 // One "container": a fresh copy of the image files, plus a data directory that outlives it.
-async function runImage(tmp, name, data) {
+async function runImage(tmp, name, data, dictionaries) {
   const app = path.join(tmp, name);
   for (const f of copied) fs.cpSync(path.join(ROOT, f), path.join(app, f), { recursive: true });
   const port = await freePort();
   const child = spawn(process.execPath, ["-r", path.join(tmp, "mock.js"), "server.js"], {
     cwd: app,
-    env: { ...imageEnv, TTS_CACHE_DIR: path.join(data, "tts"), HOST: "127.0.0.1", PORT: String(port), GEMINI_API_KEY: KEY },
+    env: { ...imageEnv, TTS_CACHE_DIR: path.join(data, "tts"), DICTIONARY_DIR: dictionaries, HOST: "127.0.0.1", PORT: String(port), GEMINI_API_KEY: KEY },
   });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
@@ -97,9 +99,11 @@ test("image files alone serve the app, keep voice audio across an update and nev
   };`);
   const running = [];
   try {
-    const one = await runImage(tmp, "v1", data);
+    const one = await runImage(tmp, "v1", data, path.join(tmp, "no-such-folder"));
     running.push(one);
     for (const p of ["/", "/panel", "/app.js", "/resources/bios.bin"]) assert.equal((await fetch(one.base + p)).status, 200, p);
+    const editions = async (s) => (await fetch(s.base + "/api/dictionaries")).json();
+    assert.deepEqual(await editions(one), {}, "starts without dictionaries");
     const cfg = await (await fetch(one.base + "/api/config")).text();
     assert.match(cfg, /"provider":"gemini"/);
     assert.match(cfg, /"keySource":"env"/);
@@ -107,14 +111,22 @@ test("image files alone serve the app, keep voice audio across an update and nev
     const failed = await postJSON(one.base, "/api/translate", { imageBase64: "AAAA" });
     assert.equal(failed.status, 502);
     assert.ok(!failed.text.includes(KEY));
-    const speak = (s) => fetch(s.base + "/api/tts", { method: "POST", body: JSON.stringify({ text: "Hello" }) });
+    const speak = (s) => fetch(s.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "Hello" }) });
     assert.equal((await speak(one)).headers.get("x-tts-cache"), "miss");
     await one.stop();
 
-    const two = await runImage(tmp, "v2", data);
+    // The mount is read-only: the server must not write there.
+    const mounted = tempDir();
+    buildChinese(mounted);
+    fs.chmodSync(mounted, 0o555);
+    const two = await runImage(tmp, "v2", data, mounted);
     running.push(two);
     assert.equal((await speak(two)).headers.get("x-tts-cache"), "hit");
+    assert.deepEqual(Object.keys(await editions(two)), ["zh"]);
+    assert.equal((await postJSON(two.base, "/api/word", { word: "天气", sourceLanguage: "Chinese (Simplified)" })).status, 502);
     await two.stop();
+    fs.chmodSync(mounted, 0o755);
+    fs.rmSync(mounted, { recursive: true });
     assert.match(one.log(), /mock failure/);
     for (const s of running) assert.ok(!s.log().includes(KEY));
   } finally {

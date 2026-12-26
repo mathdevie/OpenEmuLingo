@@ -25,6 +25,7 @@
 {"@context":"https://schema.org","@type":"WebApplication","name":"OpenEmuLingo","alternateName":"OpenEmuLingo - GBA Text Translator","url":"https://darkxex.github.io/OpenEmuLingo/","description":"Free and open source Game Boy Advance emulator that translates game text with local AI. Play GBA games in your browser, translate the screen with Ollama and Gemma, and learn the language with word meanings, examples and Anki export.","applicationCategory":"GameApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://www.gnu.org/licenses/gpl-3.0.html","inLanguage":["en","es"],"codeRepository":"https://github.com/darkxex/OpenEmuLingo"}
 </script>
 <link rel="stylesheet" href="style.css?v=__V__">
+<link rel="stylesheet" href="dictionary.css?v=__V__">
 <!-- Núcleo del emulador (gbajs, BSD-2) -->
 <script src="js/util.js?v=__V__"></script>
 <script src="js/core.js?v=__V__"></script>
@@ -231,6 +232,7 @@
           <button id="dlsave" class="btn" data-i18n="downloadSav"></button>
           <button id="restart" class="btn" data-i18n="startOver"></button>
         </div>
+        <details class="sect" data-sources hidden><summary data-i18n="sources"></summary></details>
         <p class="hint"><a class="link" href="https://github.com/darkxex/OpenEmuLingo" target="_blank" rel="noopener" data-i18n="sourceCode"></a></p>
       </div>
     </div>
@@ -313,6 +315,7 @@
 <script src="anki.js?v=__V__"></script>
 <script src="saves.js?v=__V__"></script>
 <script src="backup.js?v=__V__"></script>
+<script src="dictionary.js?v=__V__"></script>
 <script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>

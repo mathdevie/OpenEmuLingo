@@ -302,35 +302,6 @@
     return w.r || "";
   }
 
-  // The reading a card keeps: pinyin, or kana while Furigana is selected.
-  function cardReading(w, aids = {}) {
-    if (w.n) return pinyin(w).r;
-    if (aids.ja !== "furigana") return w.r || w.k || "";
-    if (w.k) return w.k;
-    if (!KANA.test(w.w || "") || C.hanChars(w.w).length) return w.r || "";
-    const spoken = { "は": "わ", "へ": "え", "を": "お" }[w.w];
-    return spoken && /^(?:wa|e|o)$/.test(C.particleReading(w) || "") ? spoken : w.w;
-  }
-  function gameCard(w, region, entry, detail = {}, { aids, history } = {}) {
-    const furigana = aids?.ja === "furigana";
-    // A sentence keeps its spelling (は), a single particle shows its sound (わ).
-    const token = (x) => ({ ...x, r: furigana && !x.n && (x.k || KANA.test(x.w || "")) ? x.k || x.w : cardReading(x, aids) });
-    const words = region.words || [];
-    const plain = furigana && !words.some((x) => C.hanChars(x.w).length) && words.some((x) => KANA.test(x.w || ""));
-    // Kanji without furigana in the line: the lookup may know its kana.
-    const kana = furigana && !w.k && C.hanChars(w.w || w.term).length && detail.kana;
-    return root.LingoAnki.gameCard({ ...w, r: kana || cardReading(w, aids) },
-      { ...region, words: plain ? [] : words.map(token) }, entry, detail, history);
-  }
-
-  // "from 出る（でる）" when the line has another form of the word.
-  function baseForm(w, detail, aids = {}, label) {
-    const base = w.b || detail.base;
-    if (!base || base === w.w) return "";
-    const kana = aids.ja === "furigana" && base === detail.base && detail.baseKana;
-    return label.replace("{form}", base + (kana ? `（${kana}）` : ""));
-  }
-
   // An example with its pinyin, zhuyin or kana. A tap on the sentence reads it aloud.
   function exampleRow(ex, aids = {}, onListen, label) {
     const chinese = C.looksChinese(ex.text);
@@ -494,6 +465,7 @@
     const g = gloss ? el("span", "g", w.g || "\u00a0") : null;
     if (layout === "stack") { if (rd) b.append(rd); b.append(face); if (g) b.append(g); }
     else { if (g) b.append(g); b.append(face); if (rd) b.append(rd); }
+    if (reading) root.LingoDictionary?.mark(b, word);
     if (onClick) b.addEventListener("click", () => onClick(word, b));
     return b;
   }
@@ -683,5 +655,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, baseForm, exampleRow, wordMore, noteBox, padFocus, lookupWord, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, exampleRow, wordMore, noteBox, padFocus, lookupWord, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

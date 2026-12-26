@@ -18,7 +18,7 @@
       acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
       zipExported: "Words exported: {n}", vocabEmpty: "Tap a word, then Save.", normal: "Normal",
       textSize: "Text size", pairCode: "Code", close: "Close", off: "Off", lookingUp: "Looking up…",
-      also: "Also: ", baseForm: "from {form}", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
+      also: "Also: ", sources: "Dictionaries", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
       pairIntro: "Enter the code from the main screen: Menu → Second screen.", connect: "Connect",
       badCode: "This code is not active.", tooMany: "Too many wrong codes. Wait one minute.",
       offline: "No connection.", connecting: "Connecting…", mainOffline: "Main screen offline",
@@ -41,7 +41,7 @@
       acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
       zipExported: "Palabras exportadas: {n}", vocabEmpty: "Toca una palabra y luego Guardar.", normal: "Normal",
       textSize: "Tamaño de texto", pairCode: "Código", close: "Cerrar", off: "No", lookingUp: "Buscando…",
-      also: "También: ", baseForm: "de {form}", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
+      also: "También: ", sources: "Diccionarios", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
       pairTitle: "Conectar", pairIntro: "Escribe el código de la pantalla principal: Menú → Segunda pantalla.",
       connect: "Conectar", badCode: "Este código no está activo.",
       tooMany: "Demasiados códigos incorrectos. Espera un minuto.", offline: "Sin conexión.",
@@ -236,7 +236,7 @@
   // ---- voice (local playback: the device you're touching; or ask the main tab)
   let cfg = null;
   function loadConfig() {
-    return fetch(API + "/api/config").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) cfg = j; }).catch(() => {});
+    return fetch(API + "/api/config").then((r) => (r.ok ? r.json() : null)).then((j) => { if (j) cfg = j; }).catch(() => {}).then(LingoDictionary.sources);
   }
   loadConfig();
   function showBilling(error) {
@@ -326,7 +326,7 @@
     const button = Lingo.wordButton(w, { ...marks, aids: shownAids(), gloss: pp.gloss, layout: "stack",
       onClick: (_, b) => openWord(w, r, e, b) });
     // Preserve the selected reading across state updates, even for homographs.
-    if (selected?.example === r.original && LingoAnki.cardKey({ term: w.w, reading: Lingo.cardReading(w, aids()) }) === LingoAnki.cardKey(selected)) {
+    if (selected?.example === r.original && LingoAnki.cardKey({ term: w.w, reading: LingoAnki.cardReading(LingoAnki.wordView(w), aids()) }) === LingoAnki.cardKey(selected)) {
       button.classList.add("sel");
     }
     return button;
@@ -420,7 +420,8 @@
       }
       const main = el("div", "vmain");
       main.append(el("b", null, v.term));
-      if (v.reading && v.reading !== v.term) main.append(el("span", "rd", " " + v.reading));
+      const reading = LingoDictionary.savedReading(v);
+      if (reading) main.append(el("span", "rd", " " + reading));
       main.append(el("div", "vm", v.meaning || ""));
       if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
       if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -479,11 +480,6 @@
 
   // ---- word detail
   let wordReq = 0;
-  // The reading of the tapped word, in the chosen script. The lookup only fills a gap.
-  function shownReading(w, d) {
-    const own = w.n || !d?.readingNumbered ? w : { w: d.word, r: d.reading, n: d.readingNumbered };
-    return (own.n && Lingo.readingFor(own, aids())) || (selected.reading !== w.w ? selected.reading : "");
-  }
   function closeWord() {
     wordReq++;
     selected = null;
@@ -500,7 +496,13 @@
     document.querySelectorAll(".w.sel").forEach((b) => b.classList.remove("sel"));
     if (btn) btn.classList.add("sel");
     const wl = entryLang(e);
-    selected = Lingo.gameCard(w, r, e, {}, { aids: aids() });
+    let view;
+    const show = (d) => {
+      view = LingoAnki.wordView(w, d);
+      selected = LingoAnki.gameCard(w, r, e, d, { aids: aids() });
+    };
+    show();
+    const incomplete = !selected.reading || selected.localReading;
     updateSaveBtn();
     const panel = $("pword");
     panel.hidden = false;
@@ -510,11 +512,12 @@
     const close = iconButton("close", t("close"), closeWord);
     const save = el("button", "btn save");
     save.addEventListener("click", toggleSelected);
-    const meta = el("span", "wp-meta", shownReading(w));
+    const meta = el("span", "wp-meta", LingoDictionary.reading(view, aids()));
     const meaning = el("span", "wp-meaning", selected.meaning || "");
     head.append(el("b", "wp-word", w.w), meta, meaning, save, listen, close);
     const body = el("div", "wp-body", t("lookingUp"));
     panel.append(head, body);
+    LingoDictionary.show(head, view, aids());
     updateSaveBtn();
     panel.scrollTop = 0;
     panel.scrollIntoView({ block: "nearest" });
@@ -522,16 +525,19 @@
       const d = await Lingo.lookupWord(w, r, wl, e.dst);
       if (id !== wordReq) return;
       body.replaceChildren();
-      selected = Lingo.gameCard(w, r, e, d, { aids: aids() });
+      show(d);
       updateSaveBtn();
-      meta.textContent = shownReading(w, d);
+      LingoDictionary.show(head, view, aids());
+      // The main tab has the saved cards, and decides. No message if it is away: nothing was asked.
+      if (incomplete) postJSON("/api/command", { code, action: "correctWord", data: selected }).catch(() => {});
+      meta.textContent = LingoDictionary.reading(view, aids());
       meaning.textContent = selected.meaning || "";
       // A long answer goes below the short meaning, so Save stays beside the word.
       if (selected.meaning?.length > 60 && w.g && w.g !== selected.meaning) {
         body.append(el("div", "wp-detail", selected.meaning));
         meaning.textContent = w.g;
       }
-      const kind = [d.partOfSpeech, Lingo.baseForm(w, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
+      const kind = [d.partOfSpeech, LingoDictionary.form(view, aids())].filter(Boolean).join(" · ");
       if (kind) body.append(el("div", "wp-other", kind));
       Lingo.wordMore(body, d, { t, row: (ex) => Lingo.exampleRow(ex, aids(), () => speaker.say(ex.text, wl), t("listen")) });
       panel.scrollIntoView({ block: "nearest" });

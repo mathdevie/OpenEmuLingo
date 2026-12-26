@@ -188,6 +188,8 @@
     return result.replace(/ī/g, "ii").replace(/m(?=[bmp])/g, "n");
   }
 
+  const HAN = /\p{Script=Han}/u, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
   function cardKey(card) {
     const term = String(card.term || card.w || "").normalize("NFC").trim().toLowerCase();
     let reading = readingKey(card.reading || card.r || card.k);
@@ -218,23 +220,61 @@
     return [...changed.values(), ...out];
   }
 
+  // The one choice between the word of the line and the answer of the lookup. Both screens and Anki use it.
+  // The line comes first. The lookup fills a missing reading, or replaces pinyin from the dictionary.
+  function wordView(word, answer) {
+    const w = word.w || word.term || "";
+    const text = (v) => (typeof v === "string" ? v : "");
+    const about = answer && (!answer.word || answer.word === w) ? answer : {};
+    const own = !word.local && (word.r || word.reading || word.k);
+    const from = !own && about.reading ? about : word;
+    const dict = from.dict && typeof from.dict === "object" ? from.dict : {};
+    // The dictionary knows the form of the word. Without it, the model says one.
+    const formed = [word.dict, answer?.dict].find((d) => text(d?.form));
+    const form = formed?.form || text(word.b) || text(answer?.base);
+    const view = { w, r: text(from.r) || text(from.reading), k: text(from.k) || text(about.kana), n: text(from.n) || text(from.readingNumbered),
+      local: from === word && !!word.local, form: form === w ? "" : form, formKana: form === answer?.base ? text(answer.baseKana) : "",
+      grammar: Array.isArray(formed?.grammar) ? formed.grammar : [],
+      readings: Array.isArray(dict.readings) ? dict.readings.filter((r) => typeof r === "string" && r) : [] };
+    // The field that the dictionary disputes: pinyin or romaji (r), or kana (k).
+    view.field = view.k && (dict.field === "k" || !view.r) ? "k" : "r";
+    return view;
+  }
+
+  // The reading that a card keeps: pinyin, or kana while Furigana is selected.
+  function cardReading(view, aids) {
+    if (view.n || aids?.ja !== "furigana") return view.r || view.k;
+    if (view.k) return view.k;
+    if (!KANA.test(view.w) || HAN.test(view.w)) return view.r;
+    return (/^(?:wa|e|o)$/.test(view.r) && { "は": "わ", "へ": "え", "を": "お" }[view.w]) || view.w;
+  }
+
+  // If the disputed field is not the one on the card, show both sides of it.
+  function disputed(view) {
+    const listed = view.readings.join(" / ");
+    return listed && view.field !== (view.r ? "r" : "k") ? `${view[view.field]} ≠ ${listed}` : listed;
+  }
+
   // The lookup explains the word. Only the captured region supplies the example and its media.
-  function gameCard(word, region, entry, detail = {}, history = []) {
+  function gameCard(word, region, entry, detail = {}, { aids, history = [] } = {}) {
     const sourceAt = word.sourceAt ?? entry.at;
     const source = sourceAt === entry.at ? entry : history.find((e) => e.at === sourceAt);
-    const term = word.w || word.term;
-    const tokens = region.words || [];
-    const exampleReading = tokens.some((w) => w.r || w.k)
-      ? tokens.map((w) => w.r || w.k || w.w).join(" ") : "";
+    const view = wordView(word, detail);
+    const views = (region.words || []).map((w) => (w === word ? view : wordView(w)));
+    // A sentence keeps its spelling (は), a single particle shows its sound (わ).
+    const inLine = (v) => (aids?.ja === "furigana" && !v.n && KANA.test(v.w) && !v.k ? v.w : cardReading(v, aids) || v.w) + (disputed(v) && ` (≠ ${disputed(v)})`);
+    const exampleReading = views.map(inLine).join(" ");
     return {
-      term, meaning: detail.meaning || word.g || word.meaning || "",
-      reading: word.r || word.reading || word.k || detail.reading || "",
+      term: view.w, meaning: detail.meaning || word.g || word.meaning || "",
+      reading: cardReading(view, aids), localReading: view.local,
+      dictReading: disputed(view), dictForm: view.form,
       partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
-      example: region.original, exampleTr: region.translation, exampleReading,
+      example: region.original, exampleTr: region.translation,
+      exampleReading: exampleReading === views.map((v) => v.w).join(" ") ? "" : exampleReading,
       note: detail.note || region.note || "",
       lang: entry.src === "auto" ? entry.data.detectedLanguage : entry.src,
       entryAt: sourceAt, screenshot: source?.thumb || "",
-      audioText: region.original || term, audioVoice: entry.audioVoice || "",
+      audioText: region.original || view.w, audioVoice: entry.audioVoice || "",
     };
   }
 
@@ -252,12 +292,31 @@
       at: Number(v.at) || Date.now(),
     };
     if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
+    if (v.dictReading) card.dictReading = cleanStr(v.dictReading, 120);
+    if (v.dictForm) card.dictForm = cleanStr(v.dictForm, 120);
+    if (v.localReading === true && card.reading) card.localReading = true;
     const thumb = validThumb(v.screenshot);
     if (thumb) card.screenshot = thumb;
     if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
     if (v.audioVoice) card.audioVoice = cleanStr(v.audioVoice, 60);
     return card;
   }
+
+  // A later lookup corrects the saved card of the same line if its pinyin was missing or local.
+  // Returns the new list, or null when there is nothing to correct.
+  function correctCard(cards, item) {
+    if (!item?.reading || item.localReading) return null;
+    const at = cards.findIndex((v) => v.term === item.term && v.example === item.example && (v.localReading || !v.reading));
+    if (at < 0 || cards.some((v, i) => i !== at && cardKey(v) === cardKey(item))) return null;
+    const { localReading, dictReading, ...card } = cards[at];
+    return cards.map((v, i) => (i === at ? normalizeCard({ ...card, reading: item.reading, dictReading: item.dictReading,
+      dictForm: item.dictForm || card.dictForm, exampleReading: item.exampleReading || card.exampleReading }) : v));
+  }
+
+  // A disputed reading always travels with the dictionary's one.
+  const fullReading = (v, label = "dictionary") => (v.reading === v.term ? "" : v.reading || "") + (v.dictReading ? ` (${label}: ${v.dictReading})` : "");
+
+  const formNote = (v) => (v.dictForm ? `${v.term} → ${v.dictForm}` : "");
 
   // Enforces thumbnail storage budgets while preserving EVERY saved text card (including legacy lists >200 items).
   function capVocab(list, { maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
@@ -375,9 +434,9 @@
   function formatPlainTsv(cards) {
     const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
     return (Array.isArray(cards) ? cards : []).map((v) => {
-      let front = f((v.term || "") + (v.reading && v.reading !== v.term ? " (" + v.reading + ")" : ""));
+      let front = f((v.term || "") + (fullReading(v) && " (" + fullReading(v) + ")"));
       if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
-      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
+      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.dictForm ? " (" + formNote(v) + ")" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
       return [front, back].join("\t");
     }).join("\n");
   }
@@ -402,11 +461,11 @@
       if (expr.startsWith("#")) expr = "&#35;" + expr.slice(1);
       lines.push([
         expr,
-        tsvCell(v.reading),
+        tsvCell(fullReading(v)),
         tsvCell(meaning),
         tsvCell(v.example) + (v.exampleReading ? "<br>" + tsvCell(v.exampleReading) : ""),
         tsvCell(v.exampleTr),
-        tsvCell(v.note),
+        tsvCell([formNote(v), v.note].filter(Boolean).join("\n")),
         imgTag,
         audioTag,
       ].join("\t"));
@@ -463,7 +522,7 @@
   function buildAnkiConnectNote(raw, { deck = DEFAULT_DECK, model = DEFAULT_MODEL, image = "", audio = "" } = {}) {
     const v = normalizeCard(raw);
     const frontParts = [`<b>${escapeHtml(v.term)}</b>`];
-    if (v.reading && v.reading !== v.term) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
+    if (fullReading(v)) frontParts.push(`<div class="reading">${escapeHtml(fullReading(v))}</div>`);
     if (v.example) frontParts.push(`<div class="sentence">${escapeHtml(v.example)}</div>`);
     if (v.exampleReading) frontParts.push(`<div class="reading">${escapeHtml(v.exampleReading)}</div>`);
     if (image) frontParts.push(`<div><img src="${escapeHtml(image)}"></div>`);
@@ -473,6 +532,7 @@
     if (v.meaning || v.partOfSpeech) {
       backParts.push(`<div>${escapeHtml(v.meaning)}${v.partOfSpeech ? ` <i>[${escapeHtml(v.partOfSpeech)}]</i>` : ""}</div>`);
     }
+    if (v.dictForm) backParts.push(`<div>${escapeHtml(formNote(v))}</div>`);
     if (v.exampleTr) backParts.push(`<div class="translation">${escapeHtml(v.exampleTr)}</div>`);
     if (v.note) backParts.push(`<div class="note">${escapeHtml(v.note)}</div>`);
 
@@ -571,7 +631,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, gameCard, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, readingKey, wordView, cardReading, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

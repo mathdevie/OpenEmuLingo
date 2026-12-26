@@ -30,7 +30,7 @@ const I18N = {
     stepInstallBtn: "Download Ollama", stepPull: "Download the model (a few GB):",
     stepServe: "Start the server in the project folder:", stepServeNote: "Keep it running while you play.",
     stepStartOllama: "Open the Ollama app, or run:", copy: "Copy", copied: "Copied", tryAgain: "Try again",
-    vocabTitle: "Words", sourceCode: "Source code", clear: "Delete all", "lang.auto": "Auto",
+    vocabTitle: "Words", sourceCode: "Source code", sources: "Dictionaries", clear: "Delete all", "lang.auto": "Auto",
     "lang.Japanese": "Japanese", "lang.English": "English", "lang.Spanish": "Spanish", "lang.French": "French",
     "lang.German": "German", "lang.Italian": "Italian", "lang.Portuguese": "Portuguese", "lang.Korean": "Korean",
     "lang.Chinese (Simplified)": "Chinese (Simplified)", "lang.Chinese (Traditional)": "Chinese (Traditional)",
@@ -43,7 +43,7 @@ const I18N = {
     checking: "Checking…", checkFailed: "Check failed. {reason}", tryStrong: "Use check model",
     translating: "Translating…", vocabEmpty: "Tap a word, then Save.", noWordsSaved: "No words yet.",
     confirmClear: "Delete all {n} words?", remove: "Remove", listen: "Listen", close: "Close",
-    lookingUp: "Looking up…", also: "Also: ", baseForm: "from {form}", saveVocab: "Save", saved: "Saved",
+    lookingUp: "Looking up…", also: "Also: ", saveVocab: "Save", saved: "Saved",
     delTitle: "Delete line", sidePanel: "Side panel", show: "Show", secondScreen: "Second screen",
     secondScreenHint: "Open this address on the other screen:", pairCode: "Code", newCode: "New code",
     openPanelHere: "Open in a new tab", panelOn: "connected", serverOffline: "offline", gamepad: "Gamepad",
@@ -102,7 +102,7 @@ const I18N = {
     stepInstallBtn: "Descargar Ollama", stepPull: "Descarga el modelo (unos GB):",
     stepServe: "Inicia el servidor en la carpeta del proyecto:", stepServeNote: "Déjalo abierto mientras juegas.",
     stepStartOllama: "Abre la app de Ollama o ejecuta:", copy: "Copiar", copied: "Copiado", tryAgain: "Reintentar",
-    vocabTitle: "Palabras", sourceCode: "Código fuente", clear: "Borrar todo", "lang.auto": "Auto",
+    vocabTitle: "Palabras", sourceCode: "Código fuente", sources: "Diccionarios", clear: "Borrar todo", "lang.auto": "Auto",
     "lang.Japanese": "Japonés", "lang.English": "Inglés", "lang.Spanish": "Español", "lang.French": "Francés",
     "lang.German": "Alemán", "lang.Italian": "Italiano", "lang.Portuguese": "Portugués", "lang.Korean": "Coreano",
     "lang.Chinese (Simplified)": "Chino (simplificado)", "lang.Chinese (Traditional)": "Chino (tradicional)",
@@ -116,7 +116,7 @@ const I18N = {
     checkFailed: "Falló la revisión. {reason}", tryStrong: "Usar modelo de revisión", translating: "Traduciendo…",
     vocabEmpty: "Toca una palabra y luego Guardar.", noWordsSaved: "Aún no hay palabras.",
     confirmClear: "¿Borrar las {n} palabras?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
-    lookingUp: "Buscando…", also: "También: ", baseForm: "de {form}", saveVocab: "Guardar", saved: "Guardada",
+    lookingUp: "Buscando…", also: "También: ", saveVocab: "Guardar", saved: "Guardada",
     delTitle: "Borrar línea", sidePanel: "Panel lateral", show: "Mostrar", secondScreen: "Segunda pantalla",
     secondScreenHint: "Abre esta dirección en la otra pantalla:", pairCode: "Código", newCode: "Nuevo código",
     openPanelHere: "Abrir en otra pestaña", panelOn: "conectada", serverOffline: "sin conexión", gamepad: "Mando",
@@ -1138,6 +1138,9 @@ function markSaved() {
     b.textContent = on ? t("saved") : t("saveVocab");
   }
 }
+function correctSaved(item) {
+  if (LingoAnki.correctCard(vocab, item)) changeVocab((list) => LingoAnki.correctCard(list, item) || list, "correct " + LingoAnki.cardKey(item));
+}
 function renderVocab() {
   $("vocabn").textContent = vocab.length || "";
   document.querySelector("#vocabbox .vocabtools").hidden = $("ankicfg").hidden = !vocab.length;
@@ -1154,7 +1157,8 @@ function renderVocab() {
     }
     const main = el("div", "vmain");
     main.append(el("b", null, v.term));
-    if (v.reading && v.reading !== v.term) main.append(el("span", "rd", " " + v.reading));
+    const reading = LingoDictionary.savedReading(v);
+    if (reading) main.append(el("span", "rd", " " + reading));
     main.append(el("div", "vm", v.meaning || ""));
     if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
     if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -1248,27 +1252,29 @@ async function openWord(token, r, e, btn) {
   const head = el("div", "wp-head");
   const listen = iconButton("voice", t("listen"), () => say(word, lang));
   const close = iconButton("close", t("close"), closeWord);
-  const card = (detail) => Lingo.gameCard(token, r, e, detail, { aids: aids(), history: entries });
-  let item = card({});
   const save = el("button", "btn save");
-  const refresh = () => {
+  let item, view;
+  const show = (d) => {
+    view = LingoAnki.wordView(token, d);
+    item = LingoAnki.gameCard(token, r, e, d, { aids: aids(), history: entries });
     save.dataset.cardKey = LingoAnki.cardKey(item);
     save.textContent = isSaved(item) ? t("saved") : t("saveVocab");
+    LingoDictionary.show(head, view, aids());
   };
-  refresh();
   save.addEventListener("click", () => toggleVocab(item));
   head.append(el("b", "wp-word", word), save, listen, close);
   const body = el("div", "wp-body", t("lookingUp"));
   panel.append(head, body);
+  show();
   panel.scrollTop = 0;
   head.scrollIntoView({ block: "nearest" });
   try {
     const d = await fetchWord(token, r, e);
     if (id !== wordReq) return; // el usuario ya tocó otra palabra
     body.replaceChildren();
-    item = card(d);
-    refresh();
-    const meta = [item.reading, d.partOfSpeech, Lingo.baseForm(token, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
+    show(d);
+    correctSaved(item);
+    const meta = [LingoDictionary.reading(view, aids()), d.partOfSpeech, LingoDictionary.form(view, aids())].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
     Lingo.wordMore(body, d, { t, row: (ex) => Lingo.exampleRow(ex, aids(), () => say(ex.text, lang), t("listen")) });
@@ -1764,6 +1770,7 @@ async function loadConfig() {
   } catch { serverCfg = null; }
   renderConfig();
   publishState();
+  LingoDictionary.sources();
 }
 async function saveConfig(patch) {
   try {
@@ -1912,6 +1919,8 @@ function onCommand(cmd) {
     const match = entries.find((x) => x.at === d.entryAt);
     toggleVocab({ ...d, screenshot: match?.thumb || "", audioText: d.example || d.term, audioVoice: match?.audioVoice || "" });
     renderEntry();
+  } else if (cmd.action === "correctWord" && d.term) {
+    correctSaved(d);
   } else if (cmd.action === "removeWord" && d.term && isSaved(d)) {
     toggleVocab(d);
     renderEntry();

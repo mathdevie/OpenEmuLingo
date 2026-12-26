@@ -38,7 +38,8 @@
       if (!match || region.kind !== match.kind || region.original !== match.original || !region.original) return region;
       const enriched = { ...region };
       for (const field of ["words", "vocab"]) {
-        if (!region[field]?.length && match[field]?.length) enriched[field] = match[field];
+        // Pinyin from the offline dictionary has no meanings, so it is no word help.
+        if (!region[field]?.some((w) => !w.local) && match[field]?.length) enriched[field] = match[field];
       }
       if (!region.tw?.length && region.translation === match.translation && match.tw?.length) enriched.tw = match.tw;
       return enriched;

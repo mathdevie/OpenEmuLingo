@@ -64,7 +64,7 @@ You need [Docker](https://docs.docker.com/get-started/get-docker/) and a
 | Stop | `docker compose down` |
 
 - **Data:** the Docker volume keeps the voice audio. Game saves, saved words and settings are in the browser of
-  each device. Use **Menu → Backup & restore** to copy them.
+  each device. Use **Menu → More → Backup** to copy them.
 - **Key:** `.env` is not in git, the image or the server log. `docker inspect` and `docker compose config` do
   show the key, so do not share their output.
 - **Access:** the server has no password. Anyone on your network can use it, and your key pays for it.
@@ -323,7 +323,7 @@ If the game is open in two tabs, the panel follows the one you used last.
   describes the earlier sample. Browser tests with mock answers verify UI behavior. They cannot
   establish live recognition accuracy or physical Thor performance.
 
-See the [dictionary design note](docs/dictionary-check.md) for a proposed local reading check.
+Optional: you can install an [offline dictionary check](docs/dictionary-check.md#install-and-update). A word gets `≠` only when the dictionary disagrees with the reading. For Japanese, it also finds the dictionary form.
 
 ### Captures and second checks
 
@@ -522,6 +522,7 @@ Environment variables, all optional:
 | `GEMINI_CHECK_MODEL` | `gemini-3.8-flash` | Gemini model for manual checks |
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Gemini model for `/api/tts` (`gemini-3.8-flash-tts` also available) |
 | `GEMINI_TTS_VOICE` | `Kore` | Default Gemini voice (e.g. `Puck`, `Charon`, `Aoede`) |
+| `DICTIONARY_DIR` | `.cache/dictionaries` | Folder of the optional [dictionary indexes](docs/dictionary-check.md) (set empty to switch the check off) |
 | `TTS_CACHE_DIR` | `.cache/tts` | Bounded persistent disk cache for synthesized TTS audio (set empty or `none` to disable disk writes) |
 | `TTS_CACHE_MAX_ENTRIES` | `200` | Maximum number of cached TTS audio files on disk before oldest eviction |
 | `TTS_CACHE_MAX_BYTES` | `67108864` | Maximum total bytes (64 MiB) for the disk TTS cache before oldest eviction |
@@ -590,7 +591,8 @@ games as arguments. Each supplied game runs in both screen assignments at scales
 provider and a virtual gamepad. The synthetic run also checks short and long Chinese and Japanese
 lines at all three text sizes, including reloads, wrapping and word lookups, and that every control can be reached
 with a gamepad alone. The script runs locally
-and does not save captures.
+and does not save captures. `node scripts/check-dictionary.cjs` does the same for the dictionary marker,
+the word card and the credits.
 
 ### Verified vs. Untested
 
@@ -611,11 +613,13 @@ server.js            Static server + API (translate, word, ask, tts, config, net
 lib/gemini.js        Gemini API calls (generateContent, native-audio TTS)
 lib/wav.js           PCM -> WAV for Gemini TTS (passes RIFF WAV intact)
 lib/tts-cache.js     Bounded persistent disk + memory TTS audio cache
+lib/dictionary/      Optional offline reading check (docs/dictionary-check.md)
 lib/sessions.js      Pairing codes + Server-Sent Events between the main tab and /panel
 public/app.js        UI, translation client, learning mode, save states, speed loop, settings
 public/panel.*       Second-screen companion panel (/panel)
 public/gamepad.js    Gamepad API mapping (Nintendo/Xbox layouts, stick, L2/R2 axis fallback, hotkeys)
 public/chinese.js    Pinyin tone marks/numbers, tone colors, Zhuyin
+public/dictionary.*  Marker and card line when the dictionary disagrees, Sources view
 public/roi.js        Textbox sampling, wait and crop presets (240x160 GBA frame)
 public/learning.js   Bounded dialogue context and two-page sentence checks
 public/pacer.js      120 Hz-safe GBA frame pacer (59.73 fps) & multi-resume lifecycle state
@@ -635,5 +639,13 @@ Dockerfile, compose.yaml, .env.example   Docker setup
 - OpenEmuLingo is released under the GPL-3.0 license (see `LICENSE`).
 - Emulator core: [gbajs](https://github.com/endrift/gbajs) by Jeffrey Pfau, BSD-2-Clause
   (see `public/js/GBAJS-LICENSE.txt`).
+- Optional dictionary data, downloaded by you and not part of this repository:
+  [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) by its contributors, published by
+  MDBG, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and
+  [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of James
+  William Breen and the Electronic Dictionary Research and Development Group, used under the
+  [Group's licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0).
+- Japanese word forms: rules from [Yomitan](https://github.com/yomidevs/yomitan) by the Yomitan Authors,
+  GPL-3.0-or-later, modified (see `lib/dictionary/yomitan`).
 - Not affiliated with Emulingo. This is an independent project with its own code.
 - Please only play games you own.
