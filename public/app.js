@@ -71,6 +71,11 @@ const I18N = {
     roiTitle: "Textbox crop (ROI)", roiPreset: "Capture area", roiFull: "Full Screen", roiBottom: "Bottom Dialog", roiTop: "Top Dialog", roiCustom: "Custom", roiReset: "Reset",
     roiHint: "Crop the 240×160 GBA frame to the dialog box for faster, cleaner OCR. Invalid bounds fall back to Full Screen.",
     focusHint: "Tap top screen for controls",
+    exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
+    ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
+    acHint: "On-demand only (never called automatically). Requires Anki desktop with AnkiConnect and this origin in webCorsOriginList, or use Export Anki (.zip).",
+    acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acErr: "AnkiConnect failed: {err}",
+    zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -133,6 +138,11 @@ const I18N = {
     roiTitle: "Recorte de diálogo (ROI)", roiPreset: "Zona de captura", roiFull: "Pantalla completa", roiBottom: "Diálogo inferior", roiTop: "Diálogo superior", roiCustom: "Personalizado", roiReset: "Restablecer",
     roiHint: "Recorta el cuadro GBA de 240×160 al cuadro de diálogo para un OCR más rápido y preciso. Si los límites no son válidos se usa pantalla completa.",
     focusHint: "Toca la pantalla superior para usar los controles",
+    exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
+    ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
+    acHint: "Solo bajo demanda (nunca se llama automáticamente). Requiere Anki de escritorio con AnkiConnect y este origen en webCorsOriginList, o usa Exportar Anki (.zip).",
+    acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acErr: "Error de AnkiConnect: {err}",
+    zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -223,6 +233,7 @@ const DEFAULTS = {
   ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: window.matchMedia("(pointer: coarse)").matches, speed: 1, text: 1, theme: "auto", panel: "beside",
   side: true, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
   roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
+  acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic",
 };
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
@@ -634,6 +645,14 @@ function captureScreen() {
   return out.toDataURL("image/png");
 }
 
+function captureThumbnail() {
+  try {
+    const { canvas: out } = LingoRoi.cropCanvas(frameCanvas, { preset: prefs.roiPreset, custom: prefs.roiCustom }, { scale: 1 });
+    const jpg = out.toDataURL("image/jpeg", 0.72);
+    return LingoAnki.validThumb(jpg);
+  } catch { return ""; }
+}
+
 // ---------- API base (see lingo-common.js): same origin, or localhost:3000 on GitHub Pages, or ?api= ----------
 const API = Lingo.API;
 
@@ -695,12 +714,19 @@ function setStatus(msg, isErr = false) {
 const loadJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 let entries = loadJSON("gbat-entries", []); // { at, src, dst, data }
 let cur = entries.length - 1;
-let vocab = loadJSON("gbat-vocab", []); // { term, meaning, reading, partOfSpeech, example, exampleTr, lang }
+let vocab = LingoAnki.capVocab(loadJSON("gbat-vocab", [])); // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
 function persist() {
+  vocab = LingoAnki.capVocab(vocab);
   try {
-    localStorage.setItem("gbat-entries", JSON.stringify(entries));
+    localStorage.setItem("gbat-entries", JSON.stringify(entries.map(({ thumb, ...rest }) => rest)));
     localStorage.setItem("gbat-vocab", JSON.stringify(vocab));
-  } catch { /* cuota llena: seguimos sin persistir */ }
+  } catch {
+    // Quota exceeded: strip screenshots from stored vocab so text cards are never lost.
+    try {
+      vocab = LingoAnki.stripScreenshots(vocab);
+      localStorage.setItem("gbat-vocab", JSON.stringify(vocab));
+    } catch {}
+  }
   publishState();
 }
 // Iconos que no son texto (▼ de "continuar", ♥, ♪, flechas...). El servidor ya los filtra, pero esto limpia también
@@ -721,7 +747,7 @@ const isSaved = (t) => vocab.some((v) => vkey(v.term) === vkey(t));
 function toggleVocab(item) {
   const i = vocab.findIndex((v) => vkey(v.term) === vkey(item.term));
   if (i >= 0) vocab.splice(i, 1);
-  else vocab.unshift({ ...item, at: Date.now() });
+  else vocab.unshift(LingoAnki.normalizeCard({ ...item, at: Date.now() }));
   persist();
   renderVocab();
   return i < 0; // true = quedó guardada
@@ -733,6 +759,12 @@ function renderVocab() {
   if (!vocab.length) list.append(el("p", "empty", t("vocabEmpty")));
   for (const v of vocab) {
     const row = el("div", "vitem");
+    if (v.screenshot) {
+      const img = el("img", "vthumb");
+      img.src = v.screenshot;
+      img.alt = v.term;
+      row.append(img);
+    }
     const main = el("div", "vmain");
     main.append(el("b", null, v.term));
     if (v.reading) main.append(el("span", "rd", " " + v.reading));
@@ -745,13 +777,50 @@ function renderVocab() {
     list.append(row);
   }
 }
-// Exporta tabulado (frente / reverso): en Anki, Archivo → Importar.
+function setAcStatus(msg, isErr = false) {
+  const box = $("acstatus");
+  box.hidden = !msg;
+  box.textContent = msg || "";
+  box.className = "ac-status" + (isErr ? " err" : "");
+}
+// Exporta paquete Anki completo (.zip: deck.tsv + capturas + audio TTS cacheado si existe).
+$("vocabzip").addEventListener("click", async () => {
+  if (!vocab.length) return setStatus(t("noWordsSaved"), true);
+  $("vocabzip").disabled = true;
+  try {
+    const bundle = await Lingo.exportAnkiZip(vocab, { includeAudio: !!(serverCfg && serverCfg.tts) });
+    setStatus(t("zipExported", { n: bundle.count, m: bundle.media.length }));
+  } finally {
+    $("vocabzip").disabled = false;
+  }
+});
+// Exporta solo texto TSV: en Anki, Archivo → Importar.
 $("vocabcsv").addEventListener("click", () => {
   if (!vocab.length) return setStatus(t("noWordsSaved"), true);
   Lingo.exportAnki(vocab);
 });
+$("vocabac").addEventListener("click", async () => {
+  if (!vocab.length) return setStatus(t("noWordsSaved"), true);
+  $("vocabac").disabled = true;
+  setAcStatus(t("acSending"));
+  try {
+    const res = await Lingo.pushAnkiConnect(vocab, {
+      url: prefs.acUrl, deck: prefs.acDeck, model: prefs.acModel,
+      includeAudio: !!(serverCfg && serverCfg.tts),
+    });
+    setAcStatus(t("acDone", { added: res.added, dup: res.duplicates }));
+  } catch (e) {
+    setAcStatus(t("acErr", { err: e.message }), true);
+  } finally {
+    $("vocabac").disabled = false;
+  }
+});
+for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "acModel"]]) {
+  $(id).value = prefs[key] || "";
+  $(id).addEventListener("change", () => setPref(key, $(id).value.trim() || DEFAULTS[key]));
+}
 $("vocabclear").addEventListener("click", () => {
-  if (vocab.length && confirm(t("confirmClear"))) { vocab = []; persist(); renderVocab(); }
+  if (vocab.length && confirm(t("confirmClear"))) { vocab = []; setAcStatus(""); persist(); renderVocab(); }
 });
 
 // -- pronunciación: voz de Gemini (POST /api/tts) si el servidor tiene clave; si no, la del navegador
@@ -826,7 +895,7 @@ async function openWord(word, r, e, btn) {
       }
     }
     if (d.note) body.append(el("div", "note", "💡 " + d.note));
-    const item = { term: word, meaning: d.meaning, reading: d.reading, partOfSpeech: d.partOfSpeech, example: d.examples[0]?.text || r.original, exampleTr: d.examples[0]?.translation || r.translation, lang };
+    const item = { term: word, meaning: d.meaning, reading: d.reading, partOfSpeech: d.partOfSpeech, example: d.examples[0]?.text || r.original, exampleTr: d.examples[0]?.translation || r.translation, note: d.note || r.note || "", lang, screenshot: e.thumb || "", audioText: r.original || word, audioVoice: (serverCfg && serverCfg.ttsVoice) || "" };
     const save = el("button", "btn save", isSaved(word) ? t("saved") : t("saveVocab"));
     save.addEventListener("click", () => { save.textContent = toggleVocab(item) ? t("saved") : t("saveVocab"); });
     body.append(save);
@@ -882,7 +951,7 @@ function card(r, speaker, e) {
       b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
       const lang = e.src === "auto" ? e.data.detectedLanguage : e.src;
       b.addEventListener("click", () => {
-        const on = toggleVocab({ term: v.term, meaning: v.meaning, reading: v.reading, partOfSpeech: v.partOfSpeech, example: r.original, exampleTr: r.translation, lang });
+        const on = toggleVocab({ term: v.term, meaning: v.meaning, reading: v.reading, partOfSpeech: v.partOfSpeech, example: r.original, exampleTr: r.translation, note: r.note || "", lang, screenshot: e.thumb || "", audioText: r.original || v.term, audioVoice: (serverCfg && serverCfg.ttsVoice) || "" });
         b.textContent = (on ? "✓ " : "+ ") + v.term;
         b.classList.toggle("on", on);
       });
@@ -928,8 +997,10 @@ function renderEntry() {
   out.append(row);
   publishState();
 }
-function addEntry(data, src, dst) {
-  entries.push({ at: Date.now(), src, dst, data });
+function addEntry(data, src, dst, thumb = "") {
+  const entry = { at: Date.now(), src, dst, data };
+  if (thumb) entry.thumb = thumb;
+  entries.push(entry);
   if (entries.length > 50) entries.shift();
   cur = entries.length - 1;
   persist();
@@ -951,8 +1022,9 @@ async function doTranslate() {
   setStatus(t("translating"));
   try {
     const img = captureScreen(); // se captura al instante, el juego sigue corriendo
+    const thumb = captureThumbnail();
     const data = await translateImage(img, $("src").value, $("dst").value);
-    addEntry(data, $("src").value, $("dst").value);
+    addEntry(data, $("src").value, $("dst").value, thumb);
     speakEntry(entries[cur]);
     setStatus(t("done", { lang: data.detectedLanguage || "?", pct: Math.round(data.confidence * 100) }));
   } catch (e) {
@@ -1190,8 +1262,13 @@ let serverUp = false;
 let events = null;
 let lanUrl = "";
 let pubTimer = 0;
+let pairRetryTimer = 0;
 let pairing = null;
+function cancelPairRetry() {
+  if (pairRetryTimer) { clearTimeout(pairRetryTimer); pairRetryTimer = 0; }
+}
 function startPairing(fresh = false) {
+  cancelPairRetry();
   if (pairing) return pairing;
   pairing = (async () => {
     try {
@@ -1203,7 +1280,8 @@ function startPairing(fresh = false) {
       publishState(true);
     } catch {
       serverUp = false;
-      setTimeout(() => startPairing(), 5000); // el servidor puede arrancar después que la página
+      cancelPairRetry();
+      pairRetryTimer = setTimeout(() => { pairRetryTimer = 0; startPairing(); }, 5000); // el servidor puede arrancar después que la página
     }
     renderScreenInfo();
     pairing = null;
@@ -1213,7 +1291,7 @@ function startPairing(fresh = false) {
 function connectEvents() {
   if (events) events.close();
   const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main"));
-  es.addEventListener("open", () => { serverUp = true; renderScreenInfo(); publishState(true); });
+  es.addEventListener("open", () => { serverUp = true; cancelPairRetry(); renderScreenInfo(); publishState(true); });
   es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} renderScreenInfo(); });
   es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
   es.addEventListener("error", () => {
@@ -1221,10 +1299,14 @@ function connectEvents() {
     serverUp = es.readyState === EventSource.OPEN;
     renderScreenInfo();
     // CLOSED = el servidor respondió con error (p. ej. se reinició y ya no conoce el código): se vuelve a crear
-    if (es.readyState === EventSource.CLOSED && events === es) setTimeout(() => startPairing(), 2000);
+    if (es.readyState === EventSource.CLOSED && events === es) {
+      cancelPairRetry();
+      pairRetryTimer = setTimeout(() => { pairRetryTimer = 0; startPairing(); }, 2000);
+    }
   });
 }
 function resyncMain() {
+  cancelPairRetry();
   if (!pairCode) return startPairing();
   if (!events || events.readyState === EventSource.CLOSED) return startPairing();
   publishState(true);
@@ -1235,7 +1317,15 @@ function onCommand(cmd) {
   if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
   else if (cmd.action === "replay") replayVoice();
   else if (cmd.action === "saveWord" && d.term && !isSaved(d.term)) {
-    toggleVocab({ term: String(d.term).slice(0, 80), meaning: String(d.meaning || "").slice(0, 300), reading: String(d.reading || "").slice(0, 80), partOfSpeech: String(d.partOfSpeech || "").slice(0, 60), example: String(d.example || "").slice(0, 300), exampleTr: String(d.exampleTr || "").slice(0, 300), lang: String(d.lang || "").slice(0, 40) });
+    const matchEntry = (d.entryAt && entries.find((x) => x.at === d.entryAt)) || entries[cur];
+    toggleVocab({
+      term: String(d.term).slice(0, 80), meaning: String(d.meaning || "").slice(0, 300), reading: String(d.reading || "").slice(0, 80),
+      partOfSpeech: String(d.partOfSpeech || "").slice(0, 60), example: String(d.example || "").slice(0, 300),
+      exampleTr: String(d.exampleTr || "").slice(0, 300), note: String(d.note || "").slice(0, 300), lang: String(d.lang || "").slice(0, 40),
+      screenshot: d.screenshot || (matchEntry && matchEntry.thumb) || "",
+      audioText: String(d.audioText || d.example || d.term || "").slice(0, 400),
+      audioVoice: (serverCfg && serverCfg.ttsVoice) || "",
+    });
     renderEntry();
   } else if (cmd.action === "removeWord" && d.term && isSaved(d.term)) {
     toggleVocab({ term: d.term });
@@ -1248,8 +1338,8 @@ function publishState(now = false) {
   pubTimer = setTimeout(() => {
     const start = Math.max(0, entries.length - 20);
     const state = {
-      entries: entries.slice(start), cur: cur - start, total: entries.length,
-      status: lastStatus, busy, vocab: vocab.slice(0, 300),
+      entries: entries.slice(start).map(({ thumb, ...rest }) => rest), cur: cur - start, total: entries.length,
+      status: lastStatus, busy, vocab: vocab.slice(0, 200),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,

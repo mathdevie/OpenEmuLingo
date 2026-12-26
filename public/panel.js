@@ -12,7 +12,13 @@
       translate: "Translate", replay: "Replay voice", saveWord: "Save word", savedWord: "Saved", latest: "Latest",
       waiting: "Waiting for the first translation… Press Translate here or on the main screen.",
       askTutor: "Ask the tutor", askPlaceholder: "Ask about this dialogue (grammar, a word…)", ask: "Ask", thinking: "Thinking…",
-      history: "Dialogue history", vocab: "Saved vocabulary", exportAnki: "Export for Anki", vocabEmpty: "Tap a word, then Save word.",
+      history: "Dialogue history", vocab: "Saved vocabulary", exportAnki: "Export for Anki",
+      exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
+      ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
+      acHint: "On-demand only (never called automatically). Configure AnkiConnect webCorsOriginList or use Export Anki (.zip).",
+      acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acErr: "AnkiConnect failed: {err}",
+      zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
+      vocabEmpty: "Tap a word, then Save word.",
       settings: "Panel settings", chinese: "Chinese reading", tones: "Tone colors", japanese: "Japanese reading", glosses: "Glosses",
       voiceOn: "Voice plays on", thisScreen: "This screen", mainScreen: "Main screen", textSize: "Text size", pairCode: "Code", changeCode: "Change code",
       close: "Close", on: "On", off: "Off", connected: "Connected · {code}", mainOffline: "Main screen offline · {code}", connecting: "Connecting…",
@@ -26,7 +32,13 @@
       translate: "Traducir", replay: "Repetir voz", saveWord: "Guardar palabra", savedWord: "Guardada", latest: "Última",
       waiting: "Esperando la primera traducción… Pulsa Traducir aquí o en la pantalla principal.",
       askTutor: "Preguntar al tutor", askPlaceholder: "Pregunta sobre este diálogo (gramática, una palabra…)", ask: "Preguntar", thinking: "Pensando…",
-      history: "Historial de diálogos", vocab: "Vocabulario guardado", exportAnki: "Exportar para Anki", vocabEmpty: "Toca una palabra y luego Guardar palabra.",
+      history: "Historial de diálogos", vocab: "Vocabulario guardado", exportAnki: "Exportar para Anki",
+      exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
+      ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
+      acHint: "Solo bajo demanda (nunca se llama automáticamente). Configura webCorsOriginList en AnkiConnect o usa Exportar Anki (.zip).",
+      acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acErr: "Error de AnkiConnect: {err}",
+      zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
+      vocabEmpty: "Toca una palabra y luego Guardar palabra.",
       settings: "Ajustes del panel", chinese: "Lectura del chino", tones: "Colores de tono", japanese: "Lectura del japonés", glosses: "Glosas",
       voiceOn: "La voz suena en", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal", textSize: "Tamaño de texto", pairCode: "Código", changeCode: "Cambiar código",
       close: "Cerrar", on: "Sí", off: "No", connected: "Conectado · {code}", mainOffline: "Pantalla principal desconectada · {code}", connecting: "Conectando…",
@@ -48,7 +60,7 @@
   }
 
   // ---- panel prefs (this device only)
-  const PDEF = { zh: "pinyin", ja: "furigana", tones: true, gloss: true, voiceOn: "here", text: 1 };
+  const PDEF = { zh: "pinyin", ja: "furigana", tones: true, gloss: true, voiceOn: "here", text: 1, acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic" };
   let pp = { ...PDEF };
   try { Object.assign(pp, JSON.parse(localStorage.getItem("gbat-panel-prefs") || "{}")); } catch {}
   const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
@@ -69,7 +81,7 @@
   let code = norm(new URLSearchParams(location.search).get("code") || localStorage.getItem("gbat-panel-code") || "");
   let es = null;
   let mainOnline = false;
-  let lastEventId = 0;
+  let lastEventId = "";
   let joinTimer = 0;
   let joinSeq = 0;
   function cancelJoin() {
@@ -130,10 +142,15 @@
   function connect() {
     if (es) es.close();
     setConn("off", t("connecting"));
-    const src = (es = new EventSource(API + "/api/session/" + encodeURIComponent(code) + "/events?role=panel"));
+    const qs = "?role=panel" + (lastEventId ? "&lastEventId=" + encodeURIComponent(lastEventId) : "");
+    const src = (es = new EventSource(API + "/api/session/" + encodeURIComponent(code) + "/events" + qs));
     src.addEventListener("open", () => { loadConfig(); });
     src.addEventListener("state", (ev) => {
-      try { onState(JSON.parse(ev.data), Number(ev.lastEventId) || 0); } catch (e) { console.error(e); }
+      try {
+        const evId = String(ev.lastEventId || "");
+        if (evId && evId === lastEventId && state) return; // skip redundant immediate re-render after join()
+        onState(JSON.parse(ev.data), evId);
+      } catch (e) { console.error(e); }
     });
     src.addEventListener("presence", (ev) => {
       try { mainOnline = JSON.parse(ev.data).main > 0; } catch {}
@@ -166,7 +183,7 @@
         if (snap) {
           mainOnline = !!(snap.presence && snap.presence.main > 0);
           setConn(mainOnline ? "on" : "warn", t(mainOnline ? "connected" : "mainOffline", { code: activeCode }));
-          if (snap.state && (!state || snap.eventId !== lastEventId)) onState(snap.state, snap.eventId);
+          if (snap.state && (!state || String(snap.eventId || "") !== lastEventId)) onState(snap.state, String(snap.eventId || ""));
         }
       }
     } catch {}
@@ -226,8 +243,8 @@
   const isSaved = (term) => !!state && (state.vocab || []).some((v) => vkey(v.term) === vkey(term));
 
   let lastCount = 0;
-  function onState(s, evId = 0) {
-    if (evId > 0) lastEventId = evId;
+  function onState(s, evId = "") {
+    if (evId) lastEventId = String(evId);
     const prevLen = entriesOf().length;
     const prevAt = prevLen ? entriesOf()[prevLen - 1].at : 0;
     state = s;
@@ -274,7 +291,7 @@
         const b = el("button", "chip" + (on ? " on" : ""), (on ? "✓ " : "+ ") + v.term);
         b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
         b.addEventListener("click", () => {
-          const item = { term: v.term, meaning: v.meaning, reading: v.reading, partOfSpeech: v.partOfSpeech, example: r.original, exampleTr: r.translation, lang: entryLang(e) };
+          const item = { term: v.term, meaning: v.meaning, reading: v.reading, partOfSpeech: v.partOfSpeech, example: r.original, exampleTr: r.translation, note: r.note || "", lang: entryLang(e), entryAt: e.at, audioText: r.original || v.term };
           command(isSaved(v.term) ? "removeWord" : "saveWord", item);
         });
         chips.append(b);
@@ -336,6 +353,12 @@
     if (!vocab.length) box.append(el("p", "empty", t("vocabEmpty")));
     for (const v of vocab) {
       const row = el("div", "vitem");
+      if (v.screenshot) {
+        const img = el("img", "vthumb");
+        img.src = v.screenshot;
+        img.alt = v.term;
+        row.append(img);
+      }
       const main = el("div", "vmain");
       main.append(el("b", null, v.term));
       if (v.reading) main.append(el("span", "rd", " " + v.reading));
@@ -349,7 +372,49 @@
     }
     updateSaveBtn();
   }
+  function setPacStatus(msg, isErr = false) {
+    const box = $("pacstatus");
+    box.hidden = !msg;
+    box.textContent = msg || "";
+    box.className = "ac-status" + (isErr ? " err" : "");
+  }
+  const hasServerTts = () => (state && typeof state.serverTts === "boolean" ? state.serverTts : !!(cfg && cfg.tts));
+  $("pankizip").addEventListener("click", async () => {
+    const v = (state && state.vocab) || [];
+    if (!v.length) return;
+    $("pankizip").disabled = true;
+    try {
+      const bundle = await Lingo.exportAnkiZip(v, { includeAudio: hasServerTts() });
+      setStatus(t("zipExported", { n: bundle.count, m: bundle.media.length }));
+    } finally {
+      $("pankizip").disabled = false;
+    }
+  });
   $("panki").addEventListener("click", () => { const v = (state && state.vocab) || []; if (v.length) Lingo.exportAnki(v); });
+  $("pankiac").addEventListener("click", async () => {
+    const v = (state && state.vocab) || [];
+    if (!v.length) return;
+    $("pankiac").disabled = true;
+    setPacStatus(t("acSending"));
+    try {
+      const res = await Lingo.pushAnkiConnect(v, {
+        url: pp.acUrl, deck: pp.acDeck, model: pp.acModel,
+        includeAudio: hasServerTts(),
+      });
+      setPacStatus(t("acDone", { added: res.added, dup: res.duplicates }));
+    } catch (e) {
+      setPacStatus(t("acErr", { err: e.message }), true);
+    } finally {
+      $("pankiac").disabled = false;
+    }
+  });
+  for (const [id, key] of [["pacurl", "acUrl"], ["pacdeck", "acDeck"], ["pacmodel", "acModel"]]) {
+    $(id).value = pp[key] || PDEF[key];
+    $(id).addEventListener("change", () => {
+      pp[key] = $(id).value.trim() || PDEF[key];
+      localStorage.setItem("gbat-panel-prefs", JSON.stringify(pp));
+    });
+  }
 
   // ---- word detail
   let wordReq = 0;
@@ -373,7 +438,7 @@
     document.querySelectorAll(".w.sel").forEach((b) => b.classList.remove("sel"));
     if (btn) btn.classList.add("sel");
     const wl = entryLang(e);
-    selected = { term: w.w, meaning: w.g || "", reading: w.r || "", partOfSpeech: "", example: r.original, exampleTr: r.translation, lang: wl };
+    selected = { term: w.w, meaning: w.g || "", reading: w.r || "", partOfSpeech: "", example: r.original, exampleTr: r.translation, note: r.note || "", lang: wl, entryAt: e.at, audioText: r.original || w.w };
     updateSaveBtn();
     const panel = $("pword");
     panel.hidden = false;
@@ -415,7 +480,7 @@
         }
       }
       if (d.note) body.append(el("div", "note", "💡 " + d.note));
-      selected = { term: w.w, meaning: d.meaning || w.g || "", reading: d.reading || w.r || "", partOfSpeech: d.partOfSpeech || "", example: d.examples?.[0]?.text || r.original, exampleTr: d.examples?.[0]?.translation || r.translation, lang: wl };
+      selected = { term: w.w, meaning: d.meaning || w.g || "", reading: d.reading || w.r || "", partOfSpeech: d.partOfSpeech || "", example: d.examples?.[0]?.text || r.original, exampleTr: d.examples?.[0]?.translation || r.translation, note: d.note || r.note || "", lang: wl, entryAt: e.at, audioText: r.original || w.w };
     } catch (err) {
       if (id !== wordReq) return;
       body.className = "wp-body err";
@@ -445,7 +510,7 @@
   $("settingsbtn").addEventListener("click", () => { $("psettings").hidden = false; });
   $("psetclose").addEventListener("click", () => { $("psettings").hidden = true; });
   $("psettings").addEventListener("click", (e) => { if (e.target === $("psettings")) $("psettings").hidden = true; });
-  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; lastEventId = 0; localStorage.removeItem("gbat-panel-code"); showPair(""); });
+  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; lastEventId = ""; localStorage.removeItem("gbat-panel-code"); showPair(""); });
 
   const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
   function updateLanHint() {

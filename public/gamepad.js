@@ -31,14 +31,45 @@
   const isDown = (b, threshold = 0.5) => !!b && (b.pressed === true || (typeof b === "number" ? b : b.value || 0) > threshold);
 
   // Checks an analog trigger axis in either 0..1 (rest 0) or -1..1 (rest -1) range without false triggers at rest.
-  function axisTriggerDown(pad, axisIndex, { threshold = 0.5, bipolarAxes = null } = {}) {
+  // An axis is only classified as bipolar (-1..1) if it is observed resting <= -0.9 without first resting near 0.
+  const BIPOLAR_PRESS_MIN = 0.15; // deadzone margin above raw 0 so centered stick drift (±0.05) never fires
+  function axisTriggerDown(pad, axisIndex, { threshold = 0.5, axisMeta = null } = {}) {
     if (!pad || !pad.axes || axisIndex < 0 || axisIndex >= pad.axes.length) return false;
     const val = Number(pad.axes[axisIndex]);
     if (!Number.isFinite(val)) return false;
-    if (val < -0.5 && bipolarAxes) bipolarAxes.add(axisIndex);
-    const isBipolar = Boolean(bipolarAxes && bipolarAxes.has(axisIndex));
-    const normalized = isBipolar ? (val + 1) / 2 : val;
-    return normalized > threshold;
+    let isBipolar = false;
+    if (axisMeta) {
+      let meta = axisMeta.get(axisIndex);
+      if (!meta) {
+        meta = { initialized: false, seenRestZero: false, negRestStreak: 0, bipolar: false };
+        axisMeta.set(axisIndex, meta);
+      }
+      if (!meta.initialized) {
+        meta.initialized = true;
+        if (val <= -0.9) {
+          meta.bipolar = true;
+          meta.negRestStreak = 1;
+        } else if (Math.abs(val) <= 0.25) {
+          meta.seenRestZero = true;
+        }
+      } else if (!meta.bipolar) {
+        if (Math.abs(val) <= 0.25) {
+          meta.seenRestZero = true;
+          meta.negRestStreak = 0;
+        } else if (!meta.seenRestZero && val <= -0.9) {
+          meta.negRestStreak += 1;
+          if (meta.negRestStreak >= 3) meta.bipolar = true;
+        } else {
+          meta.negRestStreak = 0;
+        }
+      }
+      isBipolar = meta.bipolar;
+    }
+    if (isBipolar) {
+      const normalized = (val + 1) / 2;
+      return val > BIPOLAR_PRESS_MIN && normalized > threshold;
+    }
+    return val > threshold;
   }
 
   // Returns the GBA keys held on this pad: Set of "A","B","L","R","START","SELECT","UP","DOWN","LEFT","RIGHT".
@@ -76,7 +107,7 @@
 
   // { translate: true/false, replay: true/false } for the configured hotkeys.
   // Supports standard buttons[6]/buttons[7] (digital or analog > 0.5) and axis fallback on non-standard pads.
-  function readHotkeys(pad, hotkeys = DEFAULT_HOTKEYS, layout = "nintendo", { threshold = 0.5, triggerAxes = DEFAULT_TRIGGER_AXES, bipolarAxes = null } = {}) {
+  function readHotkeys(pad, hotkeys = DEFAULT_HOTKEYS, layout = "nintendo", { threshold = 0.5, triggerAxes = DEFAULT_TRIGGER_AXES, axisMeta = null } = {}) {
     const out = {};
     const axes = triggerAxes || DEFAULT_TRIGGER_AXES;
     for (const action of Object.keys(hotkeys)) {
@@ -86,7 +117,7 @@
       let active = hasBtn && isDown(pad.buttons[i], threshold);
       if (!active && pad && (name === "L2" || name === "R2") && (pad.mapping !== "standard" || !hasBtn)) {
         const axIdx = typeof axes[name] === "number" ? axes[name] : -1;
-        active = axisTriggerDown(pad, axIdx, { threshold, bipolarAxes });
+        active = axisTriggerDown(pad, axIdx, { threshold, axisMeta });
       }
       out[action] = active;
     }
@@ -122,7 +153,7 @@
       this.hotkeys = { ...hotkeys };
       this.held = new Set();
       this.hot = {};
-      this.bipolarAxes = new Set();
+      this.axisMeta = new Map();
       this.status = { connected: false, id: "", name: "", mapping: "" };
       this.running = false;
     }
@@ -136,14 +167,14 @@
       const st = pad ? { connected: true, id: pad.id || "", name: prettyName(pad.id), mapping: pad.mapping || "" } : { connected: false, id: "", name: "", mapping: "" };
       if (st.connected !== this.status.connected || st.id !== this.status.id) {
         this.status = st;
-        this.bipolarAxes.clear();
+        this.axisMeta.clear();
         this.onStatus(st);
       }
       const keys = readKeys(pad, { layout: this.layout });
       for (const k of this.held) if (!keys.has(k)) this.onKey(k, false);
       for (const k of keys) if (!this.held.has(k)) this.onKey(k, true);
       this.held = keys;
-      const hot = readHotkeys(pad, this.hotkeys, this.layout, { bipolarAxes: this.bipolarAxes });
+      const hot = readHotkeys(pad, this.hotkeys, this.layout, { axisMeta: this.axisMeta });
       for (const a of Object.keys(hot)) if (hot[a] && !this.hot[a]) this.onHotkey(a);
       this.hot = hot;
     }

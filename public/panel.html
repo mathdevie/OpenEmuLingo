@@ -61,7 +61,21 @@
       <details class="vocabbox" id="pvocabbox">
         <summary><span data-t="vocab"></span> (<span id="pvocabn">0</span>)</summary>
         <div id="pvocab"></div>
-        <div class="vocabtools"><button id="panki" class="btn" data-t="exportAnki"></button></div>
+        <div class="vocabtools">
+          <button id="pankizip" class="btn primary" data-t="exportAnkiZip"></button>
+          <button id="panki" class="btn" data-t="exportAnkiTsv"></button>
+          <button id="pankiac" class="btn" data-t="sendAnkiConnect"></button>
+        </div>
+        <div id="pacstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+        <details class="ankicfg" id="pankicfg">
+          <summary data-t="ankiConnectSettings"></summary>
+          <div class="ac-grid">
+            <label><span data-t="acUrl"></span><input id="pacurl" type="url" placeholder="http://127.0.0.1:8765"></label>
+            <label><span data-t="acDeck"></span><input id="pacdeck" type="text" placeholder="OpenEmuLingo"></label>
+            <label><span data-t="acModel"></span><input id="pacmodel" type="text" placeholder="Basic"></label>
+          </div>
+          <p class="hint" data-t="acHint"></p>
+        </details>
       </details>
     </section>
   </div>
@@ -89,6 +103,7 @@
 </div>
 
 <script src="chinese.js?v=__V__"></script>
+<script src="anki.js?v=__V__"></script>
 <script src="lingo-common.js?v=__V__"></script>
 <script src="panel.js?v=__V__"></script>
 </body>

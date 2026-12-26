@@ -1,7 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp, postJSON, sse } = require("./helpers");
-const { Sessions, isValidCode, normalizeCode, randomCode, CODE_ALPHABET } = require("../lib/sessions");
+const { Sessions, isValidCode, normalizeCode, randomCode, parseHeartbeatMs, DEFAULT_HEARTBEAT_MS, CODE_ALPHABET } = require("../lib/sessions");
 
 test("pairing codes are short, unambiguous and normalized", () => {
   for (let i = 0; i < 200; i++) {
@@ -122,54 +122,55 @@ test("POST /api/session keeps the code the main tab remembers (bookmarked /panel
   } finally { await close(); }
 });
 
-test("SSE heartbeat (: ping) clears timers cleanly on disconnect, monotonic id: + Last-Event-ID + GET /api/session/:code resync", async () => {
+test("SSE heartbeat (: ping) clears timers cleanly on disconnect, boot-scoped id: + Last-Event-ID + GET /api/session/:code resync", async () => {
   const { app, base, close } = await startApp({ heartbeatMs: 25 });
   const streams = [];
   try {
     const { json: sess } = await postJSON(base, "/api/session", {});
     const code = sess.code;
+    const boot = app.sessions.bootId;
 
-    // 1) Publish two states -> monotonic integer eventIds 1 and 2
+    // 1) Publish two states -> monotonic boot-scoped eventIds
     const p1 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s1" } } });
-    assert.equal(p1.json.eventId, 1);
+    assert.equal(p1.json.eventId, `${boot}-1`);
     const p2 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s2" } } });
-    assert.equal(p2.json.eventId, 2);
+    assert.equal(p2.json.eventId, `${boot}-2`);
 
     // 2) GET /api/session/:code returns latest state snapshot + eventId; 404 for unknown
     const snapRes = await fetch(`${base}/api/session/${code}`);
     assert.equal(snapRes.status, 200);
     const snap = await snapRes.json();
     assert.equal(snap.code, code);
-    assert.equal(snap.eventId, 2);
+    assert.equal(snap.eventId, `${boot}-2`);
     assert.equal(snap.state.status.msg, "s2");
     const missing = await fetch(`${base}/api/session/ZZZZ`);
     assert.equal(missing.status, 404);
     await missing.text();
 
-    // 3) Connect via /api/session/:code/events with stale Last-Event-ID: 1 -> receives state with id: 2 and : ping heartbeat
-    const panel1 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": "1" });
+    // 3) Connect via /api/session/:code/events with stale Last-Event-ID -> receives state with id: boot-2 and : ping heartbeat
+    const panel1 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": `${boot}-1` });
     streams.push(panel1);
     await panel1.ready;
     const evState = await panel1.next("state");
-    assert.equal(evState.id, "2");
+    assert.equal(evState.id, `${boot}-2`);
     assert.equal(evState.data.status.msg, "s2");
     const ping = await panel1.next("comment", (c) => c === "ping");
     assert.equal(ping.data, "ping");
     assert.equal(app.sessions.activeTimerCount(), 1);
 
-    // 4) Reconnecting with up-to-date Last-Event-ID: 2 does NOT redundantly resend state
-    const panel2 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": "2" });
+    // 4) Reconnecting with up-to-date Last-Event-ID does NOT redundantly resend state
+    const panel2 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": `${boot}-2` });
     streams.push(panel2);
     await panel2.ready;
     await panel2.next("presence", (p) => p.panel === 2);
     assert.equal(panel2.events.filter((e) => e.event === "state").length, 0);
     assert.equal(app.sessions.activeTimerCount(), 2);
 
-    // 5) Publishing state 3 delivers id: 3 to connected panels
+    // 5) Publishing state 3 delivers id: boot-3 to connected panels
     const p3 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s3" } } });
-    assert.equal(p3.json.eventId, 3);
+    assert.equal(p3.json.eventId, `${boot}-3`);
     const ev3 = await panel2.next("state");
-    assert.equal(ev3.id, "3");
+    assert.equal(ev3.id, `${boot}-3`);
     assert.equal(ev3.data.status.msg, "s3");
 
     // 6) Disconnect both -> all heartbeat timers cleared cleanly (zero dangling timers)
@@ -183,4 +184,50 @@ test("SSE heartbeat (: ping) clears timers cleanly on disconnect, monotonic id: 
     streams.forEach((s) => s.close());
     await close();
   }
+});
+
+test("boot-scoped SSE event IDs differ across server restarts so Last-Event-ID never skips fresh updates (Nit #2)", async () => {
+  const s1 = await startApp({ heartbeatMs: 0 });
+  let boot1Id = "";
+  try {
+    await postJSON(s1.base, "/api/session", { code: "K7QM" });
+    const pub = await postJSON(s1.base, "/api/publish", { code: "K7QM", state: { status: { msg: "before-restart" } } });
+    boot1Id = pub.json.eventId;
+  } finally { await s1.close(); }
+
+  const s2 = await startApp({ heartbeatMs: 0 });
+  const streams = [];
+  try {
+    await postJSON(s2.base, "/api/session", { code: "K7QM" });
+    const pub2 = await postJSON(s2.base, "/api/publish", { code: "K7QM", state: { status: { msg: "after-restart" } } });
+    assert.notEqual(pub2.json.eventId, boot1Id);
+
+    // Client reconnects with pre-restart Last-Event-ID (seq 1 from old boot) -> MUST receive new state (seq 1 from new boot)
+    const panel = sse(`${s2.base}/api/session/K7QM/events?role=panel`, { "Last-Event-ID": boot1Id });
+    streams.push(panel);
+    await panel.ready;
+    const ev = await panel.next("state");
+    assert.equal(ev.id, pub2.json.eventId);
+    assert.equal(ev.data.status.msg, "after-restart");
+  } finally {
+    streams.forEach((s) => s.close());
+    await s2.close();
+  }
+});
+
+test("SSE_HEARTBEAT_MS falls back to default on invalid/negative values and preserves explicit 0 (Nit #3)", async () => {
+  assert.equal(parseHeartbeatMs(undefined), DEFAULT_HEARTBEAT_MS);
+  assert.equal(parseHeartbeatMs(""), DEFAULT_HEARTBEAT_MS);
+  assert.equal(parseHeartbeatMs("abc"), DEFAULT_HEARTBEAT_MS);
+  assert.equal(parseHeartbeatMs("-50"), DEFAULT_HEARTBEAT_MS);
+  assert.equal(parseHeartbeatMs("0"), 0);
+  assert.equal(parseHeartbeatMs(0), 0);
+  assert.equal(parseHeartbeatMs("5000"), 5000);
+
+  const sInvalid = await startApp({ env: { SSE_HEARTBEAT_MS: "abc" } });
+  try { assert.equal(sInvalid.app.sessions.heartbeatMs, DEFAULT_HEARTBEAT_MS); } finally { await sInvalid.close(); }
+  const sNeg = await startApp({ env: { SSE_HEARTBEAT_MS: "-100" } });
+  try { assert.equal(sNeg.app.sessions.heartbeatMs, DEFAULT_HEARTBEAT_MS); } finally { await sNeg.close(); }
+  const sZero = await startApp({ env: { SSE_HEARTBEAT_MS: "0" } });
+  try { assert.equal(sZero.app.sessions.heartbeatMs, 0); } finally { await sZero.close(); }
 });

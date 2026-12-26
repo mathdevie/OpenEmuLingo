@@ -9,6 +9,6 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "check": "node --check server.js && node --check lib/gemini.js && node --check lib/sessions.js && node --check lib/tts-cache.js && node --check lib/wav.js && node --check public/js/keypad.js && node --check public/app.js && node --check public/panel.js && node --check public/lingo-common.js && node --check public/gamepad.js && node --check public/chinese.js && node --check public/roi.js && node --check public/pacer.js"
+    "check": "node --check server.js && node --check lib/gemini.js && node --check lib/sessions.js && node --check lib/tts-cache.js && node --check lib/wav.js && node --check public/js/keypad.js && node --check public/app.js && node --check public/panel.js && node --check public/lingo-common.js && node --check public/gamepad.js && node --check public/chinese.js && node --check public/roi.js && node --check public/pacer.js && node --check public/anki.js"
   }
 }

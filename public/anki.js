@@ -1,0 +1,402 @@
+// Rich Anki sentence-mining export: TSV formatter, pure-JS uncompressed ZIP writer (STORE + CRC32),
+// storage-bounded card helpers, and optional AnkiConnect push (opt-in only). Zero dependencies.
+// Shared by the browser (window.LingoAnki) and node --test (require).
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.LingoAnki = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const MAX_CARDS = 200;
+  const MAX_THUMB_CARDS = 40;
+  const MAX_THUMB_CHARS = 32000; // ~24 KB base64 per card thumbnail
+  const MAX_TOTAL_THUMB_CHARS = 900000; // stays comfortably under browser 5 MB localStorage quota
+  const DEFAULT_ANKICONNECT_URL = "http://127.0.0.1:8765";
+  const DEFAULT_DECK = "OpenEmuLingo";
+  const DEFAULT_MODEL = "Basic";
+
+  // ---- CRC32 (IEEE 802.3) + pure-JS STORE ZIP writer
+  const CRC_TABLE = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let j = 0; j < 8; j++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    CRC_TABLE[i] = c >>> 0;
+  }
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function encodeUtf8(str) {
+    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(String(str));
+    if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(String(str), "utf8"));
+    const out = [];
+    for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0xff);
+    return new Uint8Array(out);
+  }
+
+  function toBytes(data) {
+    if (data instanceof Uint8Array) return data;
+    if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) return new Uint8Array(data);
+    return encodeUtf8(data == null ? "" : String(data));
+  }
+
+  // Writes a standards-compliant uncompressed ZIP archive (method 0 = STORE, UTF-8 filename flag 0x0800).
+  function createZip(files) {
+    const locals = [];
+    const centrals = [];
+    let offset = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((now.getSeconds() >> 1) & 0x1f);
+    const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+
+    for (const f of files || []) {
+      const nameBytes = encodeUtf8(String(f.name || "file"));
+      const data = toBytes(f.data);
+      const crc = crc32(data);
+      const size = data.length;
+
+      // Local File Header (30 bytes + filename + data)
+      const local = new Uint8Array(30 + nameBytes.length + size);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true); // version needed 2.0
+      lv.setUint16(6, 0x0800, true); // UTF-8 filename
+      lv.setUint16(8, 0, true); // STORE
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(nameBytes, 30);
+      local.set(data, 30 + nameBytes.length);
+      locals.push(local);
+
+      // Central Directory Header (46 bytes + filename)
+      const central = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(central.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true); // version made by
+      cv.setUint16(6, 20, true); // version needed
+      cv.setUint16(8, 0x0800, true); // UTF-8
+      cv.setUint16(10, 0, true); // STORE
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      central.set(nameBytes, 46);
+      centrals.push(central);
+
+      offset += local.length;
+    }
+
+    const centralOffset = offset;
+    const centralSize = centrals.reduce((sum, c) => sum + c.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, centrals.length, true);
+    ev.setUint16(10, centrals.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, centralOffset, true);
+    ev.setUint16(20, 0, true);
+
+    const out = new Uint8Array(centralOffset + centralSize + eocd.length);
+    let pos = 0;
+    for (const part of locals) { out.set(part, pos); pos += part.length; }
+    for (const part of centrals) { out.set(part, pos); pos += part.length; }
+    out.set(eocd, pos);
+    return out;
+  }
+
+  // ---- Card normalization & storage budget
+  function cleanStr(s, max = 500, { keepNewlines = false } = {}) {
+    const raw = String(s == null ? "" : s).replace(/\r\n|\r/g, "\n");
+    if (keepNewlines) {
+      return raw.split("\n").map((l) => l.replace(/[\t ]+/g, " ").trim()).filter(Boolean).join("\n").slice(0, max);
+    }
+    return raw.replace(/\s+/g, " ").trim().slice(0, max);
+  }
+
+  function validThumb(dataUrl, maxChars = MAX_THUMB_CHARS) {
+    const s = String(dataUrl || "").trim();
+    if (!s || s.length > maxChars) return "";
+    return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
+  }
+
+  function normalizeCard(raw) {
+    const v = raw && typeof raw === "object" ? raw : {};
+    const card = {
+      term: cleanStr(v.term, 120),
+      meaning: cleanStr(v.meaning, 400),
+      reading: cleanStr(v.reading, 120),
+      partOfSpeech: cleanStr(v.partOfSpeech, 60),
+      example: cleanStr(v.example || v.sentence, 600, { keepNewlines: true }),
+      exampleTr: cleanStr(v.exampleTr || v.translation, 600, { keepNewlines: true }),
+      note: cleanStr(v.note || v.notes, 400, { keepNewlines: true }),
+      lang: cleanStr(v.lang || v.language, 40),
+      at: Number(v.at) || Date.now(),
+    };
+    const thumb = validThumb(v.screenshot);
+    if (thumb) card.screenshot = thumb;
+    if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
+    if (v.audioVoice) card.audioVoice = cleanStr(v.audioVoice, 60);
+    return card;
+  }
+
+  // Enforces card count + thumbnail storage budgets while preserving backward compatibility with plain vocab items.
+  function capVocab(list, { maxCards = MAX_CARDS, maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
+    const out = [];
+    let thumbCount = 0;
+    let thumbChars = 0;
+    for (const item of Array.isArray(list) ? list : []) {
+      if (out.length >= maxCards) break;
+      const c = normalizeCard(item);
+      if (!c.term) continue;
+      if (c.screenshot) {
+        if (thumbCount >= maxThumbCards || thumbChars + c.screenshot.length > maxTotalThumbChars) {
+          delete c.screenshot;
+        } else {
+          thumbCount++;
+          thumbChars += c.screenshot.length;
+        }
+      }
+      out.push(c);
+    }
+    return out;
+  }
+
+  function stripScreenshots(list) {
+    return (Array.isArray(list) ? list : []).map((v) => {
+      const c = { ...v };
+      delete c.screenshot;
+      return c;
+    });
+  }
+
+  // ---- Base64 / data URL helpers
+  function base64ToBytes(b64) {
+    if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function bytesToBase64(bytes) {
+    if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("base64");
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function parseDataUrl(url) {
+    const m = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(url || ""));
+    if (!m) return null;
+    const mime = m[1].toLowerCase();
+    const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
+    return { mime, ext, base64: m[2], bytes: base64ToBytes(m[2]) };
+  }
+
+  // ---- Anki TSV formatting & escaping
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function tsvCell(s, { html = true } = {}) {
+    const cleaned = String(s == null ? "" : s).replace(/\t+/g, " ");
+    if (!html) return cleaned.replace(/[\r\n]+/g, " ").trim();
+    return escapeHtml(cleaned).replace(/\r\n|\r|\n/g, "<br>").trim();
+  }
+
+  // Classic 2-column plain TSV (backward compatible)
+  function formatPlainTsv(cards) {
+    const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
+    return (Array.isArray(cards) ? cards : []).map((v) => [
+      f((v.term || "") + (v.reading ? " (" + v.reading + ")" : "")),
+      f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : "")),
+    ].join("\t")).join("\n");
+  }
+
+  // Rich 8-column Anki TSV with #separator:tab & #html:true headers and media references.
+  function formatAnkiTsv(cards, { includeHeaders = true, mediaByIndex = new Map() } = {}) {
+    const lines = [];
+    if (includeHeaders) {
+      lines.push("#separator:tab");
+      lines.push("#html:true");
+      lines.push("#columns:Expression\tReading\tMeaning\tSentence\tTranslation\tNotes\tImage\tAudio");
+    }
+    const list = Array.isArray(cards) ? cards : [];
+    list.forEach((raw, idx) => {
+      const v = normalizeCard(raw);
+      const m = mediaByIndex.get(idx) || {};
+      const meaning = v.meaning + (v.partOfSpeech ? ` [${v.partOfSpeech}]` : "");
+      const imgTag = m.image ? `<img src="${escapeHtml(m.image)}">` : "";
+      const audioTag = m.audio ? `[sound:${m.audio}]` : "";
+      lines.push([
+        tsvCell(v.term),
+        tsvCell(v.reading),
+        tsvCell(meaning),
+        tsvCell(v.example),
+        tsvCell(v.exampleTr),
+        tsvCell(v.note),
+        imgTag,
+        audioTag,
+      ].join("\t"));
+    });
+    return lines.join("\n") + "\n";
+  }
+
+  function mediaPrefix(card, idx) {
+    const slug = String(card.at || idx + 1).replace(/[^0-9a-z]/gi, "").slice(-8);
+    return `openemulingo-${String(idx + 1).padStart(3, "0")}-${slug}`;
+  }
+
+  // Builds deck.tsv + screenshots + optional fetched TTS WAV files bundled into an uncompressed ZIP.
+  async function buildAnkiBundle(cards, { fetchAudio = null } = {}) {
+    const list = (Array.isArray(cards) ? cards : []).map(normalizeCard).filter((c) => c.term);
+    const mediaByIndex = new Map();
+    const mediaFiles = [];
+
+    for (let i = 0; i < list.length; i++) {
+      const card = list[i];
+      const prefix = mediaPrefix(card, i);
+      const refs = {};
+      if (card.screenshot) {
+        const parsed = parseDataUrl(card.screenshot);
+        if (parsed) {
+          const name = prefix + parsed.ext;
+          refs.image = name;
+          mediaFiles.push({ name, data: parsed.bytes, base64: parsed.base64, mime: parsed.mime });
+        }
+      }
+      if (typeof fetchAudio === "function") {
+        const speechText = card.audioText || card.example || card.term;
+        if (speechText) {
+          try {
+            const got = await fetchAudio({ text: speechText, voice: card.audioVoice || "", language: card.lang || "" });
+            if (got && got.bytes && got.bytes.length) {
+              const ext = got.type === "audio/mpeg" ? ".mp3" : got.type === "audio/ogg" ? ".ogg" : ".wav";
+              const name = prefix + ext;
+              refs.audio = name;
+              mediaFiles.push({ name, data: toBytes(got.bytes), base64: bytesToBase64(toBytes(got.bytes)), mime: got.type || "audio/wav" });
+            }
+          } catch {}
+        }
+      }
+      if (refs.image || refs.audio) mediaByIndex.set(i, refs);
+    }
+
+    const tsv = formatAnkiTsv(list, { includeHeaders: true, mediaByIndex });
+    const zip = createZip([{ name: "deck.tsv", data: encodeUtf8(tsv) }, ...mediaFiles.map((f) => ({ name: f.name, data: f.data }))]);
+    return { tsv, media: mediaFiles, mediaByIndex, zip, count: list.length };
+  }
+
+  // ---- Optional AnkiConnect push (version 6; opt-in only)
+  function buildAnkiConnectNote(raw, { deck = DEFAULT_DECK, model = DEFAULT_MODEL, image = "", audio = "" } = {}) {
+    const v = normalizeCard(raw);
+    const frontParts = [`<b>${escapeHtml(v.term)}</b>`];
+    if (v.reading) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
+    if (v.example) frontParts.push(`<div class="sentence">${escapeHtml(v.example)}</div>`);
+    if (image) frontParts.push(`<div><img src="${escapeHtml(image)}"></div>`);
+    if (audio) frontParts.push(`[sound:${audio}]`);
+
+    const backParts = [];
+    if (v.meaning || v.partOfSpeech) {
+      backParts.push(`<div>${escapeHtml(v.meaning)}${v.partOfSpeech ? ` <i>[${escapeHtml(v.partOfSpeech)}]</i>` : ""}</div>`);
+    }
+    if (v.exampleTr) backParts.push(`<div class="translation">${escapeHtml(v.exampleTr)}</div>`);
+    if (v.note) backParts.push(`<div class="note">${escapeHtml(v.note)}</div>`);
+
+    return {
+      deckName: String(deck || DEFAULT_DECK).trim() || DEFAULT_DECK,
+      modelName: String(model || DEFAULT_MODEL).trim() || DEFAULT_MODEL,
+      fields: {
+        Front: frontParts.join("<br>"),
+        Back: backParts.join("<br>") || escapeHtml(v.meaning || v.term),
+      },
+      options: { allowDuplicate: false },
+      tags: ["openemulingo", ...(v.lang ? [v.lang.toLowerCase().replace(/[^a-z0-9]+/g, "-")] : [])],
+    };
+  }
+
+  async function ankiConnectCall(url, action, params, fetchImpl) {
+    let r;
+    try {
+      r = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, version: 6, params }),
+      });
+    } catch {
+      throw Object.assign(
+        new Error("Could not reach AnkiConnect at " + url + ". Open Anki with AnkiConnect enabled, add this origin to webCorsOriginList, or use Export Anki (.zip)."),
+        { code: "ankiconnect_unreachable" },
+      );
+    }
+    if (!r.ok) throw Object.assign(new Error("AnkiConnect HTTP " + r.status), { code: "ankiconnect_http", status: r.status });
+    const j = await r.json().catch(() => null);
+    if (!j || typeof j !== "object") throw Object.assign(new Error("Invalid response from AnkiConnect"), { code: "ankiconnect_bad_response" });
+    if (j.error) throw Object.assign(new Error(String(j.error)), { code: /duplicate/i.test(String(j.error)) ? "duplicate" : "ankiconnect_error" });
+    return j.result;
+  }
+
+  async function pushToAnkiConnect(cards, { url = DEFAULT_ANKICONNECT_URL, deck = DEFAULT_DECK, model = DEFAULT_MODEL, fetchImpl = fetch, fetchAudio = null } = {}) {
+    const endpoint = String(url || DEFAULT_ANKICONNECT_URL).trim();
+    const list = (Array.isArray(cards) ? cards : []).map(normalizeCard).filter((c) => c.term);
+    if (!list.length) return { added: 0, duplicates: 0, failed: 0, errors: [] };
+
+    const bundle = await buildAnkiBundle(list, { fetchAudio });
+    // Store media files first
+    for (const m of bundle.media) {
+      await ankiConnectCall(endpoint, "storeMediaFile", { filename: m.name, data: m.base64 }, fetchImpl);
+    }
+
+    let added = 0;
+    let duplicates = 0;
+    let failed = 0;
+    const errors = [];
+    for (let i = 0; i < list.length; i++) {
+      const refs = bundle.mediaByIndex.get(i) || {};
+      const note = buildAnkiConnectNote(list[i], { deck, model, image: refs.image || "", audio: refs.audio || "" });
+      try {
+        await ankiConnectCall(endpoint, "addNote", { note }, fetchImpl);
+        added++;
+      } catch (e) {
+        if (e.code === "ankiconnect_unreachable") throw e;
+        if (e.code === "duplicate") duplicates++;
+        else { failed++; errors.push(e.message); }
+      }
+    }
+    return { added, duplicates, failed, errors, mediaStored: bundle.media.length };
+  }
+
+  return {
+    MAX_CARDS, MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
+    DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
+    crc32, createZip, normalizeCard, capVocab, stripScreenshots, validThumb, parseDataUrl,
+    escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
+    buildAnkiConnectNote, pushToAnkiConnect,
+  };
+});

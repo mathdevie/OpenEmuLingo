@@ -253,14 +253,56 @@
     return b;
   }
 
-  // ---- Anki export (tab separated: front / back). In Anki: File → Import.
-  function exportAnki(vocab, filename = "vocabulary-anki.txt") {
-    const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
-    const lines = vocab.map((v) => [f(v.term + (v.reading ? " (" + v.reading + ")" : "")), f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : ""))].join("\t"));
+  // ---- Anki export: rich ZIP bundle (TSV + media), text-only TSV, and optional AnkiConnect push.
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" }));
+    a.href = url;
     a.download = filename;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // Fetches TTS WAV from /api/tts if server has TTS enabled (uses persistent disk/RAM cache); silent null otherwise.
+  async function fetchTtsAudio({ text, voice = "", language = "" }) {
+    const cleaned = stripSymbols(text);
+    if (!cleaned || !hasText(cleaned)) return null;
+    try {
+      const r = await fetch(API + "/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleaned, voice: voice || undefined, language: language || undefined }),
+      });
+      if (!r.ok) return null;
+      const bytes = new Uint8Array(await r.arrayBuffer());
+      const type = (r.headers.get("content-type") || "audio/wav").split(";")[0].trim();
+      return bytes.length ? { bytes, type } : null;
+    } catch { return null; }
+  }
+
+  function exportAnki(vocab, filename = "vocabulary-anki.tsv") {
+    const content = root.LingoAnki ? root.LingoAnki.formatAnkiTsv(vocab) : (() => {
+      const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
+      return vocab.map((v) => [f(v.term + (v.reading ? " (" + v.reading + ")" : "")), f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : ""))].join("\t")).join("\n");
+    })();
+    downloadBlob(new Blob([content], { type: "text/tab-separated-values;charset=utf-8" }), filename);
+  }
+
+  async function exportAnkiZip(vocab, { includeAudio = false, filename = "openemulingo-anki.zip" } = {}) {
+    if (!root.LingoAnki) return exportAnki(vocab);
+    const bundle = await root.LingoAnki.buildAnkiBundle(vocab, {
+      fetchAudio: includeAudio ? fetchTtsAudio : null,
+    });
+    downloadBlob(new Blob([bundle.zip], { type: "application/zip" }), filename);
+    return bundle;
+  }
+
+  async function pushAnkiConnect(vocab, { url, deck, model, includeAudio = false } = {}) {
+    if (!root.LingoAnki) throw new Error("Anki module unavailable");
+    return root.LingoAnki.pushToAnkiConnect(vocab, {
+      url, deck, model,
+      fetchAudio: includeAudio ? fetchTtsAudio : null,
+    });
   }
 
   // ---- Tutor Q&A box (POST /api/ask)
@@ -304,5 +346,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, readingFor, toneText, toneReading, wordButton, exportAnki, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, readingFor, toneText, toneReading, wordButton, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

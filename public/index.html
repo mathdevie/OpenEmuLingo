@@ -256,7 +256,22 @@
     <details id="vocabbox" class="vocabbox">
       <summary><span data-i18n="vocabTitle"></span> (<span id="vocabn">0</span>)</summary>
       <div id="vocablist"></div>
-      <div class="vocabtools"><button id="vocabcsv" class="btn" data-i18n="exportAnki"></button><button id="vocabclear" class="btn" data-i18n="clear"></button></div>
+      <div class="vocabtools">
+        <button id="vocabzip" class="btn primary" data-i18n="exportAnkiZip"></button>
+        <button id="vocabcsv" class="btn" data-i18n="exportAnkiTsv"></button>
+        <button id="vocabac" class="btn" data-i18n="sendAnkiConnect"></button>
+        <button id="vocabclear" class="btn" data-i18n="clear"></button>
+      </div>
+      <div id="acstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+      <details class="ankicfg" id="ankicfg">
+        <summary data-i18n="ankiConnectSettings"></summary>
+        <div class="ac-grid">
+          <label><span data-i18n="acUrl"></span><input id="acurl" type="url" placeholder="http://127.0.0.1:8765"></label>
+          <label><span data-i18n="acDeck"></span><input id="acdeck" type="text" placeholder="OpenEmuLingo"></label>
+          <label><span data-i18n="acModel"></span><input id="acmodel" type="text" placeholder="Basic"></label>
+        </div>
+        <p class="hint" data-i18n="acHint"></p>
+      </details>
     </details>
   </aside>
 </main>
@@ -278,6 +293,7 @@
 <script src="gamepad.js?v=__V__"></script>
 <script src="roi.js?v=__V__"></script>
 <script src="pacer.js?v=__V__"></script>
+<script src="anki.js?v=__V__"></script>
 <script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>

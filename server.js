@@ -18,7 +18,7 @@ const https = require("https");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { Sessions, isValidCode, normalizeCode } = require("./lib/sessions");
+const { Sessions, isValidCode, normalizeCode, parseHeartbeatMs } = require("./lib/sessions");
 const gemini = require("./lib/gemini");
 const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
@@ -250,7 +250,7 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
   const isHttps = !!tls;
   const scheme = isHttps ? "https" : "http";
   const config = createConfig(env);
-  const hb = heartbeatMs !== undefined ? heartbeatMs : (env.SSE_HEARTBEAT_MS !== undefined ? Number(env.SSE_HEARTBEAT_MS) : 15000);
+  const hb = heartbeatMs !== undefined ? parseHeartbeatMs(heartbeatMs) : parseHeartbeatMs(env.SSE_HEARTBEAT_MS);
   sessions = sessions || new Sessions({ heartbeatMs: hb });
   ttsCache = ttsCache || new TtsCache({
     dir: env.TTS_CACHE_DIR !== undefined ? env.TTS_CACHE_DIR : path.join(__dirname, ".cache", "tts"),
@@ -471,7 +471,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     "/api/ask": [64e3, handleAsk],
     "/api/config": [16e3, async (b) => updateConfig(config, b)],
     "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
-    "/api/publish": [3e6, async (b) => { const delivered = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}); const s = sessions.get(b.code); return { delivered, eventId: s ? s.stateId : 0 }; }],
+    "/api/publish": [3e6, async (b) => { const delivered = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}); const s = sessions.get(b.code); return { delivered, eventId: s ? s.stateId : "" }; }],
     "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
   };
 

@@ -16,7 +16,7 @@ No accounts, no subscriptions, no cloud required.
 - Manual, on-demand screen translation; the original text can be read aloud
 - Translation history with a pager; delete one dialog or all of them with **Delete all**
 - Learning mode: click a word for its meaning, reading, example sentences and notes
-- Vocabulary list with export to Anki
+- Vocabulary list with rich Anki sentence-mining export: downloadable `.zip` bundle (`deck.tsv` + game screenshots + cached TTS audio), plain `.tsv`, and optional on-demand AnkiConnect push
 - Manual save states, `.sav` import/export, `Ctrl+S` / `Ctrl+L`
 - Game speed ½×–3×, hold `Alt` for 2× turbo
 - Light/dark themes, adjustable text size, English and Spanish interface
@@ -282,6 +282,9 @@ Environment variables, all optional:
 | `GEMINI_TTS_MODEL` | `gemini-3.8-flash-lite-tts` | Gemini model for `/api/tts` (`gemini-3.8-flash-tts` also available) |
 | `GEMINI_TTS_VOICE` | `Kore` | Default Gemini voice (e.g. `Puck`, `Charon`, `Aoede`) |
 | `TTS_CACHE_DIR` | `.cache/tts` | Bounded persistent disk cache for synthesized TTS audio (set empty or `none` to disable disk writes) |
+| `TTS_CACHE_MAX_ENTRIES` | `200` | Maximum number of cached TTS audio files on disk before oldest eviction |
+| `TTS_CACHE_MAX_BYTES` | `67108864` | Maximum total bytes (64 MiB) for the disk TTS cache before oldest eviction |
+| `SSE_HEARTBEAT_MS` | `15000` | Interval in ms for SSE `: ping` keepalive comments (`0` disables heartbeats) |
 | `ALLOWED_ORIGINS` | `https://darkxex.github.io` | Extra web origins allowed to call the API (comma separated) |
 
 Examples:

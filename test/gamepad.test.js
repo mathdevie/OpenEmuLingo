@@ -161,3 +161,35 @@ test("L2/R2 axis trigger fallback supports 0..1 and resting-at--1 ranges without
   const stdPad = pad([], [0, 0, 0, 0, 1, 1]);
   assert.deepEqual(G.readHotkeys(stdPad), { translate: false, replay: false });
 });
+
+test("centered stick drift after a transient negative push never falsely triggers L2/R2 fallback (Low #1)", () => {
+  const mkStickPad = (ax4) => ({
+    id: "Android Non-Standard Stick",
+    mapping: "",
+    connected: true,
+    buttons: Array.from({ length: 6 }, () => ({ pressed: false, value: 0 })),
+    axes: [0, 0, 0, 0, ax4, 0],
+  });
+  let current = [];
+  const fired = [];
+  const mgr = new G.GamepadManager({ getPads: () => current, onHotkey: (a) => fired.push(a) });
+  for (const v of [0, -0.9, 0, 0.03, -0.02, 0.04]) {
+    current = [mkStickPad(v)];
+    mgr.poll();
+  }
+  assert.deepEqual(fired, []);
+
+  // Even a bipolar trigger resting at -1 requires a clean deadzone margin above 0 (drift ±0.05 must not fire)
+  const fired2 = [];
+  let cur2 = [mkStickPad(-1)];
+  const mgr2 = new G.GamepadManager({ getPads: () => cur2, onHotkey: (a) => fired2.push(a) });
+  mgr2.poll();
+  for (const v of [-0.05, 0, 0.03, 0.05]) {
+    cur2 = [mkStickPad(v)];
+    mgr2.poll();
+  }
+  assert.deepEqual(fired2, []);
+  cur2 = [mkStickPad(0.25)];
+  mgr2.poll();
+  assert.deepEqual(fired2, ["translate"]);
+});

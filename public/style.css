@@ -124,8 +124,17 @@ details { margin-top: 12px; color: var(--soft); }
 .vmain .vex { color: var(--muted); font-size: .82em; font-style: italic; }
 .vitem .x { background: none; border: 0; color: var(--muted); font-size: 1.2em; cursor: pointer; }
 .vocablist .empty, #vocablist .empty { color: var(--muted); font-size: .87em; }
-.vocabtools { display: flex; gap: 8px; margin-top: 8px; }
-.vocabtools .btn { font-size: .85em; padding: 8px 12px; }
+.vocabtools { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.vocabtools .btn { font-size: .85em; padding: 8px 10px; flex: 0 0 auto; }
+.vthumb { width: 56px; height: 37px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); flex: none; background: #000; }
+.ac-status { margin-top: 8px; padding: 7px 10px; background: var(--card); border-radius: 8px; font-size: .84em; line-height: 1.35; }
+.ac-status[hidden] { display: none; }
+.ac-status.err { background: var(--err); }
+.ankicfg { margin-top: 8px; padding: 6px 10px; background: var(--card); border-radius: 8px; font-size: .86em; }
+.ankicfg summary { cursor: pointer; font-weight: 600; color: var(--soft); }
+.ac-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.ac-grid label { display: flex; flex-direction: column; gap: 2px; font-size: .85em; color: var(--muted); }
+.ac-grid input { padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 13px; }
 
 /* indicador de turbo (Alt pulsado) */
 .boost { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 3px 10px; border-radius: 999px; background: #000a; color: #ffd166; font-weight: 800; font-size: 13px; pointer-events: none; }
