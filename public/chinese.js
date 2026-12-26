@@ -23,6 +23,7 @@
   const isKoreanLang = (name) => /korean|한국어|^ko\b/i.test(String(name || ""));
 
   const clean = (s) => String(s || "").toLowerCase().replace(/u:/g, "ü").replace(/v/g, "ü");
+  const stripToneMarks = (s) => [...String(s || "").normalize("NFC")].map((ch) => (UNMARK[ch] ? UNMARK[ch][0] : ch)).join("");
 
   // "hao3" -> "hǎo"; "lü4" / "lv4" / "lu:4" -> "lǜ"; tone 5 (or 0) -> no mark
   function markSyllable(syl) {
@@ -40,9 +41,9 @@
     return body.slice(0, idx) + MARKS[body[idx]][tone - 1] + body.slice(idx + 1);
   }
 
-  // Splits a numbered string ("ni3 hao3", "ni3hao3", "ni3-hao3") into syllables.
+  // Splits a numbered string ("ni3 hao3", "ni3hao3", "ni3-hao3", or hybrid "huan2 yíng2") into syllables.
   function numberedSyllables(str) {
-    return String(str || "").match(/[a-zü:v]+[0-5]/gi) || [];
+    return stripToneMarks(str).match(/[a-zü:v]+[0-5]/gi) || [];
   }
 
   function numberedToMarked(str) {

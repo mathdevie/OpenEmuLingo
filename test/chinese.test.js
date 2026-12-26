@@ -175,3 +175,37 @@ test("/api/word does not fabricate Chinese readingNumbered for Japanese kanji wo
     assert.equal(r2.json.readingNumbered, undefined);
   } finally { await close(); }
 });
+
+test("live-test regressions: ISO detectedLanguage normalization, kana-only furigana stripping, and hybrid tone-mark+number pinyin", () => {
+  // 1) ISO codes from Gemini ("ja", "zh-tw", "en-US") normalize to canonical language names
+  const jaIso = normalize(JSON.stringify({
+    detectedLanguage: "ja",
+    confidence: 1,
+    regions: [{
+      kind: "dialogue",
+      original: "はかせと よばれる",
+      translation: "Called professor",
+      // 2) Kana-only words where model puts kanji into "k" must NOT keep kanji as furigana!
+      words: [
+        { w: "はかせ", g: "professor", r: "hakase", k: "博士" },
+        { w: "よばれる", g: "called", r: "yobareru", k: "呼ばれる" },
+        { w: "博士", g: "professor", r: "hakase", k: "はかせ" },
+      ],
+    }],
+  }));
+  assert.equal(jaIso.detectedLanguage, "Japanese");
+  assert.equal(jaIso.regions[0].words[0].k, undefined); // kana word must not show kanji as furigana
+  assert.equal(jaIso.regions[0].words[1].k, undefined);
+  assert.equal(jaIso.regions[0].words[2].k, "はかせ"); // true kanji word keeps kana furigana
+
+  assert.equal(normalize(JSON.stringify({ detectedLanguage: "zh-TW", regions: [] })).detectedLanguage, "Chinese (Traditional)");
+  assert.equal(normalize(JSON.stringify({ detectedLanguage: "zh-CN", regions: [] })).detectedLanguage, "Chinese (Simplified)");
+  assert.equal(normalize(JSON.stringify({ detectedLanguage: "en-US", regions: [] })).detectedLanguage, "English");
+
+  // 3) Hybrid tone-mark + tone-number pinyin ("huan2 yíng2") must not truncate "yíng2" into "ng2"
+  assert.deepEqual(C.numberedSyllables("huan2 yíng2"), ["huan2", "ying2"]);
+  assert.deepEqual(C.completeReading({ w: "欢迎", r: "huán yíng", n: "huan2 yíng2" }), {
+    w: "欢迎", r: "huán yíng", n: "huan2 ying2",
+  });
+  assert.equal(C.toZhuyin("huan2 ying2"), "ㄏㄨㄢˊ ㄧㄥˊ");
+});

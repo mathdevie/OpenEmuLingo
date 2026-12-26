@@ -98,7 +98,7 @@ function chineseScript(lang) {
 // Reading aids asked for in "words" depend on the language of the game text.
 function readingRules(source) {
   const zh = '- Chinese text: "r" = Hanyu Pinyin with tone marks, one space between syllables (e.g. "nǐ hǎo"), and "n" = the same with tone numbers (e.g. "ni3 hao3"; neutral tone = 5). Split Chinese into real words (词), not single characters.';
-  const ja = '- Japanese text: "r" = Hepburn romaji, and "k" = the hiragana reading (furigana) if the word contains kanji, else "".';
+  const ja = '- Japanese text: "r" = Hepburn romaji, and "k" = hiragana reading (furigana) ONLY if "w" contains kanji, else "" (never put kanji in "k").';
   const ko = '- Korean text: "r" = Revised Romanization.';
   const latin = '- Latin-script text: "r" = "".';
   if (source === "auto") return [zh, ja, ko, latin].join("\n");
@@ -135,7 +135,7 @@ Transcribe EVERY word of each text box completely, including ALL-CAPS names and 
 List each distinct piece of text only ONCE; never repeat an entry. Ignore pictures, signs, sprites and drawn emoticons (like T_T, ^_^ or O_O): they are not text.\nDo NOT transcribe non-text symbols: the little "continue" arrow (▼), cursors, hearts, music notes, stars, box borders or any other icon. Only real words, numbers and punctuation.
 Translate each region into ${target}.${zhOut} Source language: ${source === "auto" ? "detect it" : source}.${zhIn}${learn ? learnPrompt(source, target) : ""}
 Answer ONLY with JSON in this shape:
-{"detectedLanguage":"<language>","confidence":<0..1>,
+{"detectedLanguage":"<English language name, e.g. Japanese, English, Spanish, Chinese (Simplified)>","confidence":<0..1>,
  "regions":[{"kind":"speaker|dialogue|choice|other","original":"...","translation":"..."${learn ? ',"words":[{"w":"...","g":"...","r":"..."}],"note":"...","vocab":[{"term":"...","meaning":"..."}]' : ""}${learn && isZh(target) ? ',"tw":[{"w":"...","r":"...","n":"...","g":"..."}]' : ""}}]}
 If there is no readable text, return {"detectedLanguage":"","confidence":0,"regions":[]}.`;
 }
@@ -160,24 +160,46 @@ const parseJSON = (raw) => {
 const sanitize = (v, n = 120) => stripSymbols(String(v ?? "").replace(/[*_`#]/g, "")).slice(0, n);
 const list = (a) => (Array.isArray(a) ? a : []);
 
+const LANG_ALIASES = {
+  ja: "Japanese", jp: "Japanese", jpn: "Japanese", "ja-jp": "Japanese",
+  en: "English", eng: "English", "en-us": "English", "en-gb": "English",
+  es: "Spanish", spa: "Spanish", "es-es": "Spanish", "es-mx": "Spanish",
+  fr: "French", fra: "French", "fr-fr": "French",
+  de: "German", deu: "German", "de-de": "German",
+  it: "Italian", ita: "Italian", "it-it": "Italian",
+  pt: "Portuguese", por: "Portuguese", "pt-pt": "Portuguese", "pt-br": "Portuguese",
+  ko: "Korean", kor: "Korean", "ko-kr": "Korean",
+  zh: "Chinese (Simplified)", "zh-cn": "Chinese (Simplified)", "zh-hans": "Chinese (Simplified)", "zh-sg": "Chinese (Simplified)",
+  "zh-tw": "Chinese (Traditional)", "zh-hant": "Chinese (Traditional)", "zh-hk": "Chinese (Traditional)",
+};
+function normalizeLanguageName(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const hit = LANG_ALIASES[s.toLowerCase().replace(/_/g, "-")];
+  return hit || s;
+}
+
 // One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
 function normWord(p, { chinese = false } = {}) {
   let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
   const n = sanitize(p?.n, 80);
   const k = sanitize(p?.k, 60);
   // Only run Chinese pinyin completion when the region/target language is Chinese (Hepburn romaji macrons like tōkyō overlap with pinyin tone 1).
-  const japanese = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(k);
+  const kanaInK = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(k);
   const toned = !!n || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(w.r);
-  if (chinese && Chinese.looksChinese(w.w) && !japanese && toned) {
+  if (chinese && Chinese.looksChinese(w.w) && !kanaInK && toned) {
     w = Chinese.completeReading({ ...w, n });
     if (!w.n) delete w.n;
-  } else if (k && k !== w.w) w.k = k;
+  } else if (k && k !== w.w && Chinese.isHan(w.w) && kanaInK && !Chinese.isHan(k)) {
+    // Japanese furigana is valid ONLY as kana reading for a word that actually contains kanji.
+    w.k = k;
+  }
   return w;
 }
 
 function normalize(raw, { sourceLanguage = "auto" } = {}) {
   const data = parseJSON(raw);
-  const detected = String(data.detectedLanguage || "");
+  const detected = normalizeLanguageName(data.detectedLanguage);
   const regions = list(data.regions)
     .map((x) => {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
@@ -213,7 +235,7 @@ function normalize(raw, { sourceLanguage = "auto" } = {}) {
   return {
     original: join(["dialogue", "choice", "other"], "original"),
     translation: join(["dialogue", "choice", "other"], "translation"),
-    detectedLanguage: String(data.detectedLanguage || ""),
+    detectedLanguage: detected,
     confidence: Math.max(0, Math.min(1, Number(data.confidence) || 0)),
     regions: unique,
   };
@@ -585,4 +607,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, translateCacheKey, buildPrompt, normalize, isJunk, stripSymbols };
+module.exports = { createApp, createConfig, publicConfig, updateConfig, loadTlsOptions, translateCacheKey, buildPrompt, normalize, normalizeLanguageName, isJunk, stripSymbols };

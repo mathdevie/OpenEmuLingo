@@ -122,9 +122,14 @@
     Spanish: "es-ES", English: "en-US", French: "fr-FR", German: "de-DE", Italian: "it-IT", Portuguese: "pt-PT",
     Japanese: "ja-JP", Korean: "ko-KR", Chinese: "zh-CN", "Chinese (Simplified)": "zh-CN", "Chinese (Traditional)": "zh-TW", Mandarin: "zh-CN",
   };
+  const VOICE_ISO = {
+    es: "es-ES", en: "en-US", fr: "fr-FR", de: "de-DE", it: "it-IT", pt: "pt-PT",
+    ja: "ja-JP", jp: "ja-JP", ko: "ko-KR", zh: "zh-CN", "zh-cn": "zh-CN", "zh-hans": "zh-CN", "zh-tw": "zh-TW", "zh-hant": "zh-TW",
+  };
   function voiceLang(name) {
-    const n = String(name || "").trim().toLowerCase();
+    const n = String(name || "").trim().toLowerCase().replace(/_/g, "-");
     if (!n) return "";
+    if (VOICE_ISO[n]) return VOICE_ISO[n];
     const exact = Object.keys(VOICE_LANG).find((k) => k.toLowerCase() === n);
     if (exact) return VOICE_LANG[exact];
     if (C && C.isChineseLang(n)) return C.isTraditional(n) ? "zh-TW" : "zh-CN";

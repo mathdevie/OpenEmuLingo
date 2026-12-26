@@ -199,3 +199,13 @@ test("Lingo.fetchTtsAudio sends cacheOnly: true by default and returns null clea
   assert.equal(hit.bytes.length, 4);
   assert.equal(calls[1].body.cacheOnly, true);
 });
+
+test("Lingo.voiceLang recognizes ISO language codes as well as full language names", () => {
+  const Lingo = loadLingo();
+  assert.equal(Lingo.voiceLang("ja"), "ja-JP");
+  assert.equal(Lingo.voiceLang("Japanese"), "ja-JP");
+  assert.equal(Lingo.voiceLang("zh-TW"), "zh-TW");
+  assert.equal(Lingo.voiceLang("zh-CN"), "zh-CN");
+  assert.equal(Lingo.voiceLang("en"), "en-US");
+  assert.equal(Lingo.voiceLang("ko"), "ko-KR");
+});
