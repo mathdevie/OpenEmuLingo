@@ -25,6 +25,7 @@
 {"@context":"https://schema.org","@type":"WebApplication","name":"OpenEmuLingo","alternateName":"OpenEmuLingo - GBA Text Translator","url":"https://darkxex.github.io/OpenEmuLingo/","description":"Free and open source Game Boy Advance emulator that translates game text with local AI. Play GBA games in your browser, translate the screen with Ollama and Gemma, and learn the language with word meanings, examples and Anki export.","applicationCategory":"GameApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isAccessibleForFree":true,"license":"https://www.gnu.org/licenses/gpl-3.0.html","inLanguage":["en","es"],"codeRepository":"https://github.com/darkxex/OpenEmuLingo"}
 </script>
 <link rel="stylesheet" href="style.css?v=__V__">
+<link rel="stylesheet" href="dictionary.css?v=__V__">
 <!-- Núcleo del emulador (gbajs, BSD-2) -->
 <script src="js/util.js?v=__V__"></script>
 <script src="js/core.js?v=__V__"></script>
@@ -45,18 +46,21 @@
 <script src="js/savestate.js?v=__V__"></script>
 </head>
 <body>
-<main>
+<main class="nogame">
   <h1 class="sr-only">OpenEmuLingo - GBA Text Translator</h1>
   <p class="sr-only">OpenEmuLingo is a free and open source Game Boy Advance emulator that runs in your browser. Load your own GBA ROM, press Translate and a local AI vision model (Gemma through Ollama) shows the original text and its translation. Learning mode explains each word with meanings and example sentences, saves vocabulary and exports it to Anki.</p>
   <noscript>OpenEmuLingo needs JavaScript enabled to run the GBA emulator.</noscript>
   <section class="screen-col">
     <div class="screen-wrap">
       <canvas id="screen" width="240" height="160"></canvas>
+      <div id="roioverlay" class="roi-overlay" hidden aria-hidden="true"><div id="roibox" class="roi-box"></div></div>
+      <div id="focushint" class="focus-hint" hidden role="status" aria-live="polite" data-i18n="focusHint"></div>
+      <div id="gamenotice"></div>
       <div id="boost" class="boost" hidden>▶▶ 2×</div>
-      <label id="empty" for="rom"><span data-i18n="empty1"></span><br><small data-i18n="empty2"></small></label>
+      <div id="empty"><label class="btn primary" for="rom" data-i18n="firstGame"></label><div id="startlangs"></div></div>
     </div>
-    <input id="rom" type="file" accept=".gba" hidden>
-    <input id="sav" type="file" accept=".sav" hidden>
+    <input id="rom" name="rom" type="file" accept=".gba" hidden>
+    <input id="sav" name="sav" type="file" accept=".sav" hidden>
 
     <div id="keybar" class="keybar">
       <span><kbd>Z</kbd><b class="dot">A</b></span>
@@ -87,91 +91,215 @@
     </div>
 
     <div class="bar">
-      <button id="savestate" class="btn" data-i18n-title="saveTitle"><span class="ic">💾</span><span class="lbl" data-i18n="save"></span> <kbd>Ctrl+S</kbd></button>
-      <button id="loadstate" class="btn" data-i18n-title="loadTitle"><span class="ic">📂</span><span class="lbl" data-i18n="load"></span> <kbd>Ctrl+L</kbd></button>
-      <button id="translate" class="btn primary"><span class="ic">🌐</span><span data-i18n="translate"></span> <kbd data-i18n="space"></kbd></button>
-      <button id="soundbtn" class="btn" data-i18n-title="sound">🔊</button>
-      <button id="menubtn" class="btn" data-i18n-title="menu">☰<span class="lbl" data-i18n="menu"></span></button>
+      <button id="savestate" class="btn" data-i18n-title="saveTitle"><i data-icon="save"></i><span class="lbl" data-i18n="save"></span> <kbd>Ctrl+S</kbd></button>
+      <button id="loadstate" class="btn" data-i18n-title="loadTitle"><i data-icon="load"></i><span class="lbl" data-i18n="load"></span> <kbd>Ctrl+L</kbd></button>
+      <button id="translate" class="btn primary"><i data-icon="translate"></i><span data-i18n="translate"></span> <kbd data-i18n="space"></kbd></button>
+      <button id="soundbtn" class="btn" data-i18n-title="sound"></button>
+      <button id="sidebtn" class="btn" data-i18n-title="sidePanel" aria-pressed="true"><i data-icon="side"></i></button>
+      <button id="menubtn" class="btn" data-i18n-title="menu"><i data-icon="menu"></i><span class="lbl" data-i18n="menu"></span></button>
     </div>
 
-    <div id="menu" class="menu" hidden>
+    <div id="menu" class="menu" hidden role="dialog" aria-modal="true" aria-labelledby="menutitle">
       <div class="menu-head">
-        <div><b id="menutitle">OpenEmuLingo</b><br><small></small></div>
-        <button id="resume" class="btn resume">▶ <span data-i18n="resume"></span></button>
+        <button id="menuback" class="btn" data-i18n-title="back" hidden><i data-icon="back"></i></button>
+        <b id="menutitle"></b>
+        <button id="resume" class="btn resume" data-i18n="resume"></button>
+        <div id="menunotice"></div>
       </div>
-      <div class="tiles">
-        <button class="tile" data-toggle="sound"><span data-i18n="sound"></span><small></small></button>
-        <button class="tile" data-toggle="learn"><span data-i18n="learn"></span><small></small></button>
-        <button class="tile" data-toggle="gloss"><span data-i18n="gloss"></span><small></small></button>
-        <button class="tile" data-toggle="voice"><span data-i18n="voice"></span><small></small></button>
-        <button class="tile" data-toggle="keys"><span data-i18n="keys"></span><small></small></button>
-        <button class="tile" data-toggle="touch"><span data-i18n="touchPad"></span><small></small></button>
-        <button class="tile" id="fs"><span data-i18n="fullscreen"></span><small></small></button>
+      <div id="menumain">
+        <div id="menulangs"></div>
+        <div class="row"><span data-i18n="show"></span>
+          <div class="seg" id="showmode">
+            <button data-val="translation" data-i18n="translation"></button><button data-val="readings" data-i18n="readingAids"></button><button data-val="first" data-i18n="originalFirst"></button>
+          </div></div>
+        <button class="row switch" role="switch" data-toggle="voice"><span data-i18n="voice"></span><i></i></button>
+        <div class="row"><span data-i18n="speed"></span>
+          <div class="seg" data-pref="speed">
+            <button data-val="0.5">½×</button><button data-val="1">1×</button><button data-val="2">2×</button><button data-val="3">3×</button>
+          </div></div>
+        <div class="row"><span data-i18n="textSize"></span>
+          <div class="seg" data-pref="text">
+            <button data-val="0.85">A-</button><button data-val="1" data-i18n="normal"></button><button data-val="1.25">A+</button>
+          </div></div>
+        <div class="files">
+          <button id="menusave" class="btn" data-i18n="saveState"></button>
+          <button id="menuload" class="btn"><span data-i18n="loadState"></span> <small id="stateinfo"></small></button>
+          <label class="btn" for="rom" data-i18n="loadRom"></label>
+        </div>
+        <details class="sect" id="sect-screen">
+          <summary><span data-i18n="secondScreen"></span> <small id="scrinfo"></small></summary>
+          <p class="hint" data-i18n="secondScreenHint"></p>
+          <div class="cmd"><code id="panelurl">…</code><button id="panelcopy" class="copy" data-i18n="copy"></button></div>
+          <div class="row"><span data-i18n="pairCode"></span>
+            <span class="pairrow"><b id="paircode" class="paircode">····</b><button id="newcode" class="btn sm" data-i18n="newCode"></button></span></div>
+          <div class="row"><span data-i18n="sidePanel"></span>
+            <div class="seg" data-pref="side"><button data-val="null" data-i18n="automatic"></button><button data-val="true" data-i18n="show"></button><button data-val="false" data-i18n="hide"></button></div></div>
+          <p id="lanhint" class="hint" data-i18n="lanHttpsHint" hidden></p>
+          <p class="hint"><a id="panelopen" class="link" href="panel.html" target="_blank" rel="noopener" data-i18n="openPanelHere"></a></p>
+        </details>
+        <button id="morebtn" class="row next"><span data-i18n="more"></span></button>
       </div>
-      <div class="row"><span data-i18n="speed"></span>
-        <div class="seg" data-pref="speed">
-          <button data-val="0.5">½×</button><button data-val="1">1×</button><button data-val="2">2×</button><button data-val="3">3×</button>
-        </div></div>
-      <div class="row"><span data-i18n="textSize"></span>
-        <div class="seg" data-pref="text">
-          <button data-val="0.85">A-</button><button data-val="1" data-i18n="normal"></button><button data-val="1.25">A+</button>
-        </div></div>
-      <div class="row"><span data-i18n="theme"></span>
-        <div class="seg" data-pref="theme">
-          <button data-val="auto" data-i18n="auto"></button><button data-val="light" data-i18n="light"></button><button data-val="dark" data-i18n="dark"></button>
-        </div></div>
-      <div class="row"><span data-i18n="panel"></span>
-        <div class="seg" data-pref="panel">
-          <button data-val="beside" data-i18n="beside"></button><button data-val="below" data-i18n="below"></button>
-        </div></div>
-      <div class="row"><span data-i18n="uiLang"></span>
-        <div class="seg" data-pref="ui">
-          <button data-val="en">English</button><button data-val="es">Español</button>
-        </div></div>
-      <div class="row"><span><span data-i18n="game"></span> <small id="stateinfo"></small></span>
-        <div class="seg files">
-          <button id="menusave" data-i18n="saveState"></button><button id="menuload" data-i18n="loadState"></button><button id="restart" data-i18n="startOver"></button>
-        </div></div>
-      <div class="row"><span data-i18n="files"></span>
-        <div class="seg files">
-          <label for="rom" data-i18n="loadRom"></label><label for="sav" data-i18n="loadSav"></label><button id="dlsave" data-i18n="downloadSav"></button>
-        </div></div>
+      <div id="menumore" hidden>
+        <button class="row switch" role="switch" data-toggle="waitText"><span data-i18n="waitText"></span><i></i></button>
+        <button class="row switch" role="switch" data-toggle="context"><span data-i18n="context"></span><i></i></button>
+        <button class="row switch" role="switch" data-toggle="gloss"><span data-i18n="gloss"></span><i></i></button>
+        <button class="row switch" role="switch" data-toggle="sound"><span data-i18n="sound"></span><i></i></button>
+        <button class="row switch" role="switch" data-toggle="touch"><span data-i18n="touchPad"></span><i></i></button>
+        <button class="row switch keys" role="switch" data-toggle="keys"><span data-i18n="keys"></span><i></i></button>
+        <button class="row switch" role="switch" id="fs"><span data-i18n="fullscreen"></span><i></i></button>
+        <div class="row"><span data-i18n="theme"></span>
+          <div class="seg" data-pref="theme">
+            <button data-val="auto" data-i18n="auto"></button><button data-val="light" data-i18n="light"></button><button data-val="dark" data-i18n="dark"></button>
+          </div></div>
+        <div class="row"><span data-i18n="uiLang"></span>
+          <div class="seg" data-pref="ui">
+            <button data-val="en">English</button><button data-val="es">Español</button>
+          </div></div>
+        <details class="sect" id="sect-reading">
+          <summary><span data-i18n="readingAids"></span></summary>
+          <div class="row"><span data-i18n="chineseAid"></span>
+            <div class="seg" data-pref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-i18n="off"></button></div></div>
+          <button class="row switch" role="switch" data-toggle="tones"><span data-i18n="toneColors"></span><i></i></button>
+          <div class="row"><span data-i18n="japaneseAid"></span>
+            <div class="seg" data-pref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-i18n="off"></button></div></div>
+        </details>
+        <details class="sect" id="sect-roi">
+          <summary><span data-i18n="roiTitle"></span> <small id="roiinfo"></small></summary>
+          <div class="row">
+            <div class="seg" data-pref="roiPreset">
+              <button data-val="full" data-i18n="roiFull"></button>
+              <button data-val="bottom" data-i18n="roiBottom"></button>
+              <button data-val="top" data-i18n="roiTop"></button>
+              <button data-val="custom" data-i18n="roiCustom"></button>
+            </div></div>
+          <div id="roicustom" class="row col" hidden>
+            <canvas id="roipreview" class="roi-preview" width="240" height="160"></canvas>
+            <div class="roi-grid">
+              <label><span>X</span><input id="roix" name="roiX" type="number" min="0" max="224" step="1"></label>
+              <label><span>Y</span><input id="roiy" name="roiY" type="number" min="0" max="148" step="1"></label>
+              <label><span>W</span><input id="roiw" name="roiW" type="number" min="16" max="240" step="1"></label>
+              <label><span>H</span><input id="roih" name="roiH" type="number" min="12" max="160" step="1"></label>
+              <button id="roireset" class="btn sm" type="button" data-i18n="roiReset"></button>
+            </div>
+          </div>
+        </details>
+        <details class="sect" id="sect-gamepad">
+          <summary><span data-i18n="gamepad"></span> <small id="gpinfo"></small></summary>
+          <div class="row"><span data-i18n="gpLayout"></span>
+            <div class="seg" data-pref="gpLayout"><button data-val="nintendo">Nintendo</button><button data-val="xbox">Xbox</button></div></div>
+          <div class="row"><label for="hktranslate" data-i18n="hkTranslate"></label><select id="hktranslate" name="hkTranslate" class="mini" data-pref-select="hkTranslate"></select></div>
+          <div class="row"><label for="hkreplay" data-i18n="hkReplay"></label><select id="hkreplay" name="hkReplay" class="mini" data-pref-select="hkReplay"></select></div>
+          <p id="gphint" class="hint"></p>
+        </details>
+        <details class="sect" id="sect-ai">
+          <summary><span data-i18n="aiVoice"></span> <small id="aiinfo"></small></summary>
+          <div class="row"><span data-i18n="engine"></span>
+            <div class="seg" id="provseg"><button data-prov="ollama">Ollama</button><button data-prov="gemini">Gemini API</button></div></div>
+          <div class="row col"><label for="gkey"><span data-i18n="geminiKey"></span> <small id="keyinfo"></small></label>
+            <form class="keyrow" id="gkeyform" autocomplete="off">
+              <input id="gkey" name="geminiKey" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…" aria-label="Gemini API key">
+              <button id="gkeysave" class="btn sm" type="submit" data-i18n="saveKey"></button>
+              <button id="gkeyclear" class="btn sm" type="button" data-i18n="forgetKey"></button>
+            </form>
+            <label class="check"><input type="checkbox" id="gkeyremember" name="geminiKeyRemember"> <span data-i18n="rememberKey"></span></label></div>
+          <div class="row"><label for="gmodel" data-i18n="geminiModel"></label>
+            <span class="pairrow"><select class="mini" id="gmodel" name="geminiModel"></select><input id="gmodelcustom" name="geminiModelCustom" class="mini" placeholder="model id" aria-label="Custom Gemini model" hidden></span></div>
+          <div class="row"><label for="checkmodel" data-i18n="checkModel"></label>
+            <input class="mini" id="checkmodel" maxlength="80" spellcheck="false"></div>
+          <div class="row"><span data-i18n="voiceEngine"></span>
+            <div class="seg" data-pref="tts"><button data-val="auto" data-i18n="auto"></button><button data-val="gemini">Gemini</button><button data-val="browser" data-i18n="browserVoice"></button></div></div>
+          <div class="row"><label for="gttsmodel" data-i18n="geminiTtsModel"></label>
+            <select class="mini" id="gttsmodel" name="geminiTtsModel"></select></div>
+          <div class="row"><label for="gvoice" data-i18n="geminiVoice"></label>
+            <span class="pairrow"><select class="mini" id="gvoice" name="geminiVoice"></select><button id="voicetest" class="btn sm" data-i18n-title="listen"><i data-icon="voice"></i></button></span></div>
+          <p class="hint" data-i18n="aiHint"></p>
+        </details>
+        <details class="sect" id="sect-backup">
+          <summary><span data-i18n="backupTitle"></span></summary>
+          <div class="row"><span class="hint" data-i18n="backupHint"></span>
+            <div class="seg files"><button id="backupexport" type="button" data-i18n="backupExport"></button></div></div>
+          <div class="row">
+            <span class="seg" id="backupmode">
+              <button type="button" data-bmode="merge" class="on" data-i18n="backupMerge"></button>
+              <button type="button" data-bmode="replace" data-i18n="backupReplace"></button>
+            </span>
+            <span class="seg files"><label for="backupimport" data-i18n="backupImport"></label></span></div>
+          <input id="backupimport" name="backupImport" type="file" accept=".json,application/json" hidden>
+          <div id="backupstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+        </details>
+        <div class="files">
+          <label class="btn" for="sav" data-i18n="loadSav"></label>
+          <button id="dlsave" class="btn" data-i18n="downloadSav"></button>
+          <button id="restart" class="btn" data-i18n="startOver"></button>
+        </div>
+        <details class="sect" data-sources hidden><summary data-i18n="sources"></summary></details>
+        <p class="hint"><a class="link" href="https://github.com/darkxex/OpenEmuLingo" target="_blank" rel="noopener" data-i18n="sourceCode"></a></p>
+      </div>
     </div>
   </section>
 
   <aside>
-    <div class="opts">
-      <label><span data-i18n="from"></span> <select id="src">
+    <div id="sidelangs"><div id="langs" class="opts">
+      <label><span data-i18n="from"></span> <select id="src" name="sourceLanguage">
         <option value="auto"></option><option value="Japanese"></option><option value="English"></option>
         <option value="Spanish"></option><option value="French"></option><option value="German"></option><option value="Italian"></option>
-        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese"></option>
+        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
       </select></label>
-      <label><span data-i18n="to"></span> <select id="dst">
+      <label><span data-i18n="to"></span> <select id="dst" name="targetLanguage">
         <option value="Spanish"></option><option value="English"></option><option value="Japanese"></option>
         <option value="French"></option><option value="German"></option><option value="Italian"></option>
-        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese"></option>
+        <option value="Portuguese"></option><option value="Korean"></option><option value="Chinese (Simplified)"></option><option value="Chinese (Traditional)"></option>
       </select></label>
-    </div>
-    <div id="status"></div>
+    </div></div>
+    <div id="sidenotice"><div id="notice" class="notice">
+      <div id="status" role="status"></div>
+      <button id="undo" class="btn sm" data-i18n="undo" hidden></button>
+      <div id="retry" class="retry" hidden>
+        <button id="tryagain" class="btn sm" data-i18n="tryAgain"></button>
+        <button id="trystrong" class="btn sm" data-i18n="tryStrong"></button>
+      </div>
+    </div></div>
     <div id="pager" class="pager" hidden>
       <button id="pfirst" data-i18n-title="oldest">«</button><button id="pprev">‹</button>
       <span id="ppos">1 / 1</span>
       <button id="pnext">›</button><button id="plast" data-i18n-title="newest">»</button>
-      <button id="pclear" class="pclear" data-i18n="deleteAll" data-i18n-title="deleteAllTip"></button>
+      <button id="pclear" class="pclear" data-i18n="deleteAll"></button>
     </div>
     <div id="out"></div>
     <div id="wordpanel" class="wordpanel" hidden></div>
+    <details id="askbox" class="vocabbox askbox">
+      <summary data-i18n="askTutor"></summary>
+      <div id="askwrap"></div>
+    </details>
     <details id="vocabbox" class="vocabbox">
-      <summary><span data-i18n="vocabTitle"></span> (<span id="vocabn">0</span>)</summary>
+      <summary><span data-i18n="vocabTitle"></span> <small id="vocabn"></small></summary>
       <div id="vocablist"></div>
-      <div class="vocabtools"><button id="vocabcsv" class="btn" data-i18n="exportAnki"></button><button id="vocabclear" class="btn" data-i18n="clear"></button></div>
+      <div class="vocabtools">
+        <button id="vocabzip" class="btn" data-i18n="exportAnkiZip"></button>
+        <button id="vocabcsv" class="btn" data-i18n="exportAnkiTsv"></button>
+        <button id="vocabac" class="btn" data-i18n="sendAnkiConnect"></button>
+        <button id="vocabclear" class="btn" data-i18n="clear"></button>
+      </div>
+      <div id="acstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+      <details class="ankicfg" id="ankicfg">
+        <summary data-i18n="ankiConnectSettings"></summary>
+        <div class="ac-grid">
+          <label><span data-i18n="acUrl"></span><input id="acurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
+          <label><span data-i18n="acDeck"></span><input id="acdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
+          <label><span data-i18n="acModel"></span><input id="acmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
+        </div>
+        <p class="hint" data-i18n="acHint"></p>
+      </details>
     </details>
   </aside>
 </main>
+<dialog id="ask" class="modal-box">
+  <p id="asktext"></p>
+  <div id="askactions" class="modal-actions"></div>
+</dialog>
 <div id="help" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="helptitle">
   <div class="modal-box">
     <h2 id="helptitle"></h2>
-    <p id="helpintro"></p>
     <ol id="helpsteps"></ol>
     <div class="modal-actions">
       <button id="helpretry" class="btn primary" data-i18n="tryAgain"></button>
@@ -179,9 +307,16 @@
     </div>
   </div>
 </div>
-<footer class="foot">
-  <a href="https://github.com/darkxex/OpenEmuLingo" target="_blank" rel="noopener" data-i18n="sourceCode"></a>
-</footer>
+<script src="chinese.js?v=__V__"></script>
+<script src="gamepad.js?v=__V__"></script>
+<script src="learning.js?v=__V__"></script>
+<script src="roi.js?v=__V__"></script>
+<script src="pacer.js?v=__V__"></script>
+<script src="anki.js?v=__V__"></script>
+<script src="store.js?v=__V__"></script>
+<script src="backup.js?v=__V__"></script>
+<script src="dictionary.js?v=__V__"></script>
+<script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
 </html>

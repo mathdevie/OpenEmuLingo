@@ -34,12 +34,40 @@ function GameBoyAdvanceKeypad() {
 	this.L = 9;
 
 	this.currentDown = 0x03FF;
+	this.heldSources = { keyboard: 0, touch: 0, gamepad: 0 };
 	this.eatInput = false;
 
 	this.gamepads = [];
 };
 
+GameBoyAdvanceKeypad.prototype.syncDown = function() {
+	var held = 0;
+	for (var source in this.heldSources) {
+		if (Object.prototype.hasOwnProperty.call(this.heldSources, source)) {
+			held |= this.heldSources[source];
+		}
+	}
+	this.currentDown = (~held) & 0x03FF;
+};
+
+GameBoyAdvanceKeypad.prototype.setSourceBit = function(source, bit, down) {
+	var mask = 1 << bit;
+	var cur = this.heldSources[source] || 0;
+	this.heldSources[source] = down ? (cur | mask) : (cur & ~mask);
+	this.syncDown();
+};
+
+GameBoyAdvanceKeypad.prototype.clearSource = function(source) {
+	this.heldSources[source] = 0;
+	this.syncDown();
+};
+
 GameBoyAdvanceKeypad.prototype.keyboardHandler = function(e) {
+	// OpenEmuLingo: typing in a text field (API key, tutor question...) must not press GBA buttons
+	var target = e.target;
+	if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+		return;
+	}
 	var toggle = 0;
 	switch (e.keyCode) {
 	case this.KEYCODE_START:
@@ -76,12 +104,7 @@ GameBoyAdvanceKeypad.prototype.keyboardHandler = function(e) {
 		return;
 	}
 
-	toggle = 1 << toggle;
-	if (e.type == "keydown") {
-		this.currentDown &= ~toggle;
-	} else {
-		this.currentDown |= toggle;
-	}
+	this.setSourceBit("keyboard", toggle, e.type == "keydown");
 
 	if (this.eatInput) {
 		e.preventDefault();
@@ -129,15 +152,25 @@ GameBoyAdvanceKeypad.prototype.gamepadConnectHandler = function(gamepad) {
 };
 
 GameBoyAdvanceKeypad.prototype.gamepadDisconnectHandler = function(gamepad) {
-	this.gamepads = self.gamepads.filter(function(other) { return other != gamepad });
+	this.gamepads = this.gamepads.filter(function(other) { return other != gamepad });
 };
 
-GameBoyAdvanceKeypad.prototype.pollGamepads = function() {
+// OpenEmuLingo: gamepads are read by public/gamepad.js (W3C standard mapping, Nintendo/Xbox layouts,
+// analog stick, hotkeys), which presses/releases bits in currentDown like the keyboard does.
+// The original poller overwrote currentDown on every KEYINPUT read (killing keyboard and touch input as
+// soon as a pad was connected) and compared GamepadButton objects with a number, so it never worked.
+GameBoyAdvanceKeypad.prototype.pollGamepads = function() {};
+
+GameBoyAdvanceKeypad.prototype.pollGamepadsLegacy = function() {
 	var navigatorList = [];
-	if (navigator.webkitGetGamepads) {
-		navigatorList = navigator.webkitGetGamepads();
-	} else if (navigator.getGamepads) {
-		navigatorList = navigator.getGamepads();
+	try {
+		if (typeof navigator !== "undefined" && typeof navigator.webkitGetGamepads === "function") {
+			navigatorList = navigator.webkitGetGamepads() || [];
+		} else if (typeof navigator !== "undefined" && typeof navigator.getGamepads === "function") {
+			navigatorList = navigator.getGamepads() || [];
+		}
+	} catch (e) {
+		navigatorList = [];
 	}
 
 	// Let's all give a shout out to Chrome for making us get the gamepads EVERY FRAME
@@ -158,6 +191,7 @@ GameBoyAdvanceKeypad.prototype.pollGamepads = function() {
 GameBoyAdvanceKeypad.prototype.registerHandlers = function() {
 	window.addEventListener("keydown", this.keyboardHandler.bind(this), true);
 	window.addEventListener("keyup", this.keyboardHandler.bind(this), true);
+	window.addEventListener("blur", this.clearSource.bind(this, "keyboard"), true);
 
 	window.addEventListener("gamepadconnected", this.gamepadConnectHandler.bind(this), true);
 	window.addEventListener("mozgamepadconnected", this.gamepadConnectHandler.bind(this), true);
@@ -167,3 +201,7 @@ GameBoyAdvanceKeypad.prototype.registerHandlers = function() {
 	window.addEventListener("mozgamepaddisconnected", this.gamepadDisconnectHandler.bind(this), true);
 	window.addEventListener("webkitgamepaddisconnected", this.gamepadDisconnectHandler.bind(this), true);
 };
+
+if (typeof module === "object" && module.exports) {
+	module.exports = GameBoyAdvanceKeypad;
+}

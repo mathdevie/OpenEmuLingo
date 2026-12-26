@@ -1,0 +1,6 @@
+/* Shown only when the offline dictionary disagrees with the reading. Quiet, like the grammar note. */
+.differs { position: relative; }
+.differs::after { content: "≠"; content: "≠" / ""; position: absolute; top: 2px; right: 2px; color: var(--muted); font-size: 12px; line-height: 1; }
+/* Room of its own: the marker must never cover a tone mark. */
+.w.w.differs { padding-right: 15px; }
+.wp-dict { margin: 2px 0 4px; color: var(--soft); font-size: .9em; }

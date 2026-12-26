@@ -1,0 +1,18 @@
+services:
+  openemulingo:
+    build: .
+    image: openemulingo
+    init: true
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DICTIONARY_DIR: /dictionaries
+    volumes:
+      - data:/data
+      # Optional: see docs/dictionary-check.md. Without the files, the app works the same.
+      - ./.cache/dictionaries:/dictionaries:ro
+
+volumes:
+  data:

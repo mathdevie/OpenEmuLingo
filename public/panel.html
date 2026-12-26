@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenEmuLingo · Second screen</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1a33">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23352a6b'/%3E%3Crect x='3' y='4' width='10' height='6' fill='%239bd16b'/%3E%3Crect x='3' y='12' width='10' height='1' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css?v=__V__">
+<link rel="stylesheet" href="dictionary.css?v=__V__">
+<link rel="stylesheet" href="panel.css?v=__V__">
+</head>
+<body class="panel-page">
+<header class="ph">
+  <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
+  <div class="pactions">
+    <button id="ptranslate" class="pbig primary"><i data-icon="translate"></i><span data-t="translate"></span></button>
+    <button id="preplay" class="pbig" data-t-title="replay"><i data-icon="voice"></i></button>
+  </div>
+  <button id="settingsbtn" class="ph-ico" data-t-title="settings"><i data-icon="settings"></i></button>
+</header>
+
+<section id="pair" class="pair" hidden>
+  <h1 data-t="pairTitle"></h1>
+  <p data-t="pairIntro"></p>
+  <form id="pairform" class="pairform" autocomplete="off">
+    <input id="pairinput" name="pairCode" maxlength="8" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM2P" aria-label="Pairing code">
+    <button class="btn primary" type="submit" data-t="connect"></button>
+  </form>
+  <p id="pairerr" class="pairerr" hidden></p>
+</section>
+
+<main id="app" class="pmain" hidden>
+  <div id="pstatus" class="pstatus" role="status"></div>
+  <button id="pundo" class="btn sm" data-t="undo" hidden></button>
+  <div id="pretry" class="retry" hidden>
+    <button id="ptryagain" class="btn sm" data-t="tryAgain"></button>
+    <button id="ptrystrong" class="btn sm" data-t="tryStrong"></button>
+  </div>
+  <dialog id="pbilling">
+    <form method="dialog"><button class="ico" aria-label="Close">×</button></form>
+    <p data-t="billing"></p>
+    <a class="link" id="pbillinglink" target="_blank" rel="noopener" data-t="billingLink"></a>
+  </dialog>
+  <section class="pcur">
+    <div id="pout"><p class="pempty" data-t="waiting"></p></div>
+    <div id="pword" class="wordpanel" hidden></div>
+  </section>
+
+  <div class="pmore">
+    <nav class="tabs">
+      <div id="pnav" class="pager" hidden>
+        <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
+        <button id="plive" class="pclear" data-t="latest"></button>
+      </div>
+      <button aria-controls="phistbox"><span data-t="history"></span></button>
+      <button aria-controls="pvocabbox"><span data-t="vocab"></span> <small id="pvocabn"></small></button>
+      <button aria-controls="paskbox"><span data-t="askTutor"></span></button>
+    </nav>
+    <section id="phistbox" hidden><ol id="phist" class="phist" reversed></ol></section>
+    <section id="pvocabbox" hidden>
+      <div id="pvocab"></div>
+      <div class="vocabtools">
+        <button id="pankizip" class="btn" data-t="exportAnkiZip"></button>
+        <button id="panki" class="btn" data-t="exportAnkiTsv"></button>
+        <button id="pankiac" class="btn" data-t="sendAnkiConnect"></button>
+      </div>
+      <div id="pacstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+      <details class="ankicfg" id="pankicfg">
+        <summary data-t="ankiConnectSettings"></summary>
+        <div class="ac-grid">
+          <label><span data-t="acUrl"></span><input id="pacurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
+          <label><span data-t="acDeck"></span><input id="pacdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
+          <label><span data-t="acModel"></span><input id="pacmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
+        </div>
+        <p class="hint" data-t="acHint"></p>
+      </details>
+    </section>
+    <section id="paskbox" hidden><div id="paskwrap"></div></section>
+  </div>
+</main>
+
+<div id="psettings" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="psettitle">
+  <div class="modal-box">
+    <div class="set-head"><h2 id="psettitle" data-t="settings"></h2><button id="psetclose" class="ico" data-t-title="close"><i data-icon="close"></i></button></div>
+    <div class="row"><span data-t="show"></span>
+      <div class="seg" id="pshow"><button data-val="translation" data-t="translation"></button><button data-val="readings" data-t="readings"></button><button data-val="first" data-t="originalFirst"></button></div></div>
+    <div class="row"><span data-t="textSize"></span>
+      <div class="seg" data-ppref="text"><button data-val="1" data-t="normal"></button><button data-val="1.25" data-t="large"></button><button data-val="1.5" data-t="extraLarge"></button></div></div>
+    <div class="row"><span data-t="voiceOn"></span>
+      <div class="seg" data-ppref="voiceOn"><button data-val="here" data-t="thisScreen"></button><button data-val="main" data-t="mainScreen"></button></div></div>
+    <details class="sect">
+      <summary data-t="more"></summary>
+      <div class="row"><span data-t="chinese"></span>
+        <div class="seg" data-ppref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-t="off"></button></div></div>
+      <div class="row"><span data-t="japanese"></span>
+        <div class="seg" data-ppref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-t="off"></button></div></div>
+      <button class="row switch" role="switch" data-pswitch="tones"><span data-t="tones"></span><i></i></button>
+      <button class="row switch" role="switch" data-pswitch="gloss"><span data-t="glosses"></span><i></i></button>
+      <div class="row"><span><span data-t="pairCode"></span> <b id="pcode" class="paircode"></b></span>
+        <button id="punpair" class="btn sm" data-t="changeCode"></button></div>
+      <details class="sect" data-sources hidden><summary data-t="sources"></summary></details>
+    </details>
+  </div>
+</div>
+
+<script src="chinese.js?v=__V__"></script>
+<script src="anki.js?v=__V__"></script>
+<script src="dictionary.js?v=__V__"></script>
+<script src="lingo-common.js?v=__V__"></script>
+<script src="panel.js?v=__V__"></script>
+</body>
+</html>
