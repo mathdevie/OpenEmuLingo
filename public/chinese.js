@@ -25,24 +25,33 @@
     return Object.hasOwn(LANG_ALIASES, key) ? LANG_ALIASES[key] : s;
   }
 
-  // Gloss and word type disambiguate homophones. Only rewrite an attached
-  // ending on known particle combinations, pronouns or an explicit particle gloss.
+  // Standalone particles are much more common than their lexical homophones.
+  // Don't require a particular translation of a grammatical gloss.
+  const lexicalGloss = {
+    "は": /^(?:(?:a |the )?(?:tooth|teeth|leaf|leaves|blade|edge)|diente|hoja|dent|feuille|zahn|blatt|歯|葉|刃|牙齿|牙齒|叶子|葉子|이빨|잎)$/iu,
+    "へ": /^(?:fart|flatulence|gas|pedo|pet|屁)$/iu,
+    "を": /^(?:kana|letter|wo)$/iu,
+  };
   function particleReading(word) {
     const text = word.w || "";
     const ending = text.slice(-1);
     const sound = { "は": "wa", "へ": "e", "を": "o" }[ending];
     if (!sound) return word.r;
-    const pos = word.pos || word.partOfSpeech || "";
-    const gloss = word.g || "";
-    if (/^(noun|sustantivo|名詞|名词)$/i.test(pos)) return word.r;
-    const marked = /\b(particle|partícula|topic|tema|directional|object marker)\b|助詞|助词/i.test(pos + " " + gloss);
+    const pos = (word.pos || word.partOfSpeech || "").trim();
+    const gloss = (word.g || "").trim();
+    const noun = /^(?:(?:common |proper )?noun|sustantivo|nom|nomen|名詞|名词|명사)$/i.test(pos);
     if (text.length === 1) {
-      if (!marked && (pos || (ending === "は" && gloss && !/^(as for|en cuanto a|subject|主題)$/i.test(gloss)))) return word.r;
+      if (noun || lexicalGloss[ending].test(gloss)) return word.r;
       return sound;
     }
+    // Require a marked particle or a known stem and a matching literal suffix.
+    if (noun) return word.r;
+    const marked = /\b(particle|partícula|topic|tema|directional|object marker)\b|助詞|助词/i.test(pos + " " + gloss);
     const stem = text.slice(0, -1);
-    if (!marked && !/^(ぼく|僕|わたし|私|あなた|かれ|彼|これ|それ|あれ|ここ|そこ|どこ)$/.test(stem) &&
-        !(ending === "は" && /^(に|で|と|へ|から|まで|の)$/.test(stem))) return word.r;
+    const pronoun = /^(ぼく|僕|わたし|私|あなた|かれ|彼|これ|それ|あれ|ここ|そこ|どこ|きみ|君|おれ|俺)$/.test(stem);
+    const topic = ending === "は" && /^(に|で|と|へ|から|まで|の)$/.test(stem);
+    const destination = ending === "へ" && /^(そら|空|むら|村)$/.test(stem);
+    if (!marked && !pronoun && !topic && !destination) return word.r;
     const literal = { "は": /ha$/i, "へ": /he$/i, "を": /wo$/i }[ending];
     return (word.r || "").replace(literal, sound);
   }

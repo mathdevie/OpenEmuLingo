@@ -281,3 +281,17 @@ test("M4 card identity ignores reading notation but preserves different pronunci
   assert.notEqual(key("行", "xíng"), key("行", "háng"));
   assert.notEqual(key("买", "mǎi"), key("买", "mài"));
 });
+
+test("C5 M4 kana and Hepburn share Save state for long vowels and loanwords", () => {
+  for (const [term, kana, romaji] of [
+    ["ケーキ", "ケーキ", "kēki"], ["お母さん", "おかあさん", "okāsan"], ["ファイル", "ファイル", "fairu"],
+    ["ティー", "ﾃｨｰ", "tī"], ["コーヒー", "こーひー", "kōhī"], ["チェス", "チェス", "chesu"],
+  ]) {
+    const saved = Anki.gameCard({ w: term, r: kana }, { original: term }, { src: "Japanese" });
+    assert.equal(Anki.cardKey(saved), Anki.cardKey({ term, reading: romaji }));
+    assert.equal(Anki.cardKey({ w: term, k: kana }), Anki.cardKey({ w: term, r: romaji }));
+  }
+  for (const [term, a, b] of [["おばさん", "おばさん", "obāsan"], ["妈", "mā", "mǎ"], ["行", "xíng", "háng"]]) {
+    assert.notEqual(Anki.cardKey({ term, reading: a }), Anki.cardKey({ term, reading: b }));
+  }
+});

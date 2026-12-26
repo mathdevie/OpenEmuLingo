@@ -149,12 +149,28 @@
     const [letters, ...sounds] = row.split(" ");
     [...letters].forEach((ch, i) => { kana[ch] = sounds[i]; });
   }
+  // Loanwords often use a small vowel to change the preceding consonant.
+  const combinations = {
+    "ふぁ": "fa", "ふぃ": "fi", "ふぇ": "fe", "ふぉ": "fo", "ふゅ": "fyu",
+    "ゔぁ": "va", "ゔぃ": "vi", "ゔぇ": "ve", "ゔぉ": "vo", "ゔゅ": "vyu",
+    "てぃ": "ti", "でぃ": "di", "とぅ": "tu", "どぅ": "du", "てゅ": "tyu", "でゅ": "dyu",
+    "うぃ": "wi", "うぇ": "we", "うぉ": "wo", "いぇ": "ye",
+    "しぇ": "she", "ちぇ": "che", "じぇ": "je",
+    "つぁ": "tsa", "つぃ": "tsi", "つぇ": "tse", "つぉ": "tso",
+  };
+  const longVowels = { aa: "ā", ii: "ī", uu: "ū", ee: "ē", oo: "ō", ou: "ō" };
   function readingKey(value) {
     const chars = [...String(value || "").normalize("NFKC").toLowerCase()
       .replace(/[\s'’ʼ·-]/gu, "").replace(/[ァ-ヶ]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 96))];
     let result = "";
     for (let i = 0; i < chars.length; i++) {
       const ch = chars[i], next = kana[chars[i + 1]];
+      const pair = combinations[ch + chars[i + 1]];
+      if (pair) {
+        result += pair;
+        i++;
+        continue;
+      }
       let sound = kana[ch] || ch;
       if (ch === "っ" && next) sound = next.startsWith("ch") ? "t" : next[0];
       if (ch === "ー" && result) sound = result.at(-1);
@@ -167,7 +183,7 @@
     }
     // Hepburn commonly shortens long vowels in kana (きょう → kyō).
     // Keep accented pinyin intact, including every tone mark.
-    return /^[a-z]+$/.test(result) ? result.replace(/ou|oo/g, "ō").replace(/uu/g, "ū") : result;
+    return /^[a-z]+$/.test(result) ? result.replace(/aa|ii|uu|ee|oo|ou/g, (v) => longVowels[v]) : result;
   }
 
   function cardKey(card) {

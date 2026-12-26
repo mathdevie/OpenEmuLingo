@@ -246,3 +246,27 @@ test("L9 adjacent accented vowels split before ér and preserve erhua", () => {
   }
   assert.equal(C.markedToNumbered("huār"), "huar1");
 });
+
+test("C5 N1 standalone particles default to spoken readings across gloss languages", () => {
+  const words = ["subject marker", "is", "marqueur de thème", "Themapartikel", "은/는"]
+    .map((g) => ({ w: "は", r: "ha", g }));
+  words.push({ w: "へ", r: "he", pos: "postposition", g: "vers" },
+    { w: "を", r: "wo", pos: "marker", g: "을/를" });
+  const result = normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words }] }));
+  assert.deepEqual(result.regions[0].words.map((w) => w.r), ["wa", "wa", "wa", "wa", "wa", "e", "o"]);
+  for (const [w, r, g] of [["は", "ha", "tooth"], ["は", "ha", "leaf"], ["は", "ha", "刃"],
+    ["へ", "he", "flatulence"], ["を", "wo", "letter"]]) {
+    assert.equal(C.particleReading({ w, r, g }), r);
+    assert.equal(C.particleReading({ w, r, partOfSpeech: "noun" }), r);
+  }
+});
+
+test("C5 L5 attached particles require a safe stem or explicit particle data", () => {
+  for (const [w, r, g, expected] of [
+    ["そらへ", "sorahe", "to the sky", "sorae"], ["むらへ", "mura he", "to the village", "mura e"],
+    ["きみは", "kimiha", "you", "kimiwa"], ["おれは", "oreha", "I", "orewa"],
+    ["はは", "haha", "mother", "haha"], ["このは", "konoha", "leaf", "konoha"],
+    ["ふたば", "futaba", "sprout", "futaba"], ["へのへ", "henohe", "", "henohe"],
+  ]) assert.equal(C.particleReading({ w, r, g }), expected);
+  assert.equal(C.particleReading({ w: "そらへ", r: "sorahe", pos: "proper noun" }), "sorahe");
+});
