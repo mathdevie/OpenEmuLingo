@@ -16,7 +16,7 @@
       exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
       ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
       acHint: "On-demand only (never called automatically). Configure AnkiConnect webCorsOriginList or use Export Anki (.zip).",
-      acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acErr: "AnkiConnect failed: {err}",
+      acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acPartial: "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).", acErr: "AnkiConnect failed: {err}",
       zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
       vocabEmpty: "Tap a word, then Save word.",
       settings: "Panel settings", chinese: "Chinese reading", tones: "Tone colors", japanese: "Japanese reading", glosses: "Glosses",
@@ -36,7 +36,7 @@
       exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
       ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
       acHint: "Solo bajo demanda (nunca se llama automáticamente). Configura webCorsOriginList en AnkiConnect o usa Exportar Anki (.zip).",
-      acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acErr: "Error de AnkiConnect: {err}",
+      acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acPartial: "AnkiConnect: {added} añadidas, {dup} duplicadas, {failed} fallidas ({err}).", acErr: "Error de AnkiConnect: {err}",
       zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
       vocabEmpty: "Toca una palabra y luego Guardar palabra.",
       settings: "Ajustes del panel", chinese: "Lectura del chino", tones: "Colores de tono", japanese: "Lectura del japonés", glosses: "Glosas",
@@ -245,6 +245,9 @@
   let lastCount = 0;
   function onState(s, evId = "") {
     if (evId) lastEventId = String(evId);
+    if (s.vocab === undefined && state && Array.isArray(state.vocab)) {
+      s = { ...s, vocab: state.vocab };
+    }
     const prevLen = entriesOf().length;
     const prevAt = prevLen ? entriesOf()[prevLen - 1].at : 0;
     state = s;
@@ -378,13 +381,12 @@
     box.textContent = msg || "";
     box.className = "ac-status" + (isErr ? " err" : "");
   }
-  const hasServerTts = () => (state && typeof state.serverTts === "boolean" ? state.serverTts : !!(cfg && cfg.tts));
   $("pankizip").addEventListener("click", async () => {
     const v = (state && state.vocab) || [];
     if (!v.length) return;
     $("pankizip").disabled = true;
     try {
-      const bundle = await Lingo.exportAnkiZip(v, { includeAudio: hasServerTts() });
+      const bundle = await Lingo.exportAnkiZip(v, { includeAudio: true });
       setStatus(t("zipExported", { n: bundle.count, m: bundle.media.length }));
     } finally {
       $("pankizip").disabled = false;
@@ -399,9 +401,10 @@
     try {
       const res = await Lingo.pushAnkiConnect(v, {
         url: pp.acUrl, deck: pp.acDeck, model: pp.acModel,
-        includeAudio: hasServerTts(),
+        includeAudio: true,
       });
-      setPacStatus(t("acDone", { added: res.added, dup: res.duplicates }));
+      const st = LingoAnki.formatAnkiConnectStatus(res, { done: t("acDone"), partial: t("acPartial") });
+      setPacStatus(st.message, st.isErr);
     } catch (e) {
       setPacStatus(t("acErr", { err: e.message }), true);
     } finally {

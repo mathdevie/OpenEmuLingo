@@ -264,6 +264,36 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 - **In-game saves** (`.sav`): load one from the Menu → *Load .sav* (this resets the game, as on real
   hardware) and download it with *Download .sav*.
 
+## Rich Anki export & AnkiConnect
+
+OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/` and `/panel`:
+
+1. **Export Anki (`.zip`) — recommended:**
+   - Downloads `openemulingo-anki.zip` containing `deck.tsv` plus any captured game screenshots (`.jpg`/`.png`) and
+     already-cached TTS audio files (`.wav`). Exports only read cached audio (`cacheOnly: true`) and never trigger bulk
+     TTS API calls.
+   - To import into Anki desktop:
+     1. Unzip `openemulingo-anki.zip`.
+     2. Copy all media files (`.jpg`, `.png`, `.wav`) into your Anki profile's `collection.media` folder
+        (e.g. `~/Library/Application Support/Anki2/<Profile>/collection.media` on macOS,
+        `%APPDATA%\Anki2\<Profile>\collection.media` on Windows, or
+        `~/.local/share/Anki2/<Profile>/collection.media` on Linux).
+     3. In Anki, open **File → Import…**, choose `deck.tsv`, verify the field mapping, and import.
+2. **Export TSV (`vocabulary-anki.tsv`):**
+   - Downloads an 8-column UTF-8 TSV file with Anki import headers (`#separator:tab`, `#html:true`,
+     `#columns:Expression Reading Meaning Sentence Translation Notes Image Audio`). Import it in Anki via
+     **File → Import…** (media columns stay empty for text-only TSV).
+3. **AnkiConnect (optional, on-demand only):**
+   - Never called automatically — only runs when you click **AnkiConnect** in Saved vocabulary.
+   - Automatically ensures the target deck exists (`createDeck`) before uploading media (`storeMediaFile`) and notes
+     (`addNote`), and reports added, duplicate, and failed counts (with error details).
+   - **Desktop browser on the same PC:** use the default `http://127.0.0.1:8765` and add your OpenEmuLingo origin
+     (e.g. `http://localhost:3000`) to AnkiConnect's `webCorsOriginList`.
+   - **AYN Thor / phone on LAN:** in AnkiConnect's add-on config on your PC, set `"webBindAddress": "0.0.0.0"` and add
+     the OpenEmuLingo origin (e.g. `http://192.168.1.20:3000` or your `https://` origin) to `"webCorsOriginList"`, then
+     set the AnkiConnect URL in OpenEmuLingo to `http://<PC-LAN-IP>:8765` (note: an `https://` page may block mixed
+     `http://` requests, in which case use **Export Anki (`.zip`)**).
+
 ## Configuration
 
 Environment variables, all optional:

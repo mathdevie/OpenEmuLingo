@@ -231,3 +231,75 @@ test("SSE_HEARTBEAT_MS falls back to default on invalid/negative values and pres
   const sZero = await startApp({ env: { SSE_HEARTBEAT_MS: "0" } });
   try { assert.equal(sZero.app.sessions.heartbeatMs, 0); } finally { await sZero.close(); }
 });
+
+test("lightweight SSE heartbeats omit unchanged vocab on wire while preserving full snapshot for new panels (Low #4)", async () => {
+  const { base, close } = await startApp({ heartbeatMs: 0 });
+  const streams = [];
+  try {
+    const { json: sess } = await postJSON(base, "/api/session", {});
+    const code = sess.code;
+    const vocab = [{ term: "岛屿", meaning: "island", screenshot: "data:image/jpeg;base64,/9j/2w==" }];
+
+    const panel1 = sse(`${base}/api/session/${code}/events?role=panel`);
+    streams.push(panel1);
+    await panel1.ready;
+
+    // 1) Initial publish includes vocab
+    await postJSON(base, "/api/publish", { code, state: { status: { msg: "s1" }, vocabVer: 1, vocab } });
+    const ev1 = await panel1.next("state");
+    assert.equal(ev1.data.vocab.length, 1);
+    assert.equal(ev1.data.vocab[0].term, "岛屿");
+
+    // 2) Status heartbeat omits vocab -> connected panel gets lightweight wire event without vocab
+    await postJSON(base, "/api/publish", { code, state: { status: { msg: "s2" }, vocabVer: 1 } });
+    const ev2 = await panel1.next("state", (s) => s.status && s.status.msg === "s2");
+    assert.equal("vocab" in ev2.data, false);
+
+    // 3) GET /api/session/:code and newly joining panel still receive full preserved vocab + latest status
+    const snap = await (await fetch(`${base}/api/session/${code}`)).json();
+    assert.equal(snap.state.status.msg, "s2");
+    assert.equal(snap.state.vocab.length, 1);
+    assert.equal(snap.state.vocab[0].screenshot, vocab[0].screenshot);
+
+    const panel2 = sse(`${base}/api/session/${code}/events?role=panel`);
+    streams.push(panel2);
+    await panel2.ready;
+    const init2 = await panel2.next("state");
+    assert.equal(init2.data.status.msg, "s2");
+    assert.equal(init2.data.vocab.length, 1);
+    assert.equal(init2.data.vocab[0].term, "岛屿");
+  } finally {
+    streams.forEach((s) => s.close());
+    await close();
+  }
+});
+
+test("Last-Event-ID HTTP header takes precedence over lastEventId query parameter (Nit #7)", async () => {
+  const { app, base, close } = await startApp({ heartbeatMs: 0 });
+  const streams = [];
+  try {
+    const { json: sess } = await postJSON(base, "/api/session", {});
+    const code = sess.code;
+    const boot = app.sessions.bootId;
+    await postJSON(base, "/api/publish", { code, state: { status: { msg: "v1" } } });
+    await postJSON(base, "/api/publish", { code, state: { status: { msg: "v2" } } });
+
+    // 1) Current Last-Event-ID header overrides stale ?lastEventId= query param -> no redundant state sent
+    const pCurrentHdr = sse(`${base}/api/session/${code}/events?role=panel&lastEventId=${boot}-1`, { "Last-Event-ID": `${boot}-2` });
+    streams.push(pCurrentHdr);
+    await pCurrentHdr.ready;
+    await pCurrentHdr.next("presence", (p) => p.panel === 1);
+    assert.equal(pCurrentHdr.events.filter((e) => e.event === "state").length, 0);
+
+    // 2) Stale Last-Event-ID header overrides current ?lastEventId= query param -> latest state IS delivered
+    const pStaleHdr = sse(`${base}/api/session/${code}/events?role=panel&lastEventId=${boot}-2`, { "Last-Event-ID": `${boot}-1` });
+    streams.push(pStaleHdr);
+    await pStaleHdr.ready;
+    const ev = await pStaleHdr.next("state");
+    assert.equal(ev.id, `${boot}-2`);
+    assert.equal(ev.data.status.msg, "v2");
+  } finally {
+    streams.forEach((s) => s.close());
+    await close();
+  }
+});

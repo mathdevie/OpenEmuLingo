@@ -78,6 +78,15 @@ test("formatAnkiTsv writes Anki headers, escapes tabs/newlines/HTML, and links m
   // Backward-compatible classic 2-column plain TSV
   const plain = Anki.formatPlainTsv([{ term: "朋友", reading: "péng you", meaning: "friend" }]);
   assert.equal(plain, "朋友 (péng you)\tfriend");
+
+  // Nit #5: leading '#' in Expression must not be treated as a comment/directive line by Anki
+  const hashTsv = Anki.formatAnkiTsv([{ term: "#1 boss", meaning: "first boss" }], { includeHeaders: true });
+  const hashDataRow = hashTsv.trim().split("\n")[3];
+  assert.equal(hashDataRow.startsWith("#"), false);
+  assert.equal(hashDataRow.split("\t")[0], "&#35;1 boss");
+  const hashPlain = Anki.formatPlainTsv([{ term: "#1 boss", meaning: "first boss" }]);
+  assert.equal(hashPlain.startsWith("#"), false);
+  assert.equal(hashPlain, '"#1 boss"\tfirst boss');
 });
 
 test("buildAnkiBundle creates a valid STORE ZIP with deck.tsv, screenshot, and TTS audio", async () => {
@@ -104,38 +113,69 @@ test("buildAnkiBundle creates a valid STORE ZIP with deck.tsv, screenshot, and T
   assert.equal(extracted.get(imgName)[1], 0xd8);
 });
 
-test("pushToAnkiConnect sends storeMediaFile + addNote, counts duplicates, and maps unreachable/CORS errors", async () => {
-  // 1) Success + duplicate handling
+test("pushToAnkiConnect creates deck first, sends storeMediaFile + addNote, reports failures, and maps unreachable/CORS errors", async () => {
+  // 1) Success + duplicate + partial failure handling (with createDeck first)
   const calls = [];
   const fakeFetch = async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push({ url, body });
+    if (body.action === "createDeck") return new Response(JSON.stringify({ result: 999, error: null }), { status: 200 });
     if (body.action === "storeMediaFile") return new Response(JSON.stringify({ result: body.params.filename, error: null }), { status: 200 });
     if (body.action === "addNote") {
       if (body.params.note.fields.Front.includes("船长")) {
         return new Response(JSON.stringify({ result: null, error: "cannot create note because it is a duplicate" }), { status: 200 });
       }
+      if (body.params.note.fields.Front.includes("BadModel")) {
+        return new Response(JSON.stringify({ result: null, error: "model was not found: CustomMissing" }), { status: 200 });
+      }
       return new Response(JSON.stringify({ result: 12345, error: null }), { status: 200 });
     }
-    throw new Error("unexpected action");
+    throw new Error("unexpected action: " + body.action);
   };
   const res = await Anki.pushToAnkiConnect([
     { term: "岛屿", reading: "dǎo yǔ", meaning: "island", example: "岛屿", exampleTr: "island", screenshot: TINY_JPG, lang: "Chinese (Simplified)", at: 1 },
     { term: "船长", reading: "chuán zhǎng", meaning: "captain", at: 2 },
+    { term: "BadModel", meaning: "should fail", at: 3 },
   ], { url: "http://127.0.0.1:8765", deck: "GBA Deck", model: "Basic", fetchImpl: fakeFetch });
 
   assert.equal(res.added, 1);
   assert.equal(res.duplicates, 1);
-  assert.equal(res.failed, 0);
+  assert.equal(res.failed, 1);
+  assert.equal(res.hasError, true);
+  assert.equal(res.errors[0], "model was not found: CustomMissing");
   assert.equal(res.mediaStored, 1);
-  assert.equal(calls[0].body.action, "storeMediaFile");
-  assert.equal(calls[0].body.version, 6);
-  assert.equal(calls[1].body.action, "addNote");
-  assert.equal(calls[1].body.params.note.deckName, "GBA Deck");
-  assert.equal(calls[1].body.params.note.modelName, "Basic");
-  assert.match(calls[1].body.params.note.fields.Front, /<img src="openemulingo-001-/);
+  assert.equal(calls[0].body.action, "createDeck");
+  assert.equal(calls[0].body.params.deck, "GBA Deck");
+  assert.equal(calls[1].body.action, "storeMediaFile");
+  assert.equal(calls[1].body.version, 6);
+  assert.equal(calls[2].body.action, "addNote");
+  assert.equal(calls[2].body.params.note.deckName, "GBA Deck");
+  assert.equal(calls[2].body.params.note.modelName, "Basic");
+  assert.match(calls[2].body.params.note.fields.Front, /<img src="openemulingo-001-/);
 
-  // 2) Unreachable / CORS error provides clear guidance
+  const partialStatus = Anki.formatAnkiConnectStatus(res);
+  assert.equal(partialStatus.isErr, true);
+  assert.match(partialStatus.message, /1 failed/);
+  assert.match(partialStatus.message, /model was not found/);
+
+  const okStatus = Anki.formatAnkiConnectStatus({ added: 2, duplicates: 1, failed: 0, errors: [] });
+  assert.equal(okStatus.isErr, false);
+  assert.match(okStatus.message, /2 added, 1 duplicates/);
+
+  // 2) Failing createDeck aborts BEFORE uploading any media (zero orphaned media files)
+  const abortCalls = [];
+  const failDeckFetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    abortCalls.push(body.action);
+    return new Response(JSON.stringify({ result: null, error: "deck creation denied" }), { status: 200 });
+  };
+  await assert.rejects(
+    () => Anki.pushToAnkiConnect([{ term: "岛屿", meaning: "island", screenshot: TINY_JPG }], { fetchImpl: failDeckFetch }),
+    /deck creation denied/,
+  );
+  assert.deepEqual(abortCalls, ["createDeck"]);
+
+  // 3) Unreachable / CORS error provides clear guidance
   const failingFetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(
     () => Anki.pushToAnkiConnect([{ term: "你好", meaning: "hello" }], { fetchImpl: failingFetch }),
@@ -143,25 +183,61 @@ test("pushToAnkiConnect sends storeMediaFile + addNote, counts duplicates, and m
   );
 });
 
-test("capVocab enforces card/thumbnail storage caps and preserves backward-compatible legacy cards", () => {
+test("capVocab never deletes saved text cards beyond 200 and only bounds screenshots (Medium #1)", () => {
   const bigThumb = "data:image/jpeg;base64," + "A".repeat(40000); // exceeds MAX_THUMB_CHARS
-  const legacy = [
-    { term: "legacy1", meaning: "old card without screenshot" },
-    { term: "rich1", meaning: "has thumb", screenshot: TINY_JPG },
-    { term: "rich2", meaning: "has thumb 2", screenshot: TINY_JPG },
-    { term: "oversized", meaning: "thumb rejected", screenshot: bigThumb },
-  ];
-  const capped = Anki.capVocab(legacy, { maxCards: 3, maxThumbCards: 1, maxTotalThumbChars: 10000 });
-  assert.equal(capped.length, 3);
-  assert.equal(capped[0].term, "legacy1");
-  assert.equal(capped[0].screenshot, undefined);
-  assert.equal(capped[1].screenshot, TINY_JPG);
-  assert.equal(capped[2].screenshot, undefined); // dropped because maxThumbCards = 1
+  const many = Array.from({ length: 250 }, (_, i) => ({
+    term: `word-${i + 1}`,
+    meaning: `meaning-${i + 1}`,
+    ...(i < 60 ? { screenshot: TINY_JPG } : {}),
+  }));
+  const capped = Anki.capVocab(many);
+  assert.equal(capped.length, 250); // all 250 saved text cards preserved
+  assert.equal(capped[249].term, "word-250");
+  const withThumbs = capped.filter((c) => !!c.screenshot);
+  assert.equal(withThumbs.length, Anki.MAX_THUMB_CARDS);
+  assert.equal(capped[0].screenshot, TINY_JPG); // newest keeps screenshot
+  assert.equal(capped[Anki.MAX_THUMB_CARDS].screenshot, undefined); // older screenshots evicted
 
-  const checkedOversized = Anki.normalizeCard(legacy[3]);
+  const checkedOversized = Anki.normalizeCard({ term: "oversized", meaning: "x", screenshot: bigThumb });
   assert.equal(checkedOversized.screenshot, undefined);
 
   const stripped = Anki.stripScreenshots(capped);
   assert.equal(stripped.every((c) => !c.screenshot), true);
-  assert.equal(stripped[1].term, "rich1");
+  assert.equal(stripped.length, 250);
+});
+
+test("persistVocab evicts screenshots oldest-first on quota errors without losing text cards (Low #3)", () => {
+  const cards = [
+    { term: "newest", meaning: "1", screenshot: TINY_JPG, at: 3 },
+    { term: "middle", meaning: "2", screenshot: TINY_JPG, at: 2 },
+    { term: "oldest", meaning: "3", screenshot: TINY_JPG, at: 1 },
+  ];
+  // Measure JSON size with 1 screenshot kept (newest) vs 2 screenshots
+  const oneThumbBytes = JSON.stringify([
+    Anki.normalizeCard(cards[0]),
+    { ...Anki.normalizeCard(cards[1]), screenshot: undefined },
+    { ...Anki.normalizeCard(cards[2]), screenshot: undefined },
+  ]).length;
+  let stored = "";
+  const quotaStorage = {
+    setItem(k, v) {
+      if (v.length > oneThumbBytes + 5) throw Object.assign(new Error("QuotaExceededError"), { name: "QuotaExceededError" });
+      stored = v;
+    },
+  };
+  const res = Anki.persistVocab(quotaStorage, "gbat-vocab", cards);
+  assert.equal(res.saved, true);
+  assert.equal(res.droppedThumbs, 2); // oldest + middle dropped, newest preserved
+  assert.equal(res.cards.length, 3);
+  assert.equal(res.cards[0].screenshot, TINY_JPG);
+  assert.equal(res.cards[1].screenshot, undefined);
+  assert.equal(res.cards[2].screenshot, undefined);
+  assert.equal(JSON.parse(stored).length, 3);
+
+  // Even if quota rejects text-only payload, returns saved: false cleanly without throwing
+  const tinyStorage = { setItem() { throw new Error("QuotaExceededError"); } };
+  const failRes = Anki.persistVocab(tinyStorage, "gbat-vocab", cards);
+  assert.equal(failRes.saved, false);
+  assert.equal(failRes.droppedThumbs, 3);
+  assert.equal(failRes.cards.length, 3);
 });

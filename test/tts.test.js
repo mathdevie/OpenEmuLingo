@@ -269,3 +269,51 @@ test("TTS cache nits: MP3 header validation and case-insensitive language key no
     assert.equal(f.calls.length, 1);
   } finally { await close(); }
 });
+
+test("POST /api/tts with cacheOnly: true returns cached audio without calling Gemini and 204 on miss (Low #4)", async () => {
+  const KEY = "AIzaFAKE_cache_only_000000000000000";
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "oel-tts-cacheonly-"));
+  const cacheDir = path.join(tmpDir, "tts");
+  try {
+    // 1) With GEMINI_API_KEY set: cacheOnly miss returns 204 No Content (X-TTS-Cache: miss) with ZERO Gemini calls
+    const f1 = fakeFetch(() => ttsWavReply());
+    const s1 = await startApp({ env: { GEMINI_API_KEY: KEY, TTS_CACHE_DIR: cacheDir }, fetchImpl: f1 });
+    try {
+      const miss = await fetch(s1.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "uncached line", cacheOnly: true }) });
+      assert.equal(miss.status, 204);
+      assert.equal(miss.headers.get("x-tts-cache"), "miss");
+      assert.equal((await miss.arrayBuffer()).byteLength, 0);
+      assert.equal(f1.calls.length, 0);
+
+      // Synthesize once normally -> populates cache
+      const synth = await fetch(s1.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "cached line" }) });
+      assert.equal(synth.status, 200);
+      await synth.arrayBuffer();
+      assert.equal(f1.calls.length, 1);
+
+      // cacheOnly hit returns 200 audio/wav with zero additional Gemini calls
+      const hit = await fetch(s1.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "cached line", cacheOnly: true }) });
+      assert.equal(hit.status, 200);
+      assert.equal(hit.headers.get("x-tts-cache"), "hit");
+      assert.ok(Buffer.from(await hit.arrayBuffer()).equals(WAV_RIFF));
+      assert.equal(f1.calls.length, 1);
+    } finally { await s1.close(); }
+
+    // 2) Fresh server WITHOUT GEMINI_API_KEY still serves cached disk audio for cacheOnly: true and 204s on miss
+    const f2 = fakeFetch(() => ttsWavReply());
+    const s2 = await startApp({ env: { TTS_CACHE_DIR: cacheDir }, fetchImpl: f2 });
+    try {
+      const hitNoKey = await fetch(s2.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "cached line", cacheOnly: true }) });
+      assert.equal(hitNoKey.status, 200);
+      assert.equal(hitNoKey.headers.get("x-tts-cache"), "hit");
+      assert.ok(Buffer.from(await hitNoKey.arrayBuffer()).equals(WAV_RIFF));
+
+      const missNoKey = await fetch(s2.base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "not on disk", cacheOnly: true }) });
+      assert.equal(missNoKey.status, 204);
+      assert.equal(missNoKey.headers.get("x-tts-cache"), "miss");
+      assert.equal(f2.calls.length, 0);
+    } finally { await s2.close(); }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

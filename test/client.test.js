@@ -175,3 +175,27 @@ test("Lingo.isInsecureLan and Lingo.capabilities guard restricted APIs safely", 
   assert.equal(L3.capabilities().gamepad, true);
   assert.equal(L3.capabilities().subtle, true);
 });
+
+test("Lingo.fetchTtsAudio sends cacheOnly: true by default and returns null cleanly on 204 miss (Low #4)", async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    calls.push({ url, body });
+    if (body.text === "miss") return { ok: true, status: 204 };
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: (k) => (k.toLowerCase() === "content-type" ? "audio/wav" : null) },
+      arrayBuffer: async () => new Uint8Array([0x52, 0x49, 0x46, 0x46]).buffer,
+    };
+  };
+  const Lingo = loadLingo({ fetch: fakeFetch });
+  const miss = await Lingo.fetchTtsAudio({ text: "miss" });
+  assert.equal(miss, null);
+  assert.equal(calls[0].body.cacheOnly, true);
+
+  const hit = await Lingo.fetchTtsAudio({ text: "你好", voice: "Kore", language: "Chinese (Simplified)" });
+  assert.equal(hit.type, "audio/wav");
+  assert.equal(hit.bytes.length, 4);
+  assert.equal(calls[1].body.cacheOnly, true);
+});

@@ -74,8 +74,10 @@ const I18N = {
     exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
     ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
     acHint: "On-demand only (never called automatically). Requires Anki desktop with AnkiConnect and this origin in webCorsOriginList, or use Export Anki (.zip).",
-    acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acErr: "AnkiConnect failed: {err}",
+    acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acPartial: "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).", acErr: "AnkiConnect failed: {err}",
     zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
+    vocabThumbsDropped: "Storage tight: dropped {n} older screenshot(s) to keep all vocabulary saved.",
+    vocabPersistFail: "Browser storage full: vocabulary changes could not be saved.",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -141,8 +143,10 @@ const I18N = {
     exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
     ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
     acHint: "Solo bajo demanda (nunca se llama automáticamente). Requiere Anki de escritorio con AnkiConnect y este origen en webCorsOriginList, o usa Exportar Anki (.zip).",
-    acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acErr: "Error de AnkiConnect: {err}",
+    acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acPartial: "AnkiConnect: {added} añadidas, {dup} duplicadas, {failed} fallidas ({err}).", acErr: "Error de AnkiConnect: {err}",
     zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
+    vocabThumbsDropped: "Poco espacio: se quitaron {n} captura(s) antigua(s) para conservar todo el vocabulario.",
+    vocabPersistFail: "Almacenamiento lleno: no se pudieron guardar los cambios del vocabulario.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -715,17 +719,25 @@ const loadJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ??
 let entries = loadJSON("gbat-entries", []); // { at, src, dst, data }
 let cur = entries.length - 1;
 let vocab = LingoAnki.capVocab(loadJSON("gbat-vocab", [])); // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
+let vocabVer = 1;
+let lastPublishedVocabVer = 0;
 function persist() {
-  vocab = LingoAnki.capVocab(vocab);
   try {
     localStorage.setItem("gbat-entries", JSON.stringify(entries.map(({ thumb, ...rest }) => rest)));
-    localStorage.setItem("gbat-vocab", JSON.stringify(vocab));
-  } catch {
-    // Quota exceeded: strip screenshots from stored vocab so text cards are never lost.
-    try {
-      vocab = LingoAnki.stripScreenshots(vocab);
-      localStorage.setItem("gbat-vocab", JSON.stringify(vocab));
-    } catch {}
+  } catch {}
+  const res = LingoAnki.persistVocab(localStorage, "gbat-vocab", vocab);
+  vocab = res.cards;
+  if (res.droppedThumbs > 0) {
+    vocabVer++;
+    const msg = t("vocabThumbsDropped", { n: res.droppedThumbs });
+    $("status").textContent = msg;
+    $("status").className = "";
+    lastStatus = { msg, err: false };
+  } else if (!res.saved) {
+    const msg = t("vocabPersistFail");
+    $("status").textContent = msg;
+    $("status").className = "err";
+    lastStatus = { msg, err: true };
   }
   publishState();
 }
@@ -748,6 +760,7 @@ function toggleVocab(item) {
   const i = vocab.findIndex((v) => vkey(v.term) === vkey(item.term));
   if (i >= 0) vocab.splice(i, 1);
   else vocab.unshift(LingoAnki.normalizeCard({ ...item, at: Date.now() }));
+  vocabVer++;
   persist();
   renderVocab();
   return i < 0; // true = quedó guardada
@@ -783,12 +796,12 @@ function setAcStatus(msg, isErr = false) {
   box.textContent = msg || "";
   box.className = "ac-status" + (isErr ? " err" : "");
 }
-// Exporta paquete Anki completo (.zip: deck.tsv + capturas + audio TTS cacheado si existe).
+// Exporta paquete Anki completo (.zip: deck.tsv + capturas + audio TTS ya cacheado).
 $("vocabzip").addEventListener("click", async () => {
   if (!vocab.length) return setStatus(t("noWordsSaved"), true);
   $("vocabzip").disabled = true;
   try {
-    const bundle = await Lingo.exportAnkiZip(vocab, { includeAudio: !!(serverCfg && serverCfg.tts) });
+    const bundle = await Lingo.exportAnkiZip(vocab, { includeAudio: !!serverCfg });
     setStatus(t("zipExported", { n: bundle.count, m: bundle.media.length }));
   } finally {
     $("vocabzip").disabled = false;
@@ -806,9 +819,10 @@ $("vocabac").addEventListener("click", async () => {
   try {
     const res = await Lingo.pushAnkiConnect(vocab, {
       url: prefs.acUrl, deck: prefs.acDeck, model: prefs.acModel,
-      includeAudio: !!(serverCfg && serverCfg.tts),
+      includeAudio: !!serverCfg,
     });
-    setAcStatus(t("acDone", { added: res.added, dup: res.duplicates }));
+    const st = LingoAnki.formatAnkiConnectStatus(res, { done: t("acDone"), partial: t("acPartial") });
+    setAcStatus(st.message, st.isErr);
   } catch (e) {
     setAcStatus(t("acErr", { err: e.message }), true);
   } finally {
@@ -820,7 +834,7 @@ for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "
   $(id).addEventListener("change", () => setPref(key, $(id).value.trim() || DEFAULTS[key]));
 }
 $("vocabclear").addEventListener("click", () => {
-  if (vocab.length && confirm(t("confirmClear"))) { vocab = []; setAcStatus(""); persist(); renderVocab(); }
+  if (vocab.length && confirm(t("confirmClear"))) { vocab = []; vocabVer++; setAcStatus(""); persist(); renderVocab(); }
 });
 
 // -- pronunciación: voz de Gemini (POST /api/tts) si el servidor tiene clave; si no, la del navegador
@@ -1276,6 +1290,7 @@ function startPairing(fresh = false) {
       pairCode = j.code;
       try { localStorage.setItem("gbat-pair", pairCode); } catch {}
       serverUp = true;
+      lastPublishedVocabVer = 0;
       connectEvents();
       publishState(true);
     } catch {
@@ -1291,7 +1306,7 @@ function startPairing(fresh = false) {
 function connectEvents() {
   if (events) events.close();
   const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main"));
-  es.addEventListener("open", () => { serverUp = true; cancelPairRetry(); renderScreenInfo(); publishState(true); });
+  es.addEventListener("open", () => { serverUp = true; lastPublishedVocabVer = 0; cancelPairRetry(); renderScreenInfo(); publishState(true); });
   es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} renderScreenInfo(); });
   es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
   es.addEventListener("error", () => {
@@ -1337,15 +1352,21 @@ function publishState(now = false) {
   clearTimeout(pubTimer);
   pubTimer = setTimeout(() => {
     const start = Math.max(0, entries.length - 20);
+    const sendVocabVer = vocabVer;
+    const includeVocab = sendVocabVer !== lastPublishedVocabVer;
     const state = {
       entries: entries.slice(start).map(({ thumb, ...rest }) => rest), cur: cur - start, total: entries.length,
-      status: lastStatus, busy, vocab: vocab.slice(0, 200),
+      status: lastStatus, busy, vocabVer: sendVocabVer,
+      ...(includeVocab ? { vocab } : {}),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
     };
     fetch(API + "/api/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: pairCode, state }) })
-      .then((r) => { if (r.status === 404) startPairing(); })
+      .then((r) => {
+        if (r.status === 404) { lastPublishedVocabVer = 0; startPairing(); }
+        else if (r.ok && includeVocab) { lastPublishedVocabVer = Math.max(lastPublishedVocabVer, sendVocabVer); }
+      })
       .catch(() => {});
   }, now ? 0 : 150);
 }

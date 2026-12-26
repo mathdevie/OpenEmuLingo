@@ -7,7 +7,6 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const MAX_CARDS = 200;
   const MAX_THUMB_CARDS = 40;
   const MAX_THUMB_CHARS = 32000; // ~24 KB base64 per card thumbnail
   const MAX_TOTAL_THUMB_CHARS = 900000; // stays comfortably under browser 5 MB localStorage quota
@@ -158,13 +157,12 @@
     return card;
   }
 
-  // Enforces card count + thumbnail storage budgets while preserving backward compatibility with plain vocab items.
-  function capVocab(list, { maxCards = MAX_CARDS, maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
+  // Enforces thumbnail storage budgets while preserving EVERY saved text card (including legacy lists >200 items).
+  function capVocab(list, { maxThumbCards = MAX_THUMB_CARDS, maxTotalThumbChars = MAX_TOTAL_THUMB_CHARS } = {}) {
     const out = [];
     let thumbCount = 0;
     let thumbChars = 0;
     for (const item of Array.isArray(list) ? list : []) {
-      if (out.length >= maxCards) break;
       const c = normalizeCard(item);
       if (!c.term) continue;
       if (c.screenshot) {
@@ -178,6 +176,29 @@
       out.push(c);
     }
     return out;
+  }
+
+  // Persists vocab to storage, evicting only the oldest screenshot(s) one at a time on quota errors so text cards survive.
+  function persistVocab(storage, key, list, opts = {}) {
+    let cards = capVocab(list, opts);
+    let droppedThumbs = 0;
+    while (true) {
+      try {
+        storage.setItem(key, JSON.stringify(cards));
+        return { cards, saved: true, droppedThumbs };
+      } catch {
+        let oldestIdx = -1;
+        for (let i = cards.length - 1; i >= 0; i--) {
+          if (cards[i] && cards[i].screenshot) { oldestIdx = i; break; }
+        }
+        if (oldestIdx < 0) return { cards, saved: false, droppedThumbs };
+        cards = cards.slice();
+        const copy = { ...cards[oldestIdx] };
+        delete copy.screenshot;
+        cards[oldestIdx] = copy;
+        droppedThumbs++;
+      }
+    }
   }
 
   function stripScreenshots(list) {
@@ -230,13 +251,15 @@
     return escapeHtml(cleaned).replace(/\r\n|\r|\n/g, "<br>").trim();
   }
 
-  // Classic 2-column plain TSV (backward compatible)
+  // Classic 2-column plain TSV (backward compatible; quotes leading '#' so Anki won't skip row as a comment)
   function formatPlainTsv(cards) {
     const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
-    return (Array.isArray(cards) ? cards : []).map((v) => [
-      f((v.term || "") + (v.reading ? " (" + v.reading + ")" : "")),
-      f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : "")),
-    ].join("\t")).join("\n");
+    return (Array.isArray(cards) ? cards : []).map((v) => {
+      let front = f((v.term || "") + (v.reading ? " (" + v.reading + ")" : ""));
+      if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
+      const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
+      return [front, back].join("\t");
+    }).join("\n");
   }
 
   // Rich 8-column Anki TSV with #separator:tab & #html:true headers and media references.
@@ -254,8 +277,11 @@
       const meaning = v.meaning + (v.partOfSpeech ? ` [${v.partOfSpeech}]` : "");
       const imgTag = m.image ? `<img src="${escapeHtml(m.image)}">` : "";
       const audioTag = m.audio ? `[sound:${m.audio}]` : "";
+      let expr = tsvCell(v.term);
+      // Escape leading '#' as an HTML entity so Anki's importer never skips the card as a comment/directive line.
+      if (expr.startsWith("#")) expr = "&#35;" + expr.slice(1);
       lines.push([
-        tsvCell(v.term),
+        expr,
         tsvCell(v.reading),
         tsvCell(meaning),
         tsvCell(v.example),
@@ -364,11 +390,14 @@
 
   async function pushToAnkiConnect(cards, { url = DEFAULT_ANKICONNECT_URL, deck = DEFAULT_DECK, model = DEFAULT_MODEL, fetchImpl = fetch, fetchAudio = null } = {}) {
     const endpoint = String(url || DEFAULT_ANKICONNECT_URL).trim();
+    const targetDeck = String(deck || DEFAULT_DECK).trim() || DEFAULT_DECK;
     const list = (Array.isArray(cards) ? cards : []).map(normalizeCard).filter((c) => c.term);
-    if (!list.length) return { added: 0, duplicates: 0, failed: 0, errors: [] };
+    if (!list.length) return { added: 0, duplicates: 0, failed: 0, errors: [], mediaStored: 0, hasError: false };
+
+    // Ensure the target deck exists idempotently BEFORE uploading any media so failures don't leave orphaned media files.
+    await ankiConnectCall(endpoint, "createDeck", { deck: targetDeck }, fetchImpl);
 
     const bundle = await buildAnkiBundle(list, { fetchAudio });
-    // Store media files first
     for (const m of bundle.media) {
       await ankiConnectCall(endpoint, "storeMediaFile", { filename: m.name, data: m.base64 }, fetchImpl);
     }
@@ -379,7 +408,7 @@
     const errors = [];
     for (let i = 0; i < list.length; i++) {
       const refs = bundle.mediaByIndex.get(i) || {};
-      const note = buildAnkiConnectNote(list[i], { deck, model, image: refs.image || "", audio: refs.audio || "" });
+      const note = buildAnkiConnectNote(list[i], { deck: targetDeck, model, image: refs.image || "", audio: refs.audio || "" });
       try {
         await ankiConnectCall(endpoint, "addNote", { note }, fetchImpl);
         added++;
@@ -389,14 +418,30 @@
         else { failed++; errors.push(e.message); }
       }
     }
-    return { added, duplicates, failed, errors, mediaStored: bundle.media.length };
+    return { added, duplicates, failed, errors, mediaStored: bundle.media.length, hasError: failed > 0 };
+  }
+
+  function formatAnkiConnectStatus(res, labels = {}) {
+    const vars = {
+      added: res.added || 0,
+      dup: res.duplicates || 0,
+      failed: res.failed || 0,
+      err: (res.errors && res.errors[0]) || "",
+    };
+    const isErr = Boolean(res.failed > 0);
+    const tpl = isErr
+      ? (labels.partial || "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).")
+      : (labels.done || "AnkiConnect: {added} added, {dup} duplicates.");
+    let message = tpl;
+    for (const k of Object.keys(vars)) message = message.replaceAll("{" + k + "}", String(vars[k]));
+    return { message, isErr };
   }
 
   return {
-    MAX_CARDS, MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
+    MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, normalizeCard, capVocab, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, normalizeCard, capVocab, persistVocab, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
-    buildAnkiConnectNote, pushToAnkiConnect,
+    buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };
 });

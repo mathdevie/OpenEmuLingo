@@ -404,13 +404,15 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   async function handleTts(body) {
     const text = stripSymbols(body.text).slice(0, 1000);
     if (!text || !hasText(text)) throw Object.assign(new Error("text required"), { status: 400 });
-    if (!geminiKey(config)) throw Object.assign(new Error("Gemini TTS needs a Gemini API key; using the browser voice instead."), { status: 503, code: "tts_unavailable" });
+    const cacheOnly = body.cacheOnly === true;
     const voice = gemini.TTS_VOICES.includes(body.voice) ? body.voice : config.ttsVoice;
     const language = clean(body.language, 40);
     const style = clean(body.style, 80);
     const key = ttsCacheKey({ text, voice, language, model: config.ttsModel, style });
     const cached = ttsCache.get(key);
     if (cached) return { ...cached, cached: true };
+    if (cacheOnly) return { body: Buffer.alloc(0), type: "", cached: false, cacheMiss: true };
+    if (!geminiKey(config)) throw Object.assign(new Error("Gemini TTS needs a Gemini API key; using the browser voice instead."), { status: 503, code: "tts_unavailable" });
     const audio = await gemini.tts({ key: geminiKey(config), text, voice, model: config.ttsModel, fetchImpl });
     ttsCache.set(key, audio);
     return { ...audio, cached: false };
@@ -486,6 +488,10 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       const p = url.pathname;
       if (req.method === "POST" && p === "/api/tts") {
         const out = await handleTts(await readJson(req, 16e3));
+        if (out.cacheMiss) {
+          res.writeHead(204, { "Cache-Control": "no-store", "X-TTS-Cache": "miss" });
+          return res.end();
+        }
         res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.body.length, "Cache-Control": "private, max-age=86400", "X-TTS-Cache": out.cached ? "hit" : "miss" });
         return res.end(out.body);
       }

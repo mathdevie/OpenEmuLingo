@@ -263,17 +263,17 @@
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
 
-  // Fetches TTS WAV from /api/tts if server has TTS enabled (uses persistent disk/RAM cache); silent null otherwise.
-  async function fetchTtsAudio({ text, voice = "", language = "" }) {
+  // Fetches cached TTS audio from /api/tts (cacheOnly: true by default so exports never trigger bulk TTS API calls).
+  async function fetchTtsAudio({ text, voice = "", language = "", cacheOnly = true }) {
     const cleaned = stripSymbols(text);
     if (!cleaned || !hasText(cleaned)) return null;
     try {
       const r = await fetch(API + "/api/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: cleaned, voice: voice || undefined, language: language || undefined }),
+        body: JSON.stringify({ text: cleaned, voice: voice || undefined, language: language || undefined, cacheOnly: !!cacheOnly }),
       });
-      if (!r.ok) return null;
+      if (!r.ok || r.status === 204) return null;
       const bytes = new Uint8Array(await r.arrayBuffer());
       const type = (r.headers.get("content-type") || "audio/wav").split(";")[0].trim();
       return bytes.length ? { bytes, type } : null;
@@ -288,20 +288,20 @@
     downloadBlob(new Blob([content], { type: "text/tab-separated-values;charset=utf-8" }), filename);
   }
 
-  async function exportAnkiZip(vocab, { includeAudio = false, filename = "openemulingo-anki.zip" } = {}) {
+  async function exportAnkiZip(vocab, { includeAudio = true, filename = "openemulingo-anki.zip" } = {}) {
     if (!root.LingoAnki) return exportAnki(vocab);
     const bundle = await root.LingoAnki.buildAnkiBundle(vocab, {
-      fetchAudio: includeAudio ? fetchTtsAudio : null,
+      fetchAudio: includeAudio ? (opts) => fetchTtsAudio({ ...opts, cacheOnly: true }) : null,
     });
     downloadBlob(new Blob([bundle.zip], { type: "application/zip" }), filename);
     return bundle;
   }
 
-  async function pushAnkiConnect(vocab, { url, deck, model, includeAudio = false } = {}) {
+  async function pushAnkiConnect(vocab, { url, deck, model, includeAudio = true } = {}) {
     if (!root.LingoAnki) throw new Error("Anki module unavailable");
     return root.LingoAnki.pushToAnkiConnect(vocab, {
       url, deck, model,
-      fetchAudio: includeAudio ? fetchTtsAudio : null,
+      fetchAudio: includeAudio ? (opts) => fetchTtsAudio({ ...opts, cacheOnly: true }) : null,
     });
   }
 
