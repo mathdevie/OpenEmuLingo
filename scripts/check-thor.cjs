@@ -219,6 +219,92 @@ async function study(main, panel, rom) {
   studying = false;
 }
 
+// Synthetic frames with controlled responses exercise review races on both screens.
+async function reviewChecks(main, panel) {
+  await main.click("#menubtn");
+  await main.click("#sect-screen summary");
+  for (const key of ["touch", "side"]) {
+    await main.click('[data-pref="' + key + '"] [data-val="null"]');
+  }
+  await main.click("#resume");
+  await main.waitForSelector("#pad", { state: "hidden" });
+  await main.waitForSelector("aside", { state: "hidden" });
+  await main.click("#sidebtn");
+  await main.evaluate(() => {
+    setPref("context", false);
+    setPref("originalFirst", false);
+    setPref("waitText", false);
+    const original = window.fetch;
+    window.traces = [];
+    window.fetch = async (url, opts) => {
+      if (!url.endsWith("/api/translate")) return original(url, opts);
+      const { check, imageBase64 } = JSON.parse(opts.body);
+      const id = window.traces.push({ check, imageBase64 });
+      if (id === 3) {
+        return Response.json({ code: "model_missing", model: "test-large", error: "Missing model" }, { status: 404 });
+      }
+      if (id === 4) return Response.json({ regions: [] });
+      if (id === 6) await new Promise((resolve) => { window.completeReview = resolve; });
+      const line = ({ 2: "two", 7: "three", 9: "mistranscribed" })[id] || "one";
+      const result = { original: line, translation: check ? "reviewed" : "ordinary" };
+      return Response.json({ ...result, confidence: 1, detectedLanguage: "English",
+        regions: [{ ...result, kind: "dialogue", words: [{ w: line }] }] });
+    };
+    window.captureLine = (x) => {
+      frameCanvas.getContext("2d").fillRect(x, 100, 4, 4);
+      return doTranslate();
+    };
+  });
+  await main.evaluate(() => captureLine(1));
+  await main.evaluate(() => captureLine(10));
+  const order = await main.evaluate(() => entries.map((e) => e.at));
+  await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at, order[1]);
+  await panel.click("#pprev");
+  await main.click("#pprev");
+  await panel.click("#pout button.w");
+  await main.click("#out button.w");
+  await main.waitForSelector("#wordpanel .wp-ex");
+  await panel.waitForSelector("#pword .wp-ex");
+
+  // L2. Both the help retry and the panel retry must re-use the checked frame.
+  await panel.click("#pout .recheck");
+  await main.waitForSelector("#help");
+  assert.match(await main.textContent("#helpintro"), /stronger Ollama model test-large/);
+  assert.match(await main.textContent("#helpsteps"), /ollama pull test-large/);
+  await main.click("#helpretry");
+  await main.waitForFunction(() => traces.length === 4 && !checking);
+  await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No readable"));
+  assert.ok(await panel.isHidden("#ptrystrong"));
+  await panel.click("#ptryagain");
+  await main.waitForFunction(() => traces.length === 5 && !checking);
+  assert.ok(await main.evaluate(() => traces.slice(2).every((r) => r.check && r.imageBase64 === traces[0].imageBase64)));
+
+  // L1. The old entry remains in place and the selected word stays open.
+  await panel.waitForFunction(() => document.querySelector("#pout .t").textContent === "reviewed");
+  assert.deepEqual(await main.evaluate(() => entries.map((e) => e.at)), order);
+  assert.equal(await main.evaluate(() => cur), 0);
+  assert.ok(await main.isVisible("#wordpanel"));
+  assert.ok(await panel.isVisible("#pword"));
+  await main.click("#out .recheck");
+  await main.waitForFunction(() => !!window.completeReview);
+  assert.ok(await main.isEnabled("#translate"));
+  await main.evaluate(() => captureLine(40));
+  await main.waitForFunction(() => entries.length === 3);
+  await main.evaluate(() => completeReview());
+  await main.waitForFunction(() => !checking);
+  assert.deepEqual(await main.evaluate(() => [cur, ...entries.map((e) => e.data.original)]), [2, "one", "two", "three"]);
+
+  // M3. A normal recapture of an already checked line keeps the better result.
+  await main.evaluate(() => captureLine(70));
+  assert.deepEqual(await main.evaluate(() => [entries.length, entries[cur].data.translation]), [3, "reviewed"]);
+  await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at,
+    await main.evaluate(() => entries[cur].at));
+  assert.equal(await panel.textContent("#pout .t"), "reviewed");
+  await main.evaluate(() => doTranslate());
+  assert.deepEqual(await main.evaluate(() => [entries.length, entries[cur].data.original, entries[cur].data.translation]),
+    [3, "one", "reviewed"]);
+}
+
 async function scenario(browser, base, width, scale, rom) {
   const main = await page(browser, width, scale);
   const panel = await page(browser, width === 1920 ? 1240 : 1920, scale);
@@ -309,6 +395,7 @@ async function scenario(browser, base, width, scale, rom) {
       await billing(panel, "p");
     }
     await study(main, panel, rom);
+    if (!rom && scale === 1) await reviewChecks(main, panel);
     assert.deepEqual(errors, []);
     console.log("Passed", width, "x 1080 at scale", scale);
   } finally {

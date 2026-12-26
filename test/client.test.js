@@ -277,3 +277,20 @@ test("original-first stages keep readings, speaker translations, glosses and mea
   second.click();
   assert.equal(text(render()), "water speaker meaning");
 });
+
+test("M2 repeated automatic speech after a billing error falls back silently, manual replay still informs", async () => {
+  let warnings = 0, spoken = 0, calls = 0;
+  const Lingo = loadLingo({
+    fetch: async () => {
+      calls++;
+      return { ok: false, status: 402, json: async () => ({ code: "gemini_billing" }) };
+    },
+    SpeechSynthesisUtterance: class {},
+    speechSynthesis: { cancel() {}, speak() { spoken++; } },
+  });
+  const speaker = Lingo.createSpeaker({ serverHasTts: () => true, onInfo: () => { warnings++; } });
+  for (const line of ["one", "two", "three"]) await speaker.say(line, "English", undefined, { automatic: true });
+  assert.deepEqual([warnings, calls, spoken], [1, 1, 3]);
+  await speaker.replay();
+  assert.deepEqual([warnings, calls, spoken], [2, 2, 4]);
+});

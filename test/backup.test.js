@@ -541,3 +541,68 @@ test("learning settings accept booleans only and never restore a conversation fr
   assert.deepEqual(Backup.pickAllowed({ ...settings, conversation: ["older"] }, Backup.PREFS_ALLOWLIST), settings);
   assert.deepEqual(Backup.pickAllowed({ context: "false", waitText: 0, originalFirst: {} }, Backup.PREFS_ALLOWLIST), {});
 });
+
+test("M1 old visible defaults migrate on startup and import, explicit settings and Automatic round-trip", async () => {
+  const legacy = { touch: true, side: true };
+  const migrated = Backup.migrateLayout(legacy);
+  assert.deepEqual(migrated, { touch: null, side: null, layoutVersion: 1 });
+  assert.equal(Backup.migrateLayout({ side: false }).side, false);
+  assert.equal(Backup.migrateLayout({ ...migrated, touch: true }).touch, true);
+  const storage = makeStorage();
+  const statesStore = makeStatesStore();
+  const bundle = await Backup.exportBundle({ storage, statesStore });
+  bundle.settings.prefs = legacy;
+  for (const mode of ["merge", "replace"]) {
+    const imported = await Backup.importBundle(bundle, { mode, storage, statesStore });
+    assert.deepEqual(imported.prefs, migrated);
+  }
+  storage.setItem("gbat-prefs", JSON.stringify({ ...migrated, side: true }));
+  const saved = await Backup.exportBundle({ storage, statesStore });
+  const result = await Backup.importBundle(saved, { storage, statesStore });
+  assert.deepEqual(result.prefs, { ...migrated, side: true });
+});
+
+test("M3 normal captures cannot downgrade a checked line, including after backup restore", async () => {
+  const checked = { at: 1, checked: true, romId: "game", src: "auto", dst: "English",
+    data: { original: "one", translation: "checked" } };
+  const normal = { ...checked, at: 3, checked: false, data: { ...checked.data, translation: "normal" } };
+  for (const entries of [[normal, checked], [checked, normal]]) {
+    assert.deepEqual(Backup.dedupeHistory(entries), [checked]);
+  }
+  const statesStore = makeStatesStore();
+  const bundle = await Backup.exportBundle({ storage: makeStorage(), statesStore, history: [checked] });
+  const storage = makeStorage({ "gbat-entries": JSON.stringify([normal]) });
+  const result = await Backup.importBundle(bundle, { storage, statesStore });
+  assert.deepEqual(result.history, [checked]);
+});
+
+test("L3 merge history without a fingerprint only when one game matches", () => {
+  const old = { at: 1, src: "auto", dst: "English", data: { original: "A" } };
+  const one = { ...old, romId: "one", at: 2 };
+  const two = { ...old, romId: "two", at: 3 };
+  assert.deepEqual(Backup.dedupeHistory([old, one]), [one]);
+  assert.deepEqual(Backup.dedupeHistory([two, one, old]), [old, one, two]);
+  assert.equal(Backup.dedupeHistory([old, { ...one, dst: "French" }]).length, 2);
+});
+
+test("L4 import enriches a missing reading in either direction and preserves ambiguous readings", async () => {
+  const old = { term: "行", meaning: "legacy" };
+  const x = { term: "行", reading: "xíng" }, h = { term: "行", reading: "háng" };
+  async function restore(existing, incoming, mode = "merge") {
+    const storage = makeStorage({ "gbat-vocab": JSON.stringify(existing) });
+    const statesStore = makeStatesStore();
+    const bundle = await Backup.exportBundle({ storage, statesStore, vocab: incoming });
+    return (await Backup.importBundle(bundle, { storage, statesStore, mode })).vocab;
+  }
+  for (const cards of [await restore([x], [old]), await restore([old], [x]), await restore([], [x, old], "replace"),
+    await restore([], [old, x], "replace")]) {
+    assert.equal(cards.length, 1);
+    assert.equal(cards[0].reading, "xíng");
+    assert.equal(cards[0].meaning, "legacy");
+  }
+  assert.equal((await restore([x, h], [old])).length, 3);
+  const variants = [{ term: "可爱", reading: "kě'ài", example: "one" },
+    { term: "可爱", reading: "kě ài", example: "two" }];
+  assert.equal((await restore([], variants)).length, 1);
+  assert.deepEqual((await restore(variants, [])).map((c) => c.example), ["one", "two"]);
+});

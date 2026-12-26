@@ -19,7 +19,7 @@ const I18N = {
     saveTitle: "Save game state", loadTitle: "Load saved state", save: "Save", load: "Load",
     translate: "Translate", space: "Space", sound: "Sound", menu: "Menu", resume: "Resume",
     playing: "Playing", paused: "Paused", learn: "Learning mode", gloss: "Glosses", voice: "Auto voice",
-    keys: "Keys", touchPad: "Touch controls", fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Game speed", textSize: "Text size",
+    automatic: "Automatic", keys: "Keys", touchPad: "Touch controls", fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Game speed", textSize: "Text size",
     normal: "Normal", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", panel: "Panel",
     beside: "Beside", below: "Below", uiLang: "Interface language", game: "Game", saveState: "Save state",
     loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load ROM", loadSav: "Load .sav",
@@ -27,6 +27,7 @@ const I18N = {
     helpServerTitle: "Can't reach the translation server", helpOllamaTitle: "Ollama isn't running", helpModelTitle: "Model not installed",
     helpServerIntro: "OpenEmuLingo translates with an AI model that runs on your computer, and the app can't reach it. Follow these steps:",
     helpOllamaIntro: "The translation server is running, but it can't connect to Ollama.",
+    missingCheck: "The stronger Ollama model {model} is not installed. Install it below or choose another check model in Menu → AI & voice.",
     helpModelIntro: "Ollama is running, but the model OpenEmuLingo uses isn't installed yet.",
     stepInstall: "Install Ollama (skip this if you already have it).", stepInstallBtn: "Download Ollama",
     stepPull: "Download the model (only needed once; it takes a few GB).", stepServe: "Start the translation server from the project folder:",
@@ -100,7 +101,7 @@ const I18N = {
     saveTitle: "Guardar estado de la partida", loadTitle: "Cargar el estado guardado", save: "Guardar", load: "Cargar",
     translate: "Traducir", space: "Espacio", sound: "Sonido", menu: "Menú", resume: "Reanudar",
     playing: "Jugando", paused: "Pausado", learn: "Modo aprendizaje", gloss: "Glosas", voice: "Voz auto",
-    keys: "Teclas", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", on: "Activado", off: "Desactivado", speed: "Velocidad",
+    automatic: "Automático", keys: "Teclas", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", on: "Activado", off: "Desactivado", speed: "Velocidad",
     textSize: "Tamaño de texto", normal: "Normal", theme: "Tema", auto: "Auto", light: "Claro", dark: "Oscuro",
     panel: "Panel", beside: "Al lado", below: "Debajo", uiLang: "Idioma de la interfaz", game: "Partida",
     saveState: "Guardar estado", loadState: "Cargar estado", startOver: "Empezar de cero", files: "Archivos",
@@ -108,6 +109,7 @@ const I18N = {
     helpServerTitle: "No se puede conectar con el servidor de traducción", helpOllamaTitle: "Ollama no está activo", helpModelTitle: "Modelo no instalado",
     helpServerIntro: "OpenEmuLingo traduce con un modelo de IA que corre en tu computadora y la app no puede conectarse. Sigue estos pasos:",
     helpOllamaIntro: "El servidor de traducción está activo, pero no puede conectarse a Ollama.",
+    missingCheck: "El modelo avanzado de Ollama {model} no está instalado. Instálalo o elige otro modelo de revisión en Menú → IA y voz.",
     helpModelIntro: "Ollama está activo, pero el modelo que usa OpenEmuLingo todavía no está instalado.",
     stepInstall: "Instala Ollama (omítelo si ya lo tienes).", stepInstallBtn: "Descargar Ollama",
     stepPull: "Descarga el modelo (solo una vez; pesa unos GB).", stepServe: "Inicia el servidor de traducción desde la carpeta del proyecto:",
@@ -280,7 +282,7 @@ const DEFAULTS = {
 let prefs = { ...DEFAULTS };
 let storedPrefs = {};
 try { storedPrefs = JSON.parse(localStorage.getItem("gbat-prefs") || "{}"); } catch {}
-Object.assign(prefs, storedPrefs);
+Object.assign(prefs, LingoBackup.migrateLayout(storedPrefs));
 // Migración: antes la voz automática venía desactivada y savePrefs() guardaba ese false. Se activa una sola vez
 // (marca voiceDefault en lo GUARDADO, no en DEFAULTS); si luego la apagas, queda apagada.
 if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
@@ -290,7 +292,7 @@ for (const k of ["src", "dst"]) if (prefs[k] === "Chinese") prefs[k] = "Chinese 
 const savePrefs = () => localStorage.setItem("gbat-prefs", JSON.stringify(prefs));
 const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
 
-// Null means automatic. Explicit choices (including legacy booleans) always win.
+// Null means automatic. Versioned explicit choices always win.
 function visiblePref(key) {
   if (prefs[key] != null) return prefs[key];
   if (key === "touch") return !gpStatus.connected && window.matchMedia("(pointer: coarse)").matches;
@@ -328,7 +330,7 @@ function applyPrefs() {
   $("fs").classList.toggle("on", !!document.fullscreenElement);
   document.querySelectorAll(".seg[data-pref]").forEach((seg) => {
     seg.querySelectorAll("button").forEach((b) =>
-      b.classList.toggle("on", parseVal(b.dataset.val) === visiblePref(seg.dataset.pref)));
+      b.classList.toggle("on", parseVal(b.dataset.val) === prefs[seg.dataset.pref]));
   });
 }
 function setPref(k, v) {
@@ -1149,10 +1151,10 @@ function card(r, speaker, e) {
   return c;
 }
 
-function renderEntry() {
+function renderEntry(keepWord = false) {
   const out = $("out");
   out.replaceChildren();
-  closeWord();
+  if (!keepWord) closeWord();
   $("pager").hidden = !entries.length;
   if (!entries.length) return;
   cur = Math.max(0, Math.min(cur, entries.length - 1));
@@ -1172,6 +1174,7 @@ function renderEntry() {
   del.addEventListener("click", () => { resetConversation(); entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
   if (captures.has(e)) {
     const check = el("button", "btn sm recheck", t("checkAgain"));
+    check.disabled = busy || !!checking;
     check.addEventListener("click", () => checkEntry(e));
     row.append(check);
   }
@@ -1179,18 +1182,50 @@ function renderEntry() {
   out.append(row);
   publishState();
 }
-function addEntry(data, shot, { previous, snapshot, frame }) {
+function addEntry(data, shot, { previous, snapshot, frame, check }) {
   const { src, dst, thumb, audioVoice, romId } = shot;
-  const entry = { at: Date.now(), src, dst, data, thumb, audioVoice, romId };
-  if (prefs.context && shot.session === session) {
-    conversation.remember(entry, snapshot, previous);
-    if (!previous) conversation.frame = frame;
+  // A review is an edit to one history slot. Keep its identity, order and reveal stage.
+  if (previous) {
+    previous.data = data;
+    previous.checked = true;
+    if (snapshot && prefs.context && shot.session === session) conversation.remember(previous, snapshot, previous);
+    captures.set(previous, shot);
+    persist();
+    if (previous === entries[cur]) renderEntry(true);
+    return previous;
   }
-  captures.set(entry, shot);
-  entries = LingoBackup.dedupeHistory([...entries.filter((e) => e !== previous), entry]);
-  cur = entries.length - 1;
+
+  const fresh = { at: Date.now(), src, dst, data, thumb, audioVoice, romId, checked: !!check };
+  // The check may even have corrected the transcription. An identical image still
+  // belongs to the reviewed entry. A normal recapture must not downgrade it.
+  const key = LingoBackup.historyKey(fresh);
+  const retained = !check && entries.find((e) => {
+    if (!e.checked && e !== checking) return false;
+    if (LingoBackup.historyKey(e) === key) return true;
+    const saved = captures.get(e);
+    return e.romId === romId && e.src === src && e.dst === dst &&
+      saved?.image === shot.image && saved.focus === shot.focus;
+  });
+  // Ordinary captures still follow live play on both screens. Reuse the checked
+  // translation without carrying over a joined sentence from an earlier context.
+  if (retained && retained !== checking) {
+    fresh.data = { ...retained.data };
+    delete fresh.data.joined;
+    fresh.checked = true;
+  }
+  const entry = retained && retained === checking ? retained : fresh;
+  if (entry === fresh) {
+    entries = LingoBackup.dedupeHistory([...entries, entry]);
+    if (prefs.context && shot.session === session) {
+      conversation.remember(entry, snapshot);
+      conversation.frame = frame;
+    }
+    captures.set(entry, shot);
+  }
+  cur = entries.indexOf(entry);
   persist();
   renderEntry();
+  return entry;
 }
 $("pfirst").addEventListener("click", () => { cur = 0; renderEntry(); });
 $("pprev").addEventListener("click", () => { cur--; renderEntry(); });
@@ -1201,6 +1236,8 @@ $("pclear").addEventListener("click", () => {
 });
 
 let busy = false;
+let checking = null;
+let latestRequest = 0;
 function clearRetry() {
   pendingRetry = null;
   $("retry").hidden = true;
@@ -1209,6 +1246,7 @@ async function doTranslate() {
   if (busy) return;
   if (waiting) return waiting.finish();
   if (!gba || !gba.hasRom()) return setStatus(t("needRom"), true);
+  latestRequest++;
   const area = { preset: prefs.roiPreset, custom: prefs.roiCustom };
   if (prefs.waitText) {
     const task = waiting = LingoRoi.waitForText(frameCanvas, area);
@@ -1231,20 +1269,31 @@ function checkEntry(entry) {
   const shot = captures.get(entry);
   if (shot) return runCapture(shot, { check: true, previous: entry, snapshot: conversation.snapshots.get(entry) });
 }
-function retryCapture(check) {
-  if (pendingRetry) return runCapture(pendingRetry.shot, { ...pendingRetry.options, check });
+function offerRetry(shot, options) {
+  pendingRetry = { shot, options, id: uid() };
+  $("retry").hidden = false;
+  $("trystrong").hidden = !!options.check;
+}
+function retryCapture(stronger = false) {
+  if (!pendingRetry) return;
+  const { shot, options } = pendingRetry;
+  return runCapture(shot, stronger ? { ...options, check: true } : options);
 }
 $("tryagain").addEventListener("click", () => retryCapture(false));
 $("trystrong").addEventListener("click", () => retryCapture(true));
 
 async function runCapture(shot, options) {
-  if (busy || waiting) return;
   const { previous, check = false, snapshot } = options;
+  if (busy || waiting || (check && checking)) return;
+  const request = ++latestRequest;
   const started = session;
   const context = snapshot?.lines || [];
-  busy = true;
+  if (previous) checking = previous;
+  else busy = true;
   clearRetry();
-  $("translate").disabled = true;
+  $("translate").disabled = busy;
+  const button = $("out").querySelector(".recheck");
+  if (button) button.disabled = true;
   setStatus(t(check ? "checking" : "translating"));
   try {
     const result = await LingoRoi.translateCapture(shot, (image, focus) => {
@@ -1253,25 +1302,30 @@ async function runCapture(shot, options) {
     });
     if (started !== session) return;
     const { data } = result;
-    if (previous && !entries.includes(previous)) return setStatus(t("ready"));
+    if (previous && !entries.includes(previous)) return;
     if (!data.original && !data.translation) {
-      pendingRetry = { shot: result.shot, options, id: uid() };
-      $("retry").hidden = false;
+      if (request !== latestRequest) return;
+      offerRetry(result.shot, options);
       setStatus(t("noText"), true);
       return;
     }
-    addEntry(data, result.shot, options);
-    if (!prefs.originalFirst) speakEntry(entries[cur]);
-    setStatus(t("done", { lang: data.detectedLanguage || "?", pct: Math.round(data.confidence * 100) }));
+    const entry = addEntry(data, result.shot, options);
+    if (request !== latestRequest) return;
+    if (!previous && !prefs.originalFirst) speakEntry(entry);
+    setStatus(t("done", { lang: entry.data.detectedLanguage || "?", pct: Math.round(entry.data.confidence * 100) }));
   } catch (e) {
-    if (started !== session) return;
-    setStatus(e.message, true);
+    if (started !== session || request !== latestRequest) return;
+    if (check) offerRetry(shot, options);
+    setStatus(check && e.code === "model_missing" ? t("missingCheck", { model: e.model }) : e.message, true);
     if (["server_down", "ollama_down", "model_missing"].includes(e.code)) showHelp(e.code, e.model);
     if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
     showBilling(e);
   } finally {
-    busy = false;
-    $("translate").disabled = false;
+    if (previous) checking = null;
+    else busy = false;
+    $("translate").disabled = busy;
+    const current = $("out").querySelector(".recheck");
+    if (current) current.disabled = busy || !!checking;
     publishState();
   }
 }
@@ -1335,7 +1389,7 @@ function showHelp(kind, model, billingUrl) {
     );
   } else {
     $("helptitle").textContent = t("helpModelTitle");
-    $("helpintro").textContent = t("helpModelIntro");
+    $("helpintro").textContent = pendingRetry?.options.check ? t("missingCheck", { model }) : t("helpModelIntro");
     steps.append(helpStep(t("stepPull"), pull));
   }
   if (!$("helpretry").hidden) steps.append(helpStep(t("stepRetry")));
@@ -1345,7 +1399,7 @@ function showHelp(kind, model, billingUrl) {
 }
 const closeHelp = () => { $("help").hidden = true; };
 $("helpclose").addEventListener("click", closeHelp);
-$("helpretry").addEventListener("click", () => { closeHelp(); doTranslate(); });
+$("helpretry").addEventListener("click", () => { closeHelp(); if (pendingRetry) retryCapture(); else doTranslate(); });
 $("help").addEventListener("click", (e) => { if (e.target === $("help")) closeHelp(); });
 
 // Voz automática: lee el texto ORIGINAL del juego con la voz del idioma de entrada (no el de la traducción):
@@ -1356,7 +1410,7 @@ function speakEntry(e, force = false) {
   const regions = Lingo.displayRegions(d);
   const text = regions.filter((r) => r.kind !== "speaker").map((r) => r.original).filter(Boolean).join(". ");
   if (!text) return;
-  say(text, e.src === "auto" ? d.detectedLanguage : e.src);
+  speaker.say(text, e.src === "auto" ? d.detectedLanguage : e.src, undefined, { automatic: !force });
 }
 function replayVoice() {
   speakEntry(entries[cur], true);
@@ -1598,7 +1652,8 @@ function publishState(now = false) {
         const { thumb, ...rest } = entry;
         return { ...rest, canCheck: captures.has(entry), stage: stageFor(entry) };
       }), cur: cur - start, total: entries.length,
-      originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, busy, vocabVer: sendVocabVer,
+      originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, retryCheck: !!pendingRetry?.options.check,
+      busy, checking: !!checking, vocabVer: sendVocabVer,
       ...(includeVocab ? { vocab } : {}),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",

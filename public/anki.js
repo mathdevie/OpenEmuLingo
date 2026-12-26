@@ -137,9 +137,42 @@
     return /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : "";
   }
 
+  // Compare readings without changing their display or the original saved data.
+  const kana = {};
+  for (const row of [
+    "あいうえお a i u e o", "かきくけこ ka ki ku ke ko", "がぎぐげご ga gi gu ge go",
+    "さしすせそ sa shi su se so", "ざじずぜぞ za ji zu ze zo", "たちつてと ta chi tsu te to",
+    "だぢづでど da ji zu de do", "なにぬねの na ni nu ne no", "はひふへほ ha hi fu he ho",
+    "ばびぶべぼ ba bi bu be bo", "ぱぴぷぺぽ pa pi pu pe po", "まみむめも ma mi mu me mo",
+    "やゆよ ya yu yo", "らりるれろ ra ri ru re ro", "わをんゔ wa wo n vu",
+  ]) {
+    const [letters, ...sounds] = row.split(" ");
+    [...letters].forEach((ch, i) => { kana[ch] = sounds[i]; });
+  }
+  function readingKey(value) {
+    const chars = [...String(value || "").normalize("NFKC").toLowerCase()
+      .replace(/[\s'’ʼ·-]/gu, "").replace(/[ァ-ヶ]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 96))];
+    let result = "";
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i], next = kana[chars[i + 1]];
+      let sound = kana[ch] || ch;
+      if (ch === "っ" && next) sound = next.startsWith("ch") ? "t" : next[0];
+      if (ch === "ー" && result) sound = result.at(-1);
+      const glide = "ゃゅょ".indexOf(chars[i + 1]);
+      if (glide >= 0 && sound.endsWith("i")) {
+        sound = sound.slice(0, -1) + (/^(sh|ch|j)i$/.test(sound) ? "" : "y") + "auo"[glide];
+        i++;
+      }
+      result += sound;
+    }
+    // Hepburn commonly shortens long vowels in kana (きょう → kyō).
+    // Keep accented pinyin intact, including every tone mark.
+    return /^[a-z]+$/.test(result) ? result.replace(/ou|oo/g, "ō").replace(/uu/g, "ū") : result;
+  }
+
   function cardKey(card) {
-    const key = (v) => String(v || "").normalize("NFC").trim().toLowerCase();
-    return JSON.stringify([key(card.term || card.w), key(card.reading || card.r || card.k).replace(/\s+/g, "")]);
+    const term = String(card.term || card.w || "").normalize("NFC").trim().toLowerCase();
+    return JSON.stringify([term, readingKey(card.reading || card.r || card.k)]);
   }
 
   // The lookup explains the word. Only the captured region supplies the example and its media.

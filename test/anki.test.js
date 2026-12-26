@@ -269,3 +269,15 @@ test("persistVocab evicts screenshots oldest-first on quota errors without losin
 
   assert.equal(Anki.formatPersistStatus({ saved: true, droppedThumbs: 0 }), null);
 });
+
+test("M4 card identity ignores reading notation but preserves different pronunciations", () => {
+  const key = (term, reading) => Anki.cardKey({ term, reading });
+  for (const reading of ["kě'ài", "kě’ài", "kě ài"]) assert.equal(key("可爱", reading), key("可爱", "kěài"));
+  assert.equal(key("食べる", "たべる"), key("食べる", "taberu"));
+  assert.equal(key("切手", "キッテ"), key("切手", "kitte"));
+  assert.equal(key("今日", "きょう"), key("今日", "kyou"));
+  assert.equal(key("東京", "とうきょう"), key("東京", "Tōkyō"));
+  assert.equal(key("学校", "がっこう"), key("学校", "gakkō"));
+  assert.notEqual(key("行", "xíng"), key("行", "háng"));
+  assert.notEqual(key("买", "mǎi"), key("买", "mài"));
+});

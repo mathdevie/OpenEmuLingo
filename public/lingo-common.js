@@ -157,12 +157,13 @@
     let audio = null;
     let seq = 0;
     let last = null;
+    let autoBillingShown = false;
     function stop() {
       seq++;
       if (audio) { audio.pause(); audio = null; }
       if (root.speechSynthesis) speechSynthesis.cancel();
     }
-    async function say(text, lang, savedVoice) {
+    async function say(text, lang, savedVoice, { automatic = false } = {}) {
       text = stripSymbols(text);
       if (!text) return;
       last = { text, lang, savedVoice };
@@ -170,7 +171,7 @@
       const id = seq;
       const engine = getEngine();
       const tryGemini = engine === "gemini" || (engine === "auto" && serverHasTts());
-      if (tryGemini) {
+      if (tryGemini && !(automatic && autoBillingShown)) {
         const voice = savedVoice || getVoice() || "";
         const key = voice + "|" + text;
         try {
@@ -191,6 +192,7 @@
           return "gemini";
         } catch (e) {
           if (id !== seq) return;
+          if (automatic && e.code === "gemini_billing") autoBillingShown = true;
           onInfo(e);
         }
       }

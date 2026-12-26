@@ -25,10 +25,26 @@
     return Object.hasOwn(LANG_ALIASES, key) ? LANG_ALIASES[key] : s;
   }
 
-  // Only a separate particle token is eligible. Never rewrite a substring of a word.
+  // Gloss and word type disambiguate homophones. Only rewrite an attached
+  // ending on known particle combinations, pronouns or an explicit particle gloss.
   function particleReading(word) {
-    const particle = { "は": "wa", "へ": "e", "を": "o" }[word.w];
-    return typeof particle === "string" ? particle : word.r;
+    const text = word.w || "";
+    const ending = text.slice(-1);
+    const sound = { "は": "wa", "へ": "e", "を": "o" }[ending];
+    if (!sound) return word.r;
+    const pos = word.pos || word.partOfSpeech || "";
+    const gloss = word.g || "";
+    if (/^(noun|sustantivo|名詞|名词)$/i.test(pos)) return word.r;
+    const marked = /\b(particle|partícula|topic|tema|directional|object marker)\b|助詞|助词/i.test(pos + " " + gloss);
+    if (text.length === 1) {
+      if (!marked && (pos || (ending === "は" && gloss && !/^(as for|en cuanto a|subject|主題)$/i.test(gloss)))) return word.r;
+      return sound;
+    }
+    const stem = text.slice(0, -1);
+    if (!marked && !/^(ぼく|僕|わたし|私|あなた|かれ|彼|これ|それ|あれ|ここ|そこ|どこ)$/.test(stem) &&
+        !(ending === "は" && /^(に|で|と|へ|から|まで|の)$/.test(stem))) return word.r;
+    const literal = { "は": /ha$/i, "へ": /he$/i, "を": /wo$/i }[ending];
+    return (word.r || "").replace(literal, sound);
   }
 
   const MARKS = { a: "āáǎà", e: "ēéěè", i: "īíǐì", o: "ōóǒò", u: "ūúǔù", "ü": "ǖǘǚǜ" };
@@ -102,6 +118,13 @@
         const m = SYL_RE.exec(base.slice(i));
         if (!m || !m[0]) { out.push(chars.slice(i).join("")); break; }
         let len = m[0].length;
+        // A syllable cannot contain two marked vowels (nǚér = nǚ + ér).
+        let toneSeen = false;
+        for (let j = 0; j < len; j++) {
+          if (!UNMARK[chars[i + j].toLowerCase()]) continue;
+          if (toneSeen) { len = j; break; }
+          toneSeen = true;
+        }
         const next = base[i + len];
         // "xian" + "e" ... : a final -n/-ng followed by a vowel belongs to the next syllable
         if (next && "aeiouü".includes(next) && len > 1) {

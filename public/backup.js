@@ -22,7 +22,7 @@
   // Explicit allowlists for exported/imported preferences (secrets are NEVER included).
   const PREFS_ALLOWLIST = [
     "ui", "src", "dst", "sound", "voice", "voiceDefault", "learn", "waitText", "context", "originalFirst", "gloss", "keys", "touch",
-    "speed", "text", "theme", "panel", "side", "gpLayout", "hkTranslate", "hkReplay",
+    "speed", "text", "theme", "panel", "side", "layoutVersion", "gpLayout", "hkTranslate", "hkReplay",
     "tts", "zh", "ja", "tones", "roiPreset", "roiCustom", "acUrl", "acDeck", "acModel",
   ];
   const PANEL_PREFS_ALLOWLIST = [
@@ -214,7 +214,20 @@
     return s;
   }
 
+  // Older releases persisted the effective "shown" defaults on unrelated changes.
+  // An unversioned true cannot be distinguished from an override. Keep explicit hides.
+  function migrateLayout(raw) {
+    const prefs = { ...raw };
+    if (prefs.layoutVersion !== 1) {
+      for (const key of ["touch", "side"]) if (prefs[key] === true) prefs[key] = null;
+    }
+    prefs.layoutVersion = 1;
+    return prefs;
+  }
+
   function validateSetting(k, v) {
+    if (k === "layoutVersion") return v === 1 ? 1 : undefined;
+    if ((k === "touch" || k === "side") && v === null) return null;
     if (v === undefined || v === null || typeof v === "function") return undefined;
     if (k === "roiCustom") return sanitizeRoiCustom(v) ?? undefined;
     if (ENUM_SETS[k]) return typeof v === "string" && ENUM_SETS[k].has(v) ? v : undefined;
@@ -352,24 +365,43 @@
       src: typeof raw.src === "string" ? raw.src.slice(0, 40) : "auto",
       dst: typeof raw.dst === "string" ? raw.dst.slice(0, 40) : "English",
       ...(typeof raw.romId === "string" ? { romId: raw.romId.slice(0, 60) } : {}),
+      ...(raw.checked === true ? { checked: true } : {}),
       data: raw.data,
     };
   }
 
-  function historyKey(e) {
+  function historyKey(e, rom = e.romId || "") {
     const d = e.data;
     const compact = (value) => String(value || "").trim().replace(/\s+/g, " ");
     const text = compact(d.original);
     const speakers = (Array.isArray(d.regions) ? d.regions : []).filter((r) => r?.kind === "speaker").map((r) => compact(r.original));
-    return JSON.stringify([e.romId || "", e.src, e.dst, speakers, text || [e.at, d.translation]]);
+    return JSON.stringify([rom, e.src, e.dst, speakers, text || [e.at, d.translation]]);
+  }
+
+  // Legacy entries have no ROM fingerprint. Match only when exactly one game fits.
+  function historyKeys(entries) {
+    const games = new Map();
+    for (const e of entries) {
+      if (!e.romId) continue;
+      const key = historyKey(e, "");
+      if (!games.has(key)) games.set(key, e.romId);
+      else if (games.get(key) !== e.romId) games.set(key, "");
+    }
+    return (e) => historyKey(e, e.romId || games.get(historyKey(e, "")) || "");
   }
 
   function dedupeHistory(entries) {
+    const list = (Array.isArray(entries) ? entries : []).filter((e) => e?.data);
+    const keyOf = historyKeys(list);
+    // Prefer a reviewed result, then a known game, then the most recent capture.
+    const rank = (e) => (e.checked ? 2 : 0) + (e.romId ? 1 : 0);
     const latest = new Map();
-    for (const entry of Array.isArray(entries) ? entries : []) {
-      if (!entry?.data) continue;
-      const key = historyKey(entry);
-      if (!latest.has(key) || latest.get(key).at <= entry.at) latest.set(key, entry);
+    for (const entry of list) {
+      const key = keyOf(entry);
+      const old = latest.get(key);
+      if (!old || rank(entry) > rank(old) || (rank(entry) === rank(old) && entry.at >= old.at)) {
+        latest.set(key, entry);
+      }
     }
     return [...latest.values()].sort((a, b) => a.at - b.at).slice(-HISTORY_STORE_CAP);
   }
@@ -416,7 +448,7 @@
     const rawPrefs = isPlainObject(prefsOverride)
       ? prefsOverride
       : parseJsonSafe(storageGet(storage, "gbat-prefs"), {});
-    const prefs = pickAllowed(rawPrefs, PREFS_ALLOWLIST);
+    const prefs = pickAllowed(migrateLayout(rawPrefs), PREFS_ALLOWLIST);
 
     const rawPanelPrefs = isPlainObject(panelPrefsOverride)
       ? panelPrefsOverride
@@ -642,43 +674,30 @@
   }
 
   function mergeVocabLists(existingList, importedList, mode) {
-    if (mode === "replace") {
-      const seen = new Set();
-      const out = [];
-      for (const c of importedList) {
-        const k = vkey(c);
-        if (!k || seen.has(k)) continue;
-        seen.add(k);
-        out.push(c);
-      }
-      return { cards: out, vocabAdded: out.length, vocabUpdated: 0 };
-    }
-    const out = (Array.isArray(existingList) ? existingList : []).map(normalizeCard).filter((c) => c.term);
-    const byKey = new Map();
-    out.forEach((c, idx) => { const k = vkey(c); if (!byKey.has(k)) byKey.set(k, idx); });
-    let vocabAdded = 0;
-    let vocabUpdated = 0;
-    // A pre-reading backup may have just a spelling. Enrich it only when unambiguous.
+    const existing = mode === "merge" && Array.isArray(existingList)
+      ? existingList.map(normalizeCard).filter((c) => c.term) : [];
+    // Resolve a missing reading in either direction, only for one possible pronunciation.
     const readings = new Map();
-    for (const card of [...out, ...importedList]) {
+    for (const card of [...existing, ...importedList]) {
       if (!card.reading) continue;
       const spelling = vkey({ term: card.term });
-      if (!readings.has(spelling)) readings.set(spelling, new Set());
-      readings.get(spelling).add(vkey(card));
+      if (!readings.has(spelling)) readings.set(spelling, vkey(card));
+      else if (readings.get(spelling) !== vkey(card)) readings.set(spelling, null);
     }
+    const keyOf = (card) => card.reading ? vkey(card) : readings.get(vkey(card)) || vkey(card);
+    // A merge must never collapse two existing cards and discard their distinct examples.
+    const out = existing;
+    const byKey = new Map(out.map((card, idx) => [keyOf(card), idx]));
+    let vocabAdded = 0, vocabUpdated = 0;
     const originalCount = out.length;
     for (const inc of importedList) {
-      const k = vkey(inc);
-      const legacy = vkey({ term: inc.term });
-      const match = byKey.has(k) ? k : readings.get(legacy)?.size === 1 ? legacy : k;
-      if (byKey.has(match)) {
-        const idx = byKey.get(match);
+      const k = keyOf(inc);
+      if (byKey.has(k)) {
+        const idx = byKey.get(k);
         const { card, changed } = mergeCard(out[idx], inc);
         if (changed) {
           out[idx] = card;
-          byKey.delete(match);
-          byKey.set(vkey(card), idx);
-          vocabUpdated++;
+          if (idx < originalCount) vocabUpdated++;
         }
       } else {
         byKey.set(k, out.length);
@@ -691,9 +710,11 @@
 
   function mergeHistoryLists(existingList, importedList, mode) {
     const existing = mode === "replace" ? [] : (Array.isArray(existingList) ? existingList : []).map(normalizeHistoryEntry).filter(Boolean);
-    const seen = new Set(existing.map(historyKey));
-    const entries = dedupeHistory([...existing, ...importedList]);
-    return { entries, historyAdded: entries.filter((e) => !seen.has(historyKey(e))).length };
+    const all = [...existing, ...importedList];
+    const keyOf = historyKeys(all);
+    const seen = new Set(existing.map(keyOf));
+    const entries = dedupeHistory(all);
+    return { entries, historyAdded: entries.filter((e) => !seen.has(keyOf(e))).length };
   }
 
   // ---- Import (validates first -> never mutates storage on invalid/corrupt input)
@@ -755,7 +776,7 @@
     // 4) Persist settings (strict allowlist; never touches API keys)
     const curPrefs = parseJsonSafe(storageGet(storage, "gbat-prefs"), {});
     const basePrefs = mode === "replace" ? pickAllowed(defaultPrefs, PREFS_ALLOWLIST) : pickAllowed(curPrefs, PREFS_ALLOWLIST);
-    const nextPrefs = { ...basePrefs, ...bundle.settings.prefs };
+    const nextPrefs = { ...migrateLayout(basePrefs), ...migrateLayout(bundle.settings.prefs) };
     let settingsRestored = Object.keys(bundle.settings.prefs).length;
     if (storage) {
       try {
@@ -864,7 +885,7 @@
     SERVER_CFG_ALLOWLIST,
     encodeBinaryValue,
     decodeBinaryValue,
-    pickAllowed, dedupeHistory,
+    pickAllowed, migrateLayout, dedupeHistory, historyKey,
     createBrowserStatesStore,
     exportBundle,
     validateBundle,

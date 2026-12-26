@@ -178,6 +178,8 @@ const { normalizeLanguageName } = Chinese;
 // One segmented word. Chinese words get both pinyin forms (tone marks for display, numbers for tone colors).
 function normWord(p, { chinese = false } = {}) {
   let w = { w: sanitize(p?.w, 60), g: sanitize(p?.g), r: sanitize(p?.r, 80) };
+  const pos = sanitize(p?.pos || p?.partOfSpeech, 40);
+  if (pos) w.pos = pos;
   const n = sanitize(p?.n, 80);
   const k = sanitize(p?.k, 60);
   // Only run Chinese pinyin completion when the region/target language is Chinese (Hepburn romaji macrons like tōkyō overlap with pinyin tone 1).

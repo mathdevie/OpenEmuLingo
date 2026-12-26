@@ -177,9 +177,10 @@ for translations, glosses and vocabulary. The game fits the available height as 
    `http://192.168.1.20:3000/panel?code=K7QM`, or open `/panel` and type the 4-letter pairing code.
 4. Play with the Thor's controls. Press **L2** to capture + translate and **R2** to hear the line again (configurable).
 
-On first use, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
+In **Automatic** mode, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
 controller. Press **◧** to override the side panel setting or use the touch controls toggle in **Menu**.
-Explicit choices are saved on this device.
+Choose **Automatic**, **Show** or **Hide** for each in **Menu → Second screen**. Older settings and
+backups migrate saved visible defaults to **Automatic** and retain hidden controls. New choices persist.
 
 The panel shows the live translation, the original text with tappable word glosses, Pinyin/Zhuyin with tone colors
 for Chinese and furigana/romaji for Japanese, and big touch buttons: **Translate** (runs the capture on the game screen),
@@ -230,7 +231,9 @@ full frame offers **Try again** and **Check with the stronger model**.
 when you tap it. Choose the check model for your current provider under **Menu → AI & voice**. For Ollama,
 install the chosen model locally first. Checks leave the normal model unchanged. The server caches successful
 translations by image, settings and model. The game tab keeps frames for rechecking in memory until you reload
-or remove the entry. Repeated captures of the same line in the same game and language pair keep the latest result.
+or remove the entry. You can translate another line while a check runs. The check updates its original
+history entry in place. If it fails, **Try again** repeats the check on that frame. Repeated captures
+of the same line in the same game and language pair keep the checked translation when available.
 
 **Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
 8BitDo...), including Android controllers that expose L2/R2 triggers on analog axes (`0..1` or resting at `-1`) instead
@@ -315,7 +318,7 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
   **Gemini API**. A key entered in the UI stays in the server's memory: it is never returned by the API, never logged,
   and only kept in the browser if you tick *Remember on this device*. Never commit keys.
 - Models: `gemini-3.5-flash-lite` (default), `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, or any custom model id.
-- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. Choose the engine in Menu → AI & voice.
+- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. After a billing warning, Auto voice uses the browser for the rest of the page session. Manual replay can still retry the selected engine. Choose the engine in Menu → AI & voice.
 - **Tutor**: the *Ask the tutor* box (main page and panel) answers short grammar or vocabulary questions about the
   current dialogue. It uses Gemini when a key is set and Ollama otherwise.
 - *Note:* Live Gemini API calls are not tested automatically without a `GEMINI_API_KEY`; automated tests cover request shapes, WAV/PCM TTS handling, and error paths using local mocks.
@@ -457,6 +460,10 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 npm test          # = node --test (no dependencies to install)
 npm run check     # syntax check of the server and browser scripts
 ```
+
+When Chrome or Chromium is available, `npm test` checks the game layout at both screen sizes and four
+scales with controls shown and hidden. It also checks dark-theme speaker contrast. Set `CHROME_BIN` to
+the browser executable if needed. This test skips when the browser is unavailable.
 
 For the optional dual-screen regression check, make Playwright available to Node and install Chrome.
 Run `node scripts/check-thor.cjs` for a synthetic frame, or pass paths to private copies of your own GBA

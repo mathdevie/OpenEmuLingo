@@ -276,6 +276,7 @@
     setStatus(st.msg, st.err);
     $("ptranslate").disabled = !!s.busy;
     $("pretry").hidden = !s.retryId || s.busy;
+    $("ptrystrong").hidden = !!s.retryCheck;
     renderCurrent();
     renderHistory();
     renderVocab();
@@ -351,7 +352,7 @@
       card: (r, speaker) => card(r, speaker, e) });
     if (e.canCheck) {
       const check = el("button", "btn sm recheck", t("checkAgain"));
-      check.disabled = state.busy;
+      check.disabled = state.busy || state.checking;
       check.addEventListener("click", () => command("check", { entryAt: e.at }));
       out.append(check);
     }

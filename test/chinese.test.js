@@ -224,3 +224,25 @@ test("uppercase tone marks and rhotic endings keep pinyin and Zhuyin aligned", (
   assert.equal(C.toZhuyin("hua1r nar3 er2"), "ㄏㄨㄚㄦ ㄋㄚㄦˇ ㄦˊ");
   assert.equal(C.completeReading({ w: "哪儿", r: "Nǎr", n: "na3" }).n, "nar3");
 });
+
+test("L5 particle correction respects lexical glosses and safely attached particles", () => {
+  const words = [
+    { w: "は", r: "ha", g: "tooth" }, { w: "は", r: "ha", pos: "noun" },
+    { w: "は", r: "ha", pos: "particle" }, { w: "ぼくは", r: "bokuha", g: "I" },
+    { w: "には", r: "niha" }, { w: "学校へ", r: "gakkōhe", g: "school + directional particle" },
+    { w: "木の葉", r: "konoha" }, { w: "はは", r: "haha", g: "mother" },
+    { w: "こんにちは", r: "konnichiha", g: "hello" },
+  ];
+  const data = normalize(JSON.stringify({ detectedLanguage: "Japanese", regions: [{ original: "例", words }] }));
+  assert.deepEqual(data.regions[0].words.map((w) => C.particleReading(w)),
+    ["ha", "ha", "wa", "bokuwa", "niwa", "gakkōe", "konoha", "haha", "konnichiha"]);
+});
+
+test("L9 adjacent accented vowels split before ér and preserve erhua", () => {
+  for (const r of ["nǚér", "nǚ'ér", "NǙÉR"]) {
+    const word = C.completeReading({ w: "女儿", r });
+    assert.equal(word.n, "nü3 er2");
+    assert.equal(C.toZhuyin(word.n), "ㄋㄩˇ ㄦˊ");
+  }
+  assert.equal(C.markedToNumbered("huār"), "huar1");
+});
