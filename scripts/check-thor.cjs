@@ -52,6 +52,159 @@ async function page(browser, width, scale) {
   return p;
 }
 
+// With the panel connected the buttons leave after a few seconds. A tap brings them back.
+async function bar(p) {
+  await p.tap("#screen");
+  await p.waitForSelector(".bar");
+}
+// Press buttons of the virtual pad, one after the other.
+const PAD = { A: 1, B: 0, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, L3: 10, R3: 11 };
+async function press(p, ...names) {
+  for (const name of names) await p.evaluate((i) => {
+    window.held = i; gpad.poll();
+    window.held = -1; gpad.poll();
+  }, PAD[name]);
+}
+// Every control of the open page can be reached with the D-pad alone.
+async function reachable(p, root, label) {
+  const missing = await p.evaluate((root) => {
+    const box = document.querySelector(root);
+    const nav = Lingo.padFocus(() => [box]);
+    const all = [...box.querySelectorAll("button, select, input:not([type=file]), summary, a[href], label.btn")].filter((n) => !n.disabled && n.checkVisibility());
+    all.forEach((n, i) => { n.dataset.stop = i; });
+    const seen = new Set([0]), todo = [0];
+    while (todo.length) {
+      const from = todo.pop();
+      for (const key of ["UP", "DOWN", "LEFT", "RIGHT"]) {
+        nav.start(`[data-stop="${from}"]`);
+        nav.key(key);
+        const to = Number(document.querySelector(".padfocus").dataset.stop);
+        if (!seen.has(to)) { seen.add(to); todo.push(to); }
+      }
+    }
+    nav.clear();
+    return all.filter((n, i) => !seen.has(i)).map((n) => n.id || n.textContent);
+  }, root);
+  assert.deepEqual(missing, [], label + ": reachable with the D-pad");
+}
+
+// F7. Before a game: one button and the two languages, also for a gamepad.
+async function firstStart(p) {
+  const shown = await p.evaluate(() => [...document.querySelectorAll("button, select, summary, a, label.btn, .dpad")]
+    .filter((n) => n.checkVisibility()).map((n) => n.id || n.htmlFor));
+  assert.deepEqual(shown, ["rom", "src", "dst"]);
+  assert.ok(await p.evaluate(() => document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth));
+  await reachable(p, "#empty", "First start");
+}
+
+// Settings stored by an older version keep their meaning. Only the old default of the word meanings changes, once.
+async function oldSettings(p, base) {
+  await p.goto(base);
+  for (const [learn, originalFirst, mode] of [[true, false, "readings"], [false, false, "translation"], [true, true, "first"], [false, true, "first"]]) {
+    await p.evaluate((old) => localStorage.setItem("gbat-prefs", JSON.stringify(old)),
+      { learn, originalFirst, gloss: true, waitText: false, context: true, keys: false, theme: "light", speed: 2, text: 1.25, zh: "zhuyin", dst: "French", voiceDefault: 2, voice: false, layoutVersion: 1 });
+    await p.reload();
+    await p.waitForFunction(() => pairCode && gba.mmu.bios && serverCfg);
+    assert.deepEqual(await p.evaluate(() => [showMode(), prefs.learn, prefs.originalFirst, prefs.gloss, prefs.waitText, prefs.context, prefs.keys, prefs.theme, prefs.speed, prefs.text, prefs.zh, prefs.dst, prefs.voice]),
+      [mode, learn, originalFirst, false, false, true, false, "light", 2, 1.25, "zhuyin", "French", false]);
+  }
+  await p.evaluate(() => setPref("gloss", true));
+  await p.reload();
+  assert.equal(await p.evaluate(() => prefs.gloss), true, "a new choice stays");
+  await p.evaluate(() => localStorage.clear());
+}
+
+// Without a second screen the gamepad opens the words beside or below the game.
+async function wordsBeside(p) {
+  await press(p, "R3");
+  assert.ok(await p.evaluate(() => padWords && document.querySelector(".padfocus")?.matches("#out .w")));
+  await press(p, "A");
+  await p.waitForSelector("#wordpanel .wp-ex");
+  await reachable(p, "aside", "Side panel");
+  await press(p, "B");
+  assert.ok(await p.evaluate(() => !padWords && !document.querySelector(".padfocus") && !scrollY));
+  await p.evaluate(() => closeWord());
+}
+
+// F6. Only the game, as large as the screen allows. A tap brings the buttons back.
+async function hiddenBar(p) {
+  await p.waitForSelector("main.nobar");
+  await p.waitForSelector(".bar", { state: "hidden" });
+  await p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const [height, best, top, bottom] = await p.evaluate(() => {
+    const r = document.querySelector("#screen").getBoundingClientRect();
+    return [r.height, Math.min(innerHeight, innerWidth / 1.5), r.top, innerHeight - r.bottom];
+  });
+  assert.ok(Math.abs(height - best) < 1.5, "the game uses the free height: " + [height, best]);
+  assert.ok(Math.abs(top - bottom) < 1.5 && top > -1, "the game is in the middle");
+  await bar(p);
+  await fit(p);
+}
+
+// F5, F6. The menu and the words of the second screen, with nothing but a gamepad.
+async function gamepadOnly(main, panel) {
+  const marked = (p) => p.evaluate(() => { const n = document.querySelector(".padfocus"); return n && (n.dataset.toggle || n.dataset.val || n.id || n.className); });
+  await main.waitForSelector("main.nobar");
+  await press(main, "L3");
+  await main.waitForSelector("#menu");
+  assert.equal(await marked(main), "readings");
+  await press(main, "RIGHT", "A");
+  assert.equal(await main.evaluate(() => prefs.originalFirst), true);
+  await press(main, "LEFT", "LEFT", "A");
+  assert.deepEqual(await main.evaluate(() => [prefs.originalFirst, prefs.learn]), [false, false]);
+  // Translation: the readings leave the line, its words stay.
+  await panel.waitForFunction(() => document.querySelector("#pout .w") && !document.querySelector("#pout .rd"));
+  await press(main, "RIGHT", "A");
+  await panel.waitForSelector("#pout .rd");
+  await press(main, "DOWN");
+  assert.equal(await marked(main), "voice");
+  await press(main, "A", "A");
+  await reachable(main, "#menu", "Menu");
+  for (let i = 0; i < 9 && await marked(main) !== "morebtn"; i++) await press(main, "DOWN");
+  await press(main, "A");
+  await main.waitForSelector("#menumore");
+  assert.equal(await marked(main), "waitText");
+  await reachable(main, "#menu", "More");
+  await main.evaluate(() => document.querySelectorAll("#menumore details").forEach((d) => { d.open = true; }));
+  await reachable(main, "#menu", "More, all open");
+  await main.evaluate(() => document.querySelectorAll("#menumore details").forEach((d) => { d.open = false; }));
+  await press(main, "B");
+  assert.equal(await marked(main), "morebtn");
+  await press(main, "B");
+  await main.waitForSelector("#menu", { state: "hidden" });
+  assert.ok(await main.isVisible(".bar"), "the menu brings the bar back");
+
+  await press(main, "R3");
+  await panel.waitForSelector("#pout .w.padfocus");
+  await press(main, "A");
+  await panel.waitForSelector("#pword .wp-ex");
+  assert.ok(await panel.locator("#pout .w.padfocus").count(), "the mark survives the new card");
+  const saved = await main.evaluate(() => vocab.length);
+  await panel.waitForFunction(() => document.querySelector("#pword .save"));
+  for (let i = 0; i < 4 && !/save/.test(await marked(panel)); i++) {
+    const seen = await marked(panel);
+    await press(main, i ? "RIGHT" : "DOWN");
+    await panel.waitForFunction((old) => { const n = document.querySelector(".padfocus"); return n && (n.id || n.className) !== old; }, seen).catch(() => {});
+  }
+  assert.match(await marked(panel), /save/);
+  const label = await panel.textContent("#pword .save");
+  await press(main, "A");
+  await main.waitForFunction((n) => vocab.length !== n, saved);
+  await panel.waitForFunction((old) => document.querySelector("#pword .save").textContent !== old, label);
+  await press(main, "A");
+  await main.waitForFunction((n) => vocab.length === n, saved);
+  assert.equal(await main.evaluate(() => gba.keypad.currentDown), await main.evaluate(() => { gpad.releaseAll(); return gba.keypad.currentDown; }));
+  await press(main, "B");
+  await panel.waitForSelector(".padfocus", { state: "detached" });
+  await reachable(panel, "body", "Panel");
+  await panel.click("#pword button[title=Close]");
+  await panel.click("#settingsbtn");
+  await panel.click("#psettings summary");
+  await reachable(panel, "#psettings", "Panel settings");
+  await panel.click("#psettings summary");
+  await panel.click("#psetclose");
+}
+
 async function fit(p) {
   await p.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.ok(await p.evaluate(() => {
@@ -66,6 +219,7 @@ async function load(p, rom) {
   if (!rom) {
     await p.evaluate(() => {
       gba.hasRom = () => true;
+      applyPrefs();
       frameCanvas.getContext("2d").fillRect(20, 20, 100, 40);
     });
     return;
@@ -102,7 +256,12 @@ async function card(p, root, word) {
   await p.locator(word).first().click();
   await p.waitForSelector(root + " .wp-ex");
   const save = p.locator(root + " .save");
-  await p.locator(root).evaluate((panel) => { panel.scrollTop = panel.scrollHeight; });
+  // F3. One example, and the others after a tap.
+  assert.equal(await p.locator(root + " .wp-ex").count(), 1);
+  if (await p.locator(root + " .more").count()) {
+    await p.click(root + " .more");
+    assert.equal(await p.locator(root + " .wp-ex").count(), 2);
+  }
   assert.ok(await save.evaluate((button) => {
     const rect = button.getBoundingClientRect();
     return rect.top >= 0 && rect.bottom <= innerHeight &&
@@ -133,6 +292,7 @@ async function billing(p, prefix) {
   await p.locator(prefix ? "#pword .ico" : "#wordpanel .ico").first().click();
   await dismiss();
   assert.ok(await p.evaluate(() => window.fallback));
+  if (prefix) await p.locator("#pword .ico").last().click(); // the tabs wait until the word closes
   await p.click(prefix ? "[aria-controls=paskbox]" : "#askbox summary");
   const input = "#" + prefix + "askinput";
   await p.fill(input, "Why?");
@@ -145,10 +305,11 @@ async function study(main, panel, rom) {
   studying = true;
   requests.length = 0;
   await main.click("#menubtn");
+  await main.click("#morebtn");
   await main.click('[data-toggle="context"]');
   await main.click("#resume");
   await panel.click("#settingsbtn");
-  await panel.click('#pfirstmode [data-val="true"]');
+  await panel.click('#pshow [data-val="first"]');
   await panel.click("#psetclose");
   await main.waitForFunction(() => prefs.originalFirst);
   await main.selectOption("#dst", "Spanish"); // not in the cache yet
@@ -259,14 +420,17 @@ async function study(main, panel, rom) {
 // Synthetic frames with controlled responses exercise review races on both screens.
 async function reviewChecks(main, panel) {
   await main.click("#menubtn");
+  await main.click("#morebtn");
   // The same value as the automatic one gives control back to Automatic.
   await main.click('[data-toggle="touch"]');
   assert.equal(await main.evaluate(() => prefs.touch), null);
+  await main.click("#menuback");
   await main.click("#sect-screen summary");
   await main.click('[data-pref="side"] [data-val="null"]');
   await main.click("#resume");
   await main.waitForSelector("#pad", { state: "hidden" });
   await main.waitForSelector("aside", { state: "hidden" });
+  await bar(main);
   await main.click("#sidebtn");
   await main.evaluate(() => {
     setPref("context", false);
@@ -305,7 +469,7 @@ async function reviewChecks(main, panel) {
   await panel.waitForSelector("#pword .wp-ex");
 
   // L2. Both the help retry and the panel retry must re-use the checked frame.
-  await panel.click("#pout .recheck");
+  await panel.dispatchEvent("#pout .recheck", "click"); // the open word card hides it
   await main.waitForSelector("#help");
   assert.equal(await main.textContent("#helptitle"), "test-large is not installed.");
   assert.match(await main.textContent("#helpsteps"), /ollama pull test-large/);
@@ -465,9 +629,14 @@ async function readability(main, panel) {
     const item = fixtures.flatMap(([, words]) => words).find((w) => w.w === word);
     const meaning = word === "小路" ? "A narrow path next to the lighthouse. ".repeat(7) : item.g;
     return route.fulfill({ json: { word, reading: item.r, meaning, examples: [
-      { text: "An example. ".repeat(24), translation: "A translation. ".repeat(18) },
+      { text: "An example of this word in a line.", reading: "a reading of this line", translation: "The translation of this line." },
+      { text: "Another example.", translation: "Another translation." },
     ] } });
   });
+  await panel.click("#settingsbtn");
+  await panel.click("#psettings summary");
+  await panel.click('[data-pswitch="gloss"]'); // off by default (F1): this part measures the fullest card
+  await panel.click("#psetclose");
   const sizes = '[data-ppref="text"] button';
   for (const [index, size] of [1, 1.25, 1.5].entries()) {
     await panel.click("#settingsbtn");
@@ -502,14 +671,19 @@ async function readability(main, panel) {
           if (font(".wt") < 33 * size || font(".rd") < 23 * size || font(".g") < 17 * size ||
               font(".rd") <= font("#pout .t") || font(".rd") >= font(".wt")) throw Error("Reading size");
           if (document.documentElement.scrollWidth > innerWidth ||
-              [...document.querySelectorAll("#pout .w")].some((w) => w.scrollWidth > w.clientWidth + 1))
+              [...document.querySelectorAll("#pout .w")].some((w) => w.scrollWidth > w.clientWidth + 1 && !w.matches(".marked")) ||
+              [...document.querySelectorAll("#pout .separator, #pout .wt, #pout .rd")].some((n) => n.getBoundingClientRect().right > rect("#pout .region").right))
             throw Error("Horizontal overflow");
           if (count > 1 && rect("#pout .o").height <= 2 * rect("#pout .w").height) throw Error("Missing wraps");
+          // F4. A mark touches the characters and moves the next word by less than half a character.
           for (const mark of document.querySelectorAll("#pout .separator")) {
-            const word = mark.previousElementSibling?.querySelector(".wt")?.getBoundingClientRect();
-            const r = mark.getBoundingClientRect();
-            if (!word || r.top > word.bottom || r.bottom < word.top) throw Error("Detached punctuation");
+            const face = mark.previousElementSibling, word = face?.getBoundingClientRect(), r = mark.getBoundingClientRect();
+            if (!word || Math.abs(r.left - word.right) > 1 || r.top > word.bottom || r.bottom < word.top) throw Error("Detached punctuation");
+            if (r.width > .55 * parseFloat(getComputedStyle(face).fontSize)) throw Error("Wide punctuation " + r.width);
           }
+          // F2. Only the reading has a color.
+          const color = getComputedStyle(get("#pout .region")).color;
+          if ([...document.querySelectorAll("#pout .wt")].some((n) => n.children.length || getComputedStyle(n).color !== color)) throw Error("Colored characters");
         }, { size, count });
         const tokens = panel.locator("#pout .w");
         for (const i of count === 1 ? [0] : [0, words.length * count - 1]) {
@@ -533,6 +707,13 @@ async function readability(main, panel) {
                 throw Error("Off screen or obscured: " + s);
             }
           });
+          // F3. The whole card and the whole translation are in view, one below the other.
+          if (size === 1 && count === 1) await panel.evaluate(() => {
+            const all = (s) => { const r = document.querySelector(s).getBoundingClientRect();
+              if (r.top < document.querySelector(".ph").getBoundingClientRect().bottom || r.bottom > innerHeight) throw Error("Cut: " + s + [r.top, r.bottom, innerHeight]); return r; };
+            if (all("#pout .t").bottom > all("#pword").top) throw Error("The word card covers the translation");
+            if ([...document.querySelectorAll("#pword, #pword *")].some((n) => n.scrollHeight > n.clientHeight + 2 && getComputedStyle(n).overflowY !== "visible")) throw Error("Cut text");
+          });
         }
         await panel.locator("#pword .ico").last().click();
       }
@@ -542,6 +723,7 @@ async function readability(main, panel) {
 
 // The menu covers the screen, scrolls to its end, and shows the languages and the status.
 async function menu(p) {
+  await bar(p);
   await p.click("#menubtn");
   const inside = (selector) => p.evaluate((s) => {
     const r = document.querySelector(s).getBoundingClientRect();
@@ -553,9 +735,10 @@ async function menu(p) {
   assert.deepEqual(await p.evaluate(() => { const r = $("menu").getBoundingClientRect(); return [r.x, r.y, r.width >= innerWidth - 1, r.height]; }),
     [0, 0, true, await p.evaluate(() => innerHeight)]);
   for (const s of ["#resume", "#src", "#dst", "#status"]) assert.ok(await inside(s), s + " is visible in the menu");
+  await p.click("#morebtn");
   assert.ok(await p.isHidden("#roicustom"));
-  await p.locator("#menu > :last-child").scrollIntoViewIfNeeded();
-  for (const s of ["#menu > :last-child", "#resume", "#status"]) assert.ok(await inside(s), s + " after scrolling");
+  await p.locator("#menumore > :last-child").scrollIntoViewIfNeeded();
+  for (const s of ["#menumore > :last-child", "#menuback", "#resume", "#status"]) assert.ok(await inside(s), s + " after scrolling");
   assert.ok(await p.evaluate(() => $("menu").scrollWidth <= $("menu").clientWidth && !$("menu").parentElement.closest("[hidden]")));
   await p.click("#resume");
   await p.waitForSelector("#menu", { state: "hidden" });
@@ -565,8 +748,11 @@ async function scenario(browser, base, width, scale, rom) {
   const main = await page(browser, width, scale);
   const panel = await page(browser, width === 1920 ? 1240 : 1920, scale);
   try {
+    await oldSettings(panel, base);
     await main.goto(base);
     await main.waitForFunction(() => pairCode && gba.mmu.bios && serverCfg);
+    await firstStart(main);
+    await load(main, rom);
     await main.waitForSelector("#pad");
     assert.equal(await main.evaluate(() => prefs.roiPreset), "full");
     await fit(main);
@@ -579,9 +765,15 @@ async function scenario(browser, base, width, scale, rom) {
     await main.waitForSelector("#pad", { state: "hidden" });
     await panel.goto(base + "/panel?code=" + await main.evaluate(() => pairCode));
     await main.waitForSelector("main.noside");
-    await fit(main);
+    await hiddenBar(main);
+    // With touch controls the bar leaves too, and playing does not bring it back.
+    await main.evaluate(() => setPref("touch", true));
+    await main.waitForSelector("main.nobar");
+    await main.tap('.pbtn[data-k="A"]');
+    assert.ok(await main.isHidden(".bar") && await main.isVisible("#pad"));
+    assert.ok(await main.evaluate(() => document.querySelector("#pad").getBoundingClientRect().bottom <= innerHeight));
+    await main.evaluate(() => setPref("touch", null));
     await menu(main);
-    await load(main, rom);
     await fit(main);
     requests.length = 0;
     await panel.click("#ptranslate");
@@ -596,12 +788,16 @@ async function scenario(browser, base, width, scale, rom) {
     assert.ok(await main.evaluate(() => vocab[0].example === "空へ！" && vocab[0].reading === "そら" && vocab[0].exampleReading.replace(/\s/g, "") === "そらへ" &&
       vocab[0].audioText === vocab[0].example && vocab[0].screenshot === entries[cur].thumb));
     await panel.waitForSelector("#pvocab .vex .ico", { state: "attached" });
+    await gamepadOnly(main, panel);
+    await bar(main);
     await main.click("#sidebtn");
     await main.click("#menubtn");
+    await main.click("#morebtn");
     await main.click('[data-toggle="touch"]');
     await main.click("#resume");
     await main.waitForSelector("#pad");
     await main.waitForSelector("aside");
+    await wordsBeside(main);
     await card(main, "#wordpanel", "#out .w");
     await main.waitForFunction(() => !vocab.length);
     // Keep an identical line in just one history slot on an ordinary recapture, too.

@@ -216,14 +216,17 @@ test("Lingo.voiceLang recognizes ISO language codes as well as full language nam
   assert.equal(Lingo.voiceLang("ko"), "ko-KR");
 });
 
-test("reading lines preserve punctuation, color the 儿 suffix and respect Japanese word boundaries", () => {
+test("reading lines keep punctuation beside its word and respect Japanese word boundaries", () => {
   const Lingo = loadLingo();
   const text = (node) => node.children?.length ? node.children.map(text) : node.textContent;
-  const row = { children: [], append(...nodes) { this.children.push(...nodes.map(text)); } };
-  Lingo.appendWords(row, "「花儿，哪儿？」", [{ w: "花儿" }, { w: "哪儿" }], (w) => ({ textContent: w.w }));
-  assert.deepEqual(row.children, ["「", ["花儿", "，"], ["哪儿", "？」"]], "a closing mark stays with its word");
-  assert.deepEqual(Lingo.toneText("一点儿", "yi4 dianr3").children.map((node) => node.className), ["t4", "t3", "t3"]);
-  assert.deepEqual(Lingo.toneText("女儿", "nü3 er2").children.map((node) => node.className), ["t3", "t2"]);
+  const line = (original, ...words) => {
+    const row = { children: [], append(...nodes) { this.children.push(...nodes.map(text)); } };
+    Lingo.appendWords(row, original, words.map((w) => ({ w })), (w, { open, close }) => ({ textContent: open + "[" + w.w + "]" + close }));
+    return row.children;
+  };
+  assert.deepEqual(line("「花儿，哪儿？」", "花儿", "哪儿"), ["「[花儿]，", "[哪儿]？」"], "marks touch their word");
+  assert.deepEqual(line("走。「来……！」", "走", "来"), ["[走]。", "「[来]……！」"]);
+  assert.deepEqual(line("A 100 B", "A", "B"), ["[A]", "100", "[B]"], "text without a word keeps its place");
   assert.equal(Lingo.readingFor({ w: "哪儿", n: "nar3" }, { zh: "zhuyin" }), "ㄋㄚㄦˇ");
   assert.equal(Lingo.readingFor({ w: "は", r: "ha" }, { ja: "romaji" }), "wa");
   assert.equal(Lingo.readingFor({ w: "はな", r: "hana" }, { ja: "romaji" }), "hana");
@@ -343,4 +346,26 @@ test("E3 examples and dictionary forms follow the reading settings", () => {
   assert.equal(Lingo.baseForm({ w: "出た" }, detail, { ja: "furigana" }, "from {form}"), "from 出る（でる）");
   assert.equal(Lingo.baseForm({ w: "出た", b: "出る" }, {}, { ja: "romaji" }, "from {form}"), "from 出る");
   assert.equal(Lingo.baseForm({ w: "出る" }, detail, {}, "from {form}"), "");
+});
+
+test("F2 tone colors are on the reading only, and F1 a word has no meaning unless it is asked for", () => {
+  const Lingo = loadLingo();
+  const all = (node) => [node, ...(node.children || []).flatMap(all)];
+  const word = { w: "小路", r: "xiǎo lù", n: "xiao3 lu4", g: "path" };
+  const show = (options) => all(Lingo.wordButton(word, { aids: { zh: "pinyin" }, close: "。", ...options })).filter((n) => n.className);
+  const classes = (nodes) => nodes.map((n) => n.className);
+  assert.deepEqual(classes(show({ layout: "stack" })), ["w zh marked", "rd", "t3", "t4", "wl", "wt", "separator"]);
+  assert.equal(show({}).find((n) => n.className === "wt").textContent, "小路");
+  assert.ok(classes(show({ gloss: true })).includes("g"));
+});
+
+test("F3 a word card shows one example, and the rest after a tap", () => {
+  const Lingo = loadLingo();
+  const body = Lingo.el("div");
+  Lingo.wordMore(body, { examples: [{ text: "one" }, { text: "two" }], otherMeanings: "trail", note: "tip" },
+    { t: (key) => key, row: (ex) => Lingo.el("p", "wp-ex", ex.text) });
+  assert.deepEqual(body.children.map((n) => n.textContent), ["one", "more"]);
+  const single = Lingo.el("div");
+  Lingo.wordMore(single, { examples: [{ text: "one" }] }, { t: (key) => key, row: (ex) => Lingo.el("p", "", ex.text) });
+  assert.deepEqual(single.children.map((n) => n.textContent), ["one"]);
 });

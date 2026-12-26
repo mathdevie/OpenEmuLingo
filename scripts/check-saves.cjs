@@ -98,6 +98,7 @@ const key = "com.endrift.gbajs.TEST";
     assert.equal(await stored(p, ownKey(B)), 4);
     // Start over asks and keeps the save of the game.
     await p.click("#menubtn");
+    await p.click("#morebtn");
     const before = await p.evaluate(() => session);
     await p.click("#restart");
     await answer(p, "Cancel");
@@ -150,6 +151,7 @@ const key = "com.endrift.gbajs.TEST";
     await write(p, 11);
     await p.evaluate(async () => { await saveManual(); toggleVocab({ term: "川", meaning: "river", reading: "かわ" }); });
     await p.click("#menubtn");
+    await p.click("#morebtn");
     await p.click("#sect-backup summary");
     const [download] = await Promise.all([p.waitForEvent("download"), p.click("#backupexport")]);
     const old = path.join(dir, "backup.json");

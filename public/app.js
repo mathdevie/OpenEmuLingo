@@ -16,13 +16,13 @@ const I18N = {
   en: {
     originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning",
     pageOnly: "This page only", waitText: "Wait for text", context: "Use previous lines",
-    settling: "Waiting for text. Tap again to capture now.", hold2x: "hold: 2×", empty1: "Load a game", hide: "Hide",
+    settling: "Waiting for text. Tap again to capture now.", hold2x: "hold: 2×", hide: "Hide",
     saveTitle: "Save state", loadTitle: "Load state", save: "Save", load: "Load", translate: "Translate",
-    space: "Space", sound: "Sound", menu: "Menu", resume: "Resume", learn: "Learning mode", gloss: "Word meanings",
-    voice: "Auto voice", automatic: "Automatic", keys: "Keyboard help", touchPad: "Touch controls",
-    fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Speed", textSize: "Text size", normal: "Normal",
-    theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", uiLang: "Language", game: "Game",
-    saveState: "Save state", loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load game",
+    space: "Space", sound: "Sound", menu: "Menu", resume: "Resume", translation: "Translation", gloss: "Word meanings",
+    voice: "Voice", automatic: "Automatic", keys: "Keyboard help", touchPad: "Touch controls",
+    fullscreen: "Fullscreen", off: "Off", speed: "Speed", textSize: "Text size", normal: "Normal",
+    theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", uiLang: "Language", more: "More", back: "Back", note: "Note",
+    saveState: "Save state", loadState: "Load state", startOver: "Start over", firstGame: "Load a game", loadRom: "Load game",
     loadSav: "Load .sav", downloadSav: "Download .sav", from: "From", to: "To", oldest: "Oldest", newest: "Newest",
     deleteAll: "Delete all", confirmDeleteAll: "Delete all {n} lines?",
     helpServerTitle: "No connection to the server", helpOllamaTitle: "Ollama is not running",
@@ -48,7 +48,7 @@ const I18N = {
     secondScreenHint: "Open this address on the other screen:", pairCode: "Code", newCode: "New code",
     openPanelHere: "Open in a new tab", panelOn: "connected", serverOffline: "offline", gamepad: "Gamepad",
     gpLayout: "Layout", hkTranslate: "Translate", hkReplay: "Voice", hkNone: "None",
-    gpHint: "Press a button to connect.", gpDisconnected: "Gamepad disconnected.",
+    gpHint: "Press a button to connect.", gpKeys: "Menu: {menu}. Words: {words}.", gpWords: "B: back to the game.", gpDisconnected: "Gamepad disconnected.",
     aiVoice: "AI & voice", engine: "Translate with", geminiKey: "Gemini key", saveKey: "Save", forgetKey: "Forget",
     rememberKey: "Remember on this device", keyEnv: "set on the server", keyUi: "set", keyNone: "not set",
     keySaved: "Key saved.", keyForgot: "Key removed.", geminiModel: "Gemini model", geminiTtsModel: "Voice model",
@@ -58,8 +58,8 @@ const I18N = {
     chineseAid: "Chinese", toneColors: "Tone colors", japaneseAid: "Japanese", askTutor: "Tutor",
     askPlaceholder: "Ask about this line", ask: "Ask", thinking: "Thinking…", helpGeminiTitle: "Gemini key needed",
     stepGeminiKey: "Get a key.", stepGeminiKeyBtn: "Open AI Studio",
-    stepGeminiPaste: "Paste it in Menu → AI & voice, or run:",
-    stepGeminiOllama: "Or choose Ollama in Menu → AI & voice.", helpBillingTitle: "Gemini credit is used up",
+    stepGeminiPaste: "Paste it in Menu → More → AI & voice, or run:",
+    stepGeminiOllama: "Or choose Ollama in Menu → More → AI & voice.", helpBillingTitle: "Gemini credit is used up",
     stepBillingOpen: "Add credit in Google AI Studio.", stepBillingBtn: "Open billing",
     lanHttpsHint: "Over http, the browser may block the gamepad. Moving to https starts with empty storage: export a backup first.",
     roiTitle: "Capture area", roiFull: "Full", roiBottom: "Bottom", roiTop: "Top", roiCustom: "Custom",
@@ -88,14 +88,13 @@ const I18N = {
   es: {
     originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado",
     pageOnly: "Solo esta página", waitText: "Esperar texto", context: "Usar líneas anteriores",
-    settling: "Esperando texto. Toca otra vez para capturar.", hold2x: "mantener: 2×", empty1: "Cargar juego",
-    hide: "Ocultar", saveTitle: "Guardar estado", loadTitle: "Cargar estado", save: "Guardar", load: "Cargar",
+    settling: "Esperando texto. Toca otra vez para capturar.", hold2x: "mantener: 2×", hide: "Ocultar", saveTitle: "Guardar estado", loadTitle: "Cargar estado", save: "Guardar", load: "Cargar",
     translate: "Traducir", space: "Espacio", sound: "Sonido", menu: "Menú", resume: "Reanudar",
-    learn: "Modo aprendizaje", gloss: "Significados", voice: "Voz auto", automatic: "Automático",
-    keys: "Ayuda de teclado", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", on: "Sí", off: "No",
+    translation: "Traducción", gloss: "Significados", voice: "Voz", automatic: "Automático",
+    keys: "Ayuda de teclado", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", off: "No",
     speed: "Velocidad", textSize: "Tamaño de texto", normal: "Normal", theme: "Tema", auto: "Auto", light: "Claro",
-    dark: "Oscuro", uiLang: "Idioma", game: "Partida", saveState: "Guardar estado", loadState: "Cargar estado",
-    startOver: "Empezar de cero", files: "Archivos", loadRom: "Cargar juego", loadSav: "Cargar .sav",
+    dark: "Oscuro", uiLang: "Idioma", more: "Más", back: "Atrás", note: "Nota", saveState: "Guardar estado", loadState: "Cargar estado",
+    startOver: "Empezar de cero", firstGame: "Cargar un juego", loadRom: "Cargar juego", loadSav: "Cargar .sav",
     downloadSav: "Bajar .sav", from: "De", to: "A", oldest: "Más antigua", newest: "Más reciente",
     deleteAll: "Borrar todo", confirmDeleteAll: "¿Borrar las {n} líneas?",
     helpServerTitle: "Sin conexión con el servidor", helpOllamaTitle: "Ollama no está activo",
@@ -122,7 +121,7 @@ const I18N = {
     secondScreenHint: "Abre esta dirección en la otra pantalla:", pairCode: "Código", newCode: "Nuevo código",
     openPanelHere: "Abrir en otra pestaña", panelOn: "conectada", serverOffline: "sin conexión", gamepad: "Mando",
     gpLayout: "Distribución", hkTranslate: "Traducir", hkReplay: "Voz", hkNone: "Ninguno",
-    gpHint: "Pulsa un botón para conectar.", gpDisconnected: "Mando desconectado.",
+    gpHint: "Pulsa un botón para conectar.", gpKeys: "Menú: {menu}. Palabras: {words}.", gpWords: "B: volver al juego.", gpDisconnected: "Mando desconectado.",
     aiVoice: "IA y voz", engine: "Traducir con", geminiKey: "Clave de Gemini", saveKey: "Guardar",
     forgetKey: "Olvidar", rememberKey: "Recordar en este dispositivo", keyEnv: "puesta en el servidor",
     keyUi: "puesta", keyNone: "sin clave", keySaved: "Clave guardada.", keyForgot: "Clave borrada.",
@@ -133,8 +132,8 @@ const I18N = {
     chineseAid: "Chino", toneColors: "Colores de tono", japaneseAid: "Japonés", askTutor: "Tutor",
     askPlaceholder: "Pregunta sobre esta línea", ask: "Preguntar", thinking: "Pensando…",
     helpGeminiTitle: "Falta la clave de Gemini", stepGeminiKey: "Consigue una clave.",
-    stepGeminiKeyBtn: "Abrir AI Studio", stepGeminiPaste: "Pégala en Menú → IA y voz o ejecuta:",
-    stepGeminiOllama: "O elige Ollama en Menú → IA y voz.", helpBillingTitle: "Se agotó el crédito de Gemini",
+    stepGeminiKeyBtn: "Abrir AI Studio", stepGeminiPaste: "Pégala en Menú → Más → IA y voz o ejecuta:",
+    stepGeminiOllama: "O elige Ollama en Menú → Más → IA y voz.", helpBillingTitle: "Se agotó el crédito de Gemini",
     stepBillingOpen: "Añade crédito en Google AI Studio.", stepBillingBtn: "Abrir facturación",
     lanHttpsHint: "Con http, el navegador puede bloquear el mando. Al pasar a https el almacenamiento empieza vacío: exporta antes una copia.",
     roiTitle: "Zona de captura", roiFull: "Completa", roiBottom: "Abajo", roiTop: "Arriba", roiCustom: "Propia",
@@ -263,11 +262,12 @@ function unlockAudio() {
 ["pointerdown", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, unlockAudio));
 
 // Measure the actual controls, including wrapped toolbars at high device scale.
+const mainBox = document.querySelector("main");
 const controls = [$("keybar"), $("pad"), document.querySelector(".bar")];
 function fitScreen() {
   const height = controls.reduce((sum, node) => node.offsetHeight
     ? sum + node.offsetHeight + parseFloat(getComputedStyle(node).marginTop) : sum, 0);
-  const padding = parseFloat(getComputedStyle(document.querySelector("main")).paddingTop);
+  const padding = parseFloat(getComputedStyle(mainBox).paddingTop);
   document.documentElement.style.setProperty("--controls", Math.ceil(height + 2 * padding) + "px");
 }
 const controlObserver = new ResizeObserver(fitScreen);
@@ -276,7 +276,7 @@ window.addEventListener("resize", fitScreen);
 
 // ---------- Preferencias + menú ----------
 const DEFAULTS = {
-  ui: "en", src: "auto", dst: null, sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto",
+  ui: "en", src: "auto", dst: null, sound: true, voice: true, learn: true, gloss: false, keys: true, touch: null, speed: 1, text: 1, theme: "auto",
   side: null, waitText: true, context: false, originalFirst: false, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
   roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
   acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic",
@@ -291,6 +291,12 @@ if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
 prefs.voiceDefault = 2;
 // "Chinese" became two languages: Simplified and Traditional.
 for (const k of ["src", "dst"]) if (prefs[k] === "Chinese") prefs[k] = "Chinese (Simplified)";
+// One choice in the menu, two stored settings: older settings and backups keep their meaning.
+const SHOW = { translation: { learn: false, originalFirst: false }, readings: { learn: true, originalFirst: false }, first: { originalFirst: true } };
+const showMode = () => (prefs.originalFirst ? "first" : prefs.learn ? "readings" : "translation");
+function setShow(mode) {
+  for (const [k, v] of Object.entries(SHOW[mode] || {})) if (prefs[k] !== v) setPref(k, v);
+}
 const savePrefs = () => {
   try { localStorage.setItem("gbat-prefs", JSON.stringify(prefs)); }
   catch { setStatus(t("storageFull"), true); }
@@ -316,11 +322,14 @@ function togglePref(key) {
   const next = !visiblePref(key);
   setPref(key, automatic(key) === next ? null : next);
 }
+const hasGame = () => !!(gba && gba.hasRom());
 function applyPrefs() {
   const root = document.documentElement;
   if (prefs.theme === "auto") delete root.dataset.theme; else root.dataset.theme = prefs.theme;
   root.style.setProperty("--ts", prefs.text);
-  document.querySelector("main").classList.toggle("noside", !visiblePref("side"));
+  mainBox.classList.toggle("noside", !visiblePref("side"));
+  mainBox.classList.toggle("nogame", !hasGame()); // first start: a button and the languages
+  syncBar();
   placeShared();
   $("sidebtn").setAttribute("aria-pressed", String(!!visiblePref("side")));
   $("sidebtn").classList.toggle("on", !visiblePref("side"));
@@ -339,13 +348,10 @@ function applyPrefs() {
     if (a.baseResampleRatio === undefined) a.baseResampleRatio = a.resampleRatio;
     a.resampleRatio = a.baseResampleRatio * speedNow();
   }
-  document.querySelectorAll("[data-toggle]").forEach((tile) => {
-    const on = !!visiblePref(tile.dataset.toggle);
-    tile.classList.toggle("on", on);
-    tile.querySelector("small").textContent = on ? t("on") : t("off");
-  });
-  $("fs").querySelector("small").textContent = document.fullscreenElement ? t("on") : t("off");
-  $("fs").classList.toggle("on", !!document.fullscreenElement);
+  const turn = (item, on) => { item.classList.toggle("on", !!on); item.setAttribute("aria-checked", String(!!on)); };
+  document.querySelectorAll("[data-toggle]").forEach((item) => turn(item, visiblePref(item.dataset.toggle)));
+  turn($("fs"), document.fullscreenElement);
+  document.querySelectorAll("#showmode button").forEach((b) => b.classList.toggle("on", b.dataset.val === showMode()));
   document.querySelectorAll(".seg[data-pref]").forEach((seg) => {
     seg.querySelectorAll("button").forEach((b) =>
       b.classList.toggle("on", parseVal(b.dataset.val) === prefs[seg.dataset.pref]));
@@ -379,8 +385,8 @@ function setPref(k, v) {
     if (!busy) setStatus("");
   }
   applyPrefs();
-  if (k === "gloss" || k === "zh" || k === "ja" || k === "tones") renderEntry(); // cambian el aspecto de la tarjeta actual
-  if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay) });
+  if (["learn", "gloss", "zh", "ja", "tones"].includes(k)) renderEntry(); // cambian el aspecto de la tarjeta actual
+  if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay) }), renderGamepad();
   if (k === "roiPreset" || k === "roiCustom") renderRoi();
   publishState();
 }
@@ -392,6 +398,7 @@ document.querySelectorAll("[data-toggle]").forEach((tile) =>
   tile.addEventListener("click", () => togglePref(tile.dataset.toggle)));
 document.querySelectorAll(".seg[data-pref] button").forEach((b) =>
   b.addEventListener("click", () => setPref(b.parentElement.dataset.pref, parseVal(b.dataset.val))));
+document.querySelectorAll("#showmode button").forEach((b) => b.addEventListener("click", () => setShow(b.dataset.val)));
 $("soundbtn").addEventListener("click", () => setPref("sound", !prefs.sound));
 $("sidebtn").addEventListener("click", () => togglePref("side"));
 document.querySelectorAll("[data-pref-select]").forEach((s) => s.addEventListener("change", () => setPref(s.dataset.prefSelect, s.value)));
@@ -408,10 +415,31 @@ function placeShared() {
   const aside = document.querySelector("aside");
   const beside = !document.fullscreenElement && aside.offsetWidth > 0 && aside.offsetLeft >= $("screen").offsetWidth;
   const move = (id, place) => { if ($(id).parentElement !== $(place)) $(place).append($(id)); };
-  move("langs", menuOpen ? "menulangs" : "sidelangs");
+  move("langs", menuOpen ? "menulangs" : hasGame() ? "sidelangs" : "startlangs");
   move("notice", menuOpen ? "menunotice" : beside ? "sidenotice" : "gamenotice");
 }
 window.addEventListener("resize", () => placeShared());
+
+// With the second screen connected the game gets the whole screen. A tap or the menu brings the buttons back.
+const BAR_MS = 4000;
+let barTimer = 0;
+const canHideBar = () => panelCount > 0 && hasGame() && !visiblePref("side") && !menuOpen;
+function syncBar(show = false) {
+  const hide = canHideBar();
+  if (show || !hide) {
+    clearTimeout(barTimer);
+    barTimer = 0;
+    mainBox.classList.remove("nobar");
+  }
+  if (hide && !barTimer && !mainBox.classList.contains("nobar")) barTimer = setTimeout(() => {
+    barTimer = 0;
+    mainBox.classList.toggle("nobar", canHideBar());
+  }, BAR_MS);
+}
+window.addEventListener("pointerdown", (e) => {
+  padNav.clear(); // a finger needs no mark
+  if (!$("pad").contains(e.target)) syncBar(true);
+});
 
 // A short question with named buttons. Closing it without a button gives null.
 let asked = Promise.resolve();
@@ -425,8 +453,9 @@ function ask(text, actions) {
       b.addEventListener("click", () => { answer = value; box.close(); });
       return b;
     }));
-    box.addEventListener("close", () => { syncRun(); resolve(answer); }, { once: true });
-    if (typeof gpad !== "undefined") gpad.releaseAll();
+    box.addEventListener("close", () => { padNav.clear(); syncRun(); resolve(answer); }, { once: true });
+    gpad.releaseAll();
+    padNav.clear(); // the first button press only marks an answer
     box.showModal();
     syncRun(); // the game waits for the answer
   }));
@@ -520,7 +549,7 @@ let windowBlurred = false;
 function syncRun() {
   const { shouldRun, showFocusHint } = LingoPacer.lifecycleState({
     hasRom: Boolean(gba && romBuffer),
-    menuOpen: menuOpen || $("ask").open,
+    menuOpen: menuOpen || padWords || $("ask").open,
     visibilityState: document.visibilityState || (document.hidden ? "hidden" : "visible"),
     frozen: pageFrozen,
     blurred: windowBlurred,
@@ -550,13 +579,22 @@ document.addEventListener("resume", () => {
   syncRun();
   if (typeof resyncMain === "function") resyncMain();
 });
+function menuPage(more) {
+  $("menumain").hidden = more;
+  $("menumore").hidden = $("menuback").hidden = !more;
+  $("menutitle").textContent = more ? t("more") : romName.replace(/\.gba$/i, "") || t("menu");
+  $("menu").scrollTop = 0;
+}
+$("morebtn").addEventListener("click", () => menuPage(true));
+$("menuback").addEventListener("click", () => menuPage(false));
 function openMenu() {
+  leaveWords();
   menuOpen = true;
   if (typeof gpad !== "undefined") gpad.releaseAll();
   $("menu").hidden = false;
-  $("menu").scrollTop = 0;
-  $("menutitle").textContent = romName.replace(/\.gba$/i, "") || t("menu");
+  menuPage(false);
   placeShared();
+  syncBar();
   syncRun();
   refreshStateInfo();
   if (typeof renderRoi === "function") renderRoi();
@@ -564,7 +602,9 @@ function openMenu() {
 function closeMenu() {
   menuOpen = false;
   $("menu").hidden = true;
+  padNav.clear();
   placeShared();
+  syncBar(true);
   syncRun();
   if (typeof renderRoi === "function") renderRoi();
   canvas.focus();
@@ -575,7 +615,11 @@ document.addEventListener("visibilitychange", () => {
   syncRun();
   if (document.visibilityState === "visible" && typeof resyncMain === "function") resyncMain();
 });
-window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen && !$("ask").open) closeMenu(); });
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("ask").open || !$("help").hidden) return;
+  if (menuOpen) closeMenu();
+  else if (hasGame()) openMenu();
+});
 
 const when = (at) => (at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 $("rom").addEventListener("change", (e) => {
@@ -604,7 +648,7 @@ async function loadRom(file) {
     gba.storeSavedata();
   }
   unlockAudio();
-  $("empty").style.display = "none";
+  applyPrefs(); // the first start gives way to the game
   // La ROM siempre arranca desde cero: los save states se cargan solo a mano (Load / Ctrl+L).
   closeMenu(); // cierra el menú (si estaba abierto) y arranca vía syncRun()
 }
@@ -1227,9 +1271,7 @@ async function openWord(token, r, e, btn) {
     const meta = [item.reading, d.partOfSpeech, Lingo.baseForm(token, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
-    if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
-    for (const ex of d.examples) body.append(Lingo.exampleRow(ex, aids(), () => say(ex.text, lang), t("listen")));
-    if (d.note) body.append(el("div", "note", d.note));
+    Lingo.wordMore(body, d, { t, row: (ex) => Lingo.exampleRow(ex, aids(), () => say(ex.text, lang), t("listen")) });
     panel.scrollIntoView({ block: "nearest" });
   } catch (err) {
     if (id !== wordReq) return;
@@ -1250,8 +1292,8 @@ function card(r, speaker, e) {
   const o = el("div", "o");
   const words = (r.words || []).filter((w) => hasText(w.w)); // un icono suelto no es una palabra
   if (words.length) {
-    Lingo.appendWords(o, r.original, words, (w) =>
-      Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "classic", onClick: (_, btn) => openWord(w, r, e, btn) }));
+    Lingo.appendWords(o, r.original, words, (w, marks) =>
+      Lingo.wordButton(w, { ...marks, aids: shownAids(), gloss: prefs.gloss, layout: "classic", onClick: (_, btn) => openWord(w, r, e, btn) }));
   } else {
     o.textContent = stripSymbols(r.original);
   }
@@ -1263,13 +1305,15 @@ function card(r, speaker, e) {
     const back = e.src === "auto" ? e.data.detectedLanguage || "English" : e.src;
     const pseudoR = { original: r.translation, translation: r.original, words: tw };
     const pseudoE = { ...e, src: e.dst, dst: back, data: { detectedLanguage: e.dst } };
-    Lingo.appendWords(row, r.translation, tw, (w) =>
-      Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "stack", onClick: (_, btn) => openWord(w, pseudoR, pseudoE, btn) }));
+    Lingo.appendWords(row, r.translation, tw, (w, marks) =>
+      Lingo.wordButton(w, { ...marks, aids: shownAids(), gloss: prefs.gloss, layout: "stack", onClick: (_, btn) => openWord(w, pseudoR, pseudoE, btn) }));
     c.append(row, el("div", "t small", stripSymbols(r.translation)));
   } else {
     c.append(el("div", "t", stripSymbols(r.translation)));
   }
-  if (r.note) c.append(el("div", "note", r.note));
+  const foot = el("div", "foot");
+  if (r.note) foot.append(Lingo.noteBox(r.note, t("note")));
+  c.append(foot);
   return c;
 }
 
@@ -1309,13 +1353,13 @@ function renderEntry(keepWord = false) {
     });
   });
   if (captures.has(e)) {
-    const check = el("button", "recheck", t("checkAgain"));
+    const check = el("button", "quiet recheck", t("checkAgain"));
     check.disabled = busy || !!checking;
     check.addEventListener("click", () => checkEntry(e));
     row.append(check);
   }
   row.append(rep, del);
-  out.append(row);
+  ([...out.querySelectorAll(".foot")].pop() || out).append(row);
   publishState();
 }
 function addEntry(data, shot, { previous, snapshot, frame, check }) {
@@ -1567,7 +1611,8 @@ function showHelp(kind, model, billingUrl) {
     $("helptitle").textContent = pendingRetry?.options.check ? t("missingCheck", { model }) : t("helpModelTitle");
     steps.append(helpStep(t("stepPull"), pull));
   }
-  if (typeof gpad !== "undefined") gpad.releaseAll();
+  gpad.releaseAll();
+  padNav.clear();
   $("help").hidden = false;
   ($("helpretry").hidden ? $("helpclose") : $("helpretry")).focus();
 }
@@ -1609,14 +1654,58 @@ window.addEventListener("keydown", (e) => {
 
 // ---------- Ayudas de lectura (pinyin/zhuyin + colores de tono, furigana/romaji) ----------
 const aids = () => ({ zh: prefs.zh, ja: prefs.ja, tones: prefs.tones });
+// "Show: Translation" hides the readings of the line. A saved word still gets its reading.
+const shownAids = () => (showMode() === "translation" ? { zh: "off", ja: "off" } : aids());
 
 // ---------- Mando (AYN Thor, Xbox, 8BitDo...) ----------
 // gamepad.js lee la API Gamepad (mapeo estándar W3C) y avisa de cada cambio; aquí se pulsan/sueltan los bits
 // del registro de teclas del emulador, igual que hace el teclado, así que mando, teclado y táctil conviven.
 let gpStatus = { connected: false, name: "" };
+// While a menu, a question or the words are open, the D-pad moves between controls: A presses one, B goes back.
+let padWords = false;
+const padRoots = () => $("ask").open ? [$("ask")] : !$("help").hidden ? [$("help")] : menuOpen ? [$("menu")]
+  : !hasGame() ? [$("empty")] : [$("gamenotice"), document.querySelector("aside")];
+const padNav = Lingo.padFocus(padRoots);
+let padKeys = 0;
+let padSent = null; // the last button for the second screen
+const wordsOnPanel = () => panelCount > 0 && !visiblePref("side");
+function enterWords() {
+  if (!panelCount && !visiblePref("side")) return;
+  gpad.releaseAll();
+  padWords = true;
+  syncRun(); // the game waits
+  setStatus(t("gpWords"));
+  if (wordsOnPanel()) sendPad(""); else padNav.start("#out .w");
+}
+function leaveWords() {
+  if (!padWords) return;
+  padWords = false;
+  padNav.clear();
+  sendPad("");
+  window.scrollTo(0, 0);
+  syncRun();
+}
+function sendPad(key) {
+  padSent = padWords && wordsOnPanel() ? { n: tabId + ++padKeys, key } : null;
+  publishState(true);
+}
+function padPress(name) {
+  if (name === "B") {
+    if ($("ask").open) $("ask").close();
+    else if (!$("help").hidden) closeHelp();
+    else if (menuOpen && !$("menumore").hidden) { menuPage(false); padNav.start("#morebtn"); }
+    else if (menuOpen) closeMenu();
+    else leaveWords();
+  } else if (/^(A|UP|DOWN|LEFT|RIGHT)$/.test(name)) {
+    if (padWords && wordsOnPanel() && !$("ask").open && $("help").hidden) return sendPad(name);
+    const page = $("menumore").hidden;
+    padNav.key(name);
+    if (menuOpen && page !== $("menumore").hidden) padNav.start("#menumore .row");
+  }
+}
 function gpKey(name, down) {
   if (!gba || !(name in KEYBIT)) return;
-  if (down && (menuOpen || $("ask").open || !$("help").hidden)) return;
+  if (down && (menuOpen || padWords || !hasGame() || $("ask").open || !$("help").hidden)) return padPress(name);
   gba.keypad.setSourceBit("gamepad", KEYBIT[name], down);
 }
 const gpad = new LingoGamepad.GamepadManager({
@@ -1624,12 +1713,22 @@ const gpad = new LingoGamepad.GamepadManager({
   hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay),
   onKey: gpKey,
   onHotkey: (action) => {
-    if (!$("help").hidden || menuOpen || $("ask").open) return;
+    if (!$("help").hidden || $("ask").open || !hasGame()) return;
+    if (action === "menu") {
+      if (menuOpen) return closeMenu();
+      openMenu();
+      return padNav.start("#showmode .on");
+    }
+    if (menuOpen) return;
     claim = true;
     unlockAudio();
     if (action === "translate") doTranslate();
     else if (action === "replay") replayVoice();
-    else if (action === "reveal") reveal(entries[cur], stageFor(entries[cur]));
+    else if (action === "reveal") {
+      if (padWords) leaveWords();
+      else if (entries[cur] && stageFor(entries[cur]) < 2) reveal(entries[cur], stageFor(entries[cur]));
+      else enterWords();
+    }
   },
   onStatus: (s) => {
     gpStatus = s;
@@ -1640,7 +1739,8 @@ const gpad = new LingoGamepad.GamepadManager({
 });
 function renderGamepad() {
   $("gpinfo").textContent = gpStatus.name;
-  $("gphint").hidden = gpStatus.connected;
+  const keys = LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay);
+  $("gphint").textContent = gpStatus.connected ? t("gpKeys", { menu: keys.menu, words: keys.reveal }) : t("gpHint");
 }
 function fillHotkeySelects() {
   document.querySelectorAll("[data-pref-select]").forEach((s) => {
@@ -1777,10 +1877,11 @@ function connectEvents() {
   if (events) events.close();
   const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main&client=" + tabId));
   es.addEventListener("open", () => { serverUp = true; sentVocab = null; cancelPairRetry(); renderScreenInfo(); publishState(true); });
-  es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} applyPrefs(); renderScreenInfo(); });
+  es.addEventListener("presence", (ev) => { const before = panelCount; try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} if (!before !== !panelCount) leaveWords(); applyPrefs(); renderScreenInfo(); });
   es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
   es.addEventListener("error", () => {
     panelCount = 0;
+    leaveWords();
     applyPrefs();
     serverUp = es.readyState === EventSource.OPEN;
     renderScreenInfo();
@@ -1804,7 +1905,7 @@ function onCommand(cmd) {
   else if (cmd.action === "replay") replayVoice();
   else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage, d.next);
   else if (cmd.action === "undo") undo();
-  else if (cmd.action === "originalFirst" && typeof d.enabled === "boolean") setPref("originalFirst", d.enabled);
+  else if (cmd.action === "show") setShow(d.mode);
   else if (cmd.action === "check" && d.entryAt) checkEntry(entries.find((e) => e.at === d.entryAt));
   else if (["retry", "check"].includes(cmd.action) && pendingRetry && d.retryId === pendingRetry.id) retryCapture(cmd.action === "check");
   else if (cmd.action === "saveWord" && d.term && !isSaved(d)) {
@@ -1829,10 +1930,10 @@ function publishState(now = false) {
         const { thumb, ...rest } = entry;
         return { ...rest, canCheck: captures.has(entry), stage: stageFor(entry) };
       }), cur: cur - start, total: entries.length,
-      originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, retryCheck: !!pendingRetry?.options.check,
+      show: showMode(), pad: padSent, status: lastStatus, retryId: pendingRetry?.id, retryCheck: !!pendingRetry?.options.check,
       busy, waiting: !!waiting, checking: !!checking, vocabVer: words.ver,
       ...(sentVocab?.ver === words.ver ? {} : delta ? { vocabDelta: { base: sentVocab.ver, ...delta } } : { vocab: words.list }),
-      src: prefs.src, dst: targetLanguage(), ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
+      src: prefs.src, dst: targetLanguage(), ui: prefs.ui, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
     };

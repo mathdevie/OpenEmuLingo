@@ -23,6 +23,10 @@ async function measure() {
   if (!doc.querySelector('[data-pref="side"] [data-val="null"].on')) throw Error("Legacy side should start in Automatic mode");
   if (w.eval("prefs.touch") !== null) throw Error("Legacy touch should start in Automatic mode");
   if (doc.querySelectorAll("#menu [data-toggle=touch], #menu [data-pref=touch]").length !== 1) throw Error("Touch controls appear twice");
+  // F7. Before a game: one button and the two languages.
+  const seen = () => [...doc.querySelectorAll("button, select, summary, a, label.btn, .dpad")].filter((n) => n.checkVisibility());
+  if (seen().map((n) => n.id || n.htmlFor).join() !== "rom,src,dst") throw Error("First start shows " + seen().length);
+  w.eval("gba.hasRom = () => true; applyPrefs()");
   const fetch = w.fetch;
   w.fetch = (url, opts) => url.endsWith("/api/word")
     ? Promise.resolve({ ok: true, json: async () => ({ meaning: "river",
@@ -48,9 +52,11 @@ async function measure() {
           await w.openWord(word, { original: word.w, words: [word] }, { src: "Japanese", dst: "English" });
           const panel = doc.querySelector("#wordpanel");
           const save = panel.querySelector(".save");
-          if (panel.scrollHeight <= panel.clientHeight) throw Error("Expected scrollable examples");
-          for (const scroll of [0, panel.scrollHeight]) {
-            panel.scrollTop = scroll;
+          if (panel.querySelectorAll(".wp-ex").length !== 1) throw Error("One example first");
+          panel.querySelector(".more").click();
+          if (panel.querySelectorAll(".wp-ex").length !== 24) throw Error("All examples after More");
+          for (const scroll of ["start", "end"]) {
+            panel.scrollIntoView({ block: scroll });
             const r = save.getBoundingClientRect();
             const hit = doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
             if (r.top < 0 || r.bottom > w.innerHeight || r.left < 0 || r.right > w.innerWidth || hit !== save) {
@@ -72,9 +78,13 @@ async function measure() {
         const m = menu.getBoundingClientRect();
         if (m.top !== 0 || m.height !== w.innerHeight || menu.scrollWidth > menu.clientWidth ||
             !["#resume", "#src", "#dst", "#status"].every(visible)) throw Error("Menu hidden at " + [width, scale, shown]);
-        if (rect("#roicustom").height) throw Error("Crop fields without Custom");
+        if (seen().filter((n) => menu.contains(n) && n.matches("[role=switch]")).length !== 1) throw Error("Only one switch on the first page");
         menu.scrollTop = menu.scrollHeight;
-        if (!["#resume", "#status", "#menu > :last-child"].every(visible)) throw Error("Menu end hidden at " + [width, scale, shown]);
+        if (!["#resume", "#status", "#morebtn"].every(visible)) throw Error("Menu end hidden at " + [width, scale, shown]);
+        doc.querySelector("#morebtn").click();
+        if (menu.scrollTop || rect("#roicustom").height) throw Error("More starts at the top, without crop fields");
+        menu.scrollTop = menu.scrollHeight;
+        if (!["#resume", "#menuback", "#status", "#menumore > :last-child"].every(visible)) throw Error("Menu end hidden at " + [width, scale, shown]);
         w.closeMenu();
         results.push(true);
       }

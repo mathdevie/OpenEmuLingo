@@ -78,6 +78,7 @@
     menu: "M4 6h16M4 12h16M4 18h16",
     settings: "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M6 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
     trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+    back: "M15 5l-7 7 7 7",
     close: "M6 6l12 12M18 6 6 18",
   };
   function icon(name) {
@@ -345,6 +346,106 @@
     return row;
   }
 
+  // The rest of a word card: one example, and all else after a tap.
+  function wordMore(body, d, { row, t }) {
+    const [first, ...others] = d.examples || [];
+    if (first) body.append(row(first));
+    const rest = [d.otherMeanings && el("div", "wp-other", t("also") + d.otherMeanings), ...others.map(row),
+      d.note && el("div", "wp-note", d.note)].filter(Boolean);
+    if (!rest.length) return;
+    const more = el("button", "quiet more", t("more"));
+    more.type = "button";
+    more.addEventListener("click", () => {
+      more.replaceWith(...rest);
+      body.parentElement.scrollIntoView({ block: "nearest" });
+    });
+    body.append(more);
+  }
+
+  // The grammar note of a line. It opens on request, and stays open when the card is drawn again.
+  let openNote = "";
+  function noteBox(text, label) {
+    const box = el("details", "note");
+    box.open = openNote === text;
+    box.append(el("summary", "quiet", label), el("div", null, text));
+    box.addEventListener("toggle", () => { openNote = box.open ? text : openNote === text ? "" : openNote; });
+    return box;
+  }
+
+  // Moves through the controls of a screen with the D-pad. A presses the marked one.
+  // A new drawing of the card replaces its elements: the mark then goes to the same one, such as the third word.
+  const CONTROLS = "button, select, input:not([type=file]), summary, a[href], label.btn";
+  function padFocus(roots) {
+    let index = -1;
+    let node = null, kind = "", nth = 0;
+    const kindOf = (n) => n.id || n.className.split(" ")[0] || n.tagName;
+    const items = () => roots().flatMap((root) => [...root.querySelectorAll(CONTROLS)])
+      .filter((n) => !n.disabled && n.checkVisibility());
+    // The controls, with index on the marked one.
+    function sync() {
+      const list = items();
+      if (index < 0 || !list.length) return list;
+      let at = list.indexOf(node);
+      if (at < 0) at = list.indexOf(list.filter((n) => kindOf(n) === kind)[nth]);
+      index = at >= 0 ? at : Math.min(index, list.length - 1);
+      return list;
+    }
+    function paint(scroll) {
+      for (const n of document.querySelectorAll(".padfocus")) n.classList.remove("padfocus");
+      const list = sync();
+      if (index < 0 || !list.length) return;
+      mark(list);
+      node.classList.add("padfocus");
+      if (scroll) node.scrollIntoView({ block: "nearest" });
+    }
+    function mark(list) {
+      node = list[index];
+      kind = kindOf(node);
+      nth = list.filter((n) => kindOf(n) === kind).indexOf(node);
+    }
+    function move(name, list) {
+      const sideways = name === "LEFT" || name === "RIGHT", sign = name === "RIGHT" || name === "DOWN" ? 1 : -1;
+      // [start, end] along the way, and across it
+      const box = (n) => { const r = n.getBoundingClientRect(); const x = [r.left, r.right], y = [r.top, r.bottom]; return sideways ? [x, y] : [y, x]; };
+      const gap = (a, b) => Math.max(0, a[0] - b[1], b[0] - a[1]);
+      const middle = (a) => (a[0] + a[1]) / 2;
+      const from = box(list[index]);
+      let best = Infinity, next = index;
+      list.forEach((n, i) => {
+        const to = box(n), aside = gap(from[1], to[1]);
+        // A row or a column ends at its edge.
+        if (i === index || (middle(to[0]) - middle(from[0])) * sign <= 1 || (sideways ? aside > 0 : gap(from[0], to[0]) === 0 && aside > 0)) return;
+        // The next row first, then the nearest control in it.
+        const cost = 20 * gap(from[0], to[0]) + aside + Math.abs(middle(to[0]) - middle(from[0])) / 100 + Math.abs(middle(to[1]) - middle(from[1])) / 1000;
+        if (cost < best) { best = cost; next = i; }
+      });
+      index = next;
+      mark(list);
+    }
+    return {
+      start(selector) {
+        const list = items();
+        index = Math.max(0, list.findIndex((n) => selector && n.matches(selector)));
+        if (list.length) mark(list); else index = -1;
+        paint(true);
+      },
+      clear() { index = -1; paint(); },
+      paint,
+      key(name) {
+        const list = sync();
+        if (index < 0 || !list.length) return this.start();
+        mark(list);
+        if (name !== "A") move(name, list);
+        else if (node.tagName === "SELECT") {
+          node.selectedIndex = (node.selectedIndex + 1) % node.options.length;
+          node.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (node.matches("input:not([type=checkbox])")) node.focus();
+        else node.click();
+        paint(true);
+      },
+    };
+  }
+
   // One request for each word in its line, also when it is tapped twice.
   const lookups = new Map();
   function lookupWord(w, region, language, target) {
@@ -360,31 +461,7 @@
     return lookups.get(key);
   }
 
-  // Word text with one span per Han character colored by tone (t1..t5), when pinyin lines up.
-  function toneText(text, numbered, on = true) {
-    const span = el("span", "wt");
-    const syl = on && C && numbered ? C.numberedSyllables(numbered) : [];
-    const chars = [...String(text || "")];
-    const han = chars.filter((ch) => C && C.isHan(ch));
-    // A rhotic syllable (e.g. huar1) covers both the base character and its suffix.
-    if (han.length > syl.length) {
-      for (let i = 0; i < syl.length && han.length > syl.length; i++) {
-        if (/[儿兒]/.test(han[i + 1]) && /r\d$/i.test(syl[i]) && !/^er\d$/i.test(syl[i])) {
-          syl.splice(i + 1, 0, syl[i]);
-          i++;
-        }
-      }
-    }
-    if (!syl.length || han.length !== syl.length) { span.textContent = text; return span; }
-    let i = 0;
-    for (const ch of chars) {
-      if (C.isHan(ch)) span.append(el("span", "t" + C.toneOf(syl[i++]), ch));
-      else span.append(document.createTextNode(ch));
-    }
-    return span;
-  }
-
-  // Reading line colored by tone too (one span per syllable).
+  // The reading carries the tone colors, one span for each syllable. The characters keep the text color.
   function toneReading(reading, numbered, on = true, zhuyin = false) {
     const span = el("span", "rd");
     const syl = on && C && numbered ? C.numberedSyllables(numbered) : [];
@@ -402,13 +479,18 @@
   }
 
   // A clickable word block. layout "stack" (panel): reading / word / gloss. layout "classic" (main): gloss / word / reading.
-  function wordButton(word, { aids = {}, gloss = true, layout = "classic", onClick } = {}) {
+  // open and close are the marks that touch the word, as in 「行こう」.
+  function wordButton(word, { aids = {}, gloss = false, layout = "classic", onClick, open, close } = {}) {
     const w = pinyin(word);
-    const b = el("button", "w" + (w.n ? " zh" : ""));
+    const b = el("button", "w" + (w.n ? " zh" : "") + (open ? " opened" : "") + (close ? " marked" : ""));
     b.type = "button";
     const reading = readingFor(w, aids);
     const rd = reading ? toneReading(reading, w.n, aids.tones !== false, aids.zh === "zhuyin") : null;
-    const face = toneText(w.w, w.n, aids.tones !== false);
+    const face = el("span", "wl");
+    const long = (marks) => (marks.length > 1 ? " long" : "");
+    if (open) face.append(el("span", "separator open" + long(open), open));
+    face.append(el("span", "wt", w.w));
+    if (close) face.append(el("span", "separator" + long(close), close));
     const g = gloss ? el("span", "g", w.g || "\u00a0") : null;
     if (layout === "stack") { if (rd) b.append(rd); b.append(face); if (g) b.append(g); }
     else { if (g) b.append(g); b.append(face); if (rd) b.append(rd); }
@@ -417,32 +499,32 @@
   }
 
   // Keep the original separators in place, even when the model omits them from words.
+  // Marks go to the word they touch: 。 to the one before, 「 to the one after.
   function appendWords(row, text, words, button) {
     const line = stripSymbols(text);
-    const nodes = [];
-    const separator = (gap) => {
-      const mark = el("span", "separator", gap);
-      // A closing mark stays on the same flex line as its word.
-      if (!nodes.length || !/^[。，、！？：；」』）!?.,:;]+$/u.test(gap)) return nodes.push(mark);
-      const group = el("span", "with-mark");
-      group.append(nodes.pop(), mark);
-      nodes.push(group);
-    };
+    const gaps = [];
     let offset = 0;
     for (const w of words) {
       const at = line.indexOf(w.w, offset);
       if (at < 0) {
         // If a chip paraphrases the source, keep the exact line available too.
-        row.replaceChildren(el("span", "source-line", line), ...words.map(button));
+        row.replaceChildren(el("span", "source-line", line), ...words.map((x) => button(x)));
         return;
       }
-      const gap = line.slice(offset, at).trim();
-      if (gap) separator(gap);
-      nodes.push(button(w));
+      gaps.push(line.slice(offset, at).trim());
       offset = at + w.w.length;
     }
-    const tail = line.slice(offset).trim();
-    if (tail) separator(tail);
+    gaps.push(line.slice(offset).trim());
+    const marks = gaps.map((gap, i) => {
+      const close = i ? gap.match(/^[。，、！？：；…」』）〉》】”’!?.,:;)\]]*/u)[0] : "";
+      const open = i < words.length ? gap.slice(close.length).match(/[「『（〈《【“‘¿¡(\[]*$/u)[0] : "";
+      return { close, open, rest: gap.slice(close.length, gap.length - open.length).trim() };
+    });
+    const nodes = [];
+    marks.forEach(({ rest }, i) => {
+      if (rest) nodes.push(el("span", "separator alone", rest));
+      if (i < words.length) nodes.push(button(words[i], { open: marks[i].open, close: marks[i + 1].close }));
+    });
     row.append(...nodes);
   }
 
@@ -471,8 +553,8 @@
       for (const r of regions) {
         const row = el("span", r.kind === "speaker" ? "speaker" : "o");
         if (stage === 1 && r.words?.length) {
-          appendWords(row, r.original, r.words, (w) => wordButton(w, {
-            aids, layout: "stack", gloss: false, onClick: (_, btn) => openWord(w, r, btn),
+          appendWords(row, r.original, r.words, (w, marks) => wordButton(w, {
+            ...marks, aids, layout: "stack", onClick: (_, btn) => openWord(w, r, btn),
           }));
         } else row.textContent = stripSymbols(r.original);
         study.append(row);
@@ -601,5 +683,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, baseForm, exampleRow, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, baseForm, exampleRow, wordMore, noteBox, padFocus, lookupWord, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

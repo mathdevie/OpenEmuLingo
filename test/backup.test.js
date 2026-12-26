@@ -545,7 +545,7 @@ test("learning settings accept booleans only and never restore a conversation fr
 test("M1 old visible defaults migrate on startup and import, explicit settings and Automatic round-trip", async () => {
   const legacy = { touch: true, side: true };
   const migrated = Backup.migrateLayout(legacy);
-  assert.deepEqual(migrated, { touch: null, side: null, layoutVersion: 1 });
+  assert.deepEqual(migrated, { touch: null, side: null, layoutVersion: 1, glossDefault: 1 });
   assert.equal(Backup.migrateLayout({ side: false }).side, false);
   assert.equal(Backup.migrateLayout({ ...migrated, touch: true }).touch, true);
   const storage = makeStorage();
@@ -605,4 +605,16 @@ test("L4 import enriches a missing reading in either direction and preserves amb
     { term: "可爱", reading: "kě ài", example: "two" }];
   assert.equal((await restore([], variants)).length, 1);
   assert.deepEqual((await restore(variants, [])).map((c) => c.example), ["one", "two"]);
+});
+
+test("F1 the old stored default of word meanings goes away once, a later choice stays", () => {
+  const { migrateLayout } = Backup;
+  assert.equal("gloss" in migrateLayout({ gloss: true }), false);
+  assert.equal(migrateLayout({ gloss: false }).gloss, false);
+  assert.equal(migrateLayout({ ...migrateLayout({ gloss: true }), gloss: true }).gloss, true);
+  for (const learn of [true, false]) for (const originalFirst of [true, false]) {
+    const kept = migrateLayout({ learn, originalFirst, zh: "zhuyin", text: 1.25 });
+    assert.deepEqual([kept.learn, kept.originalFirst, kept.zh, kept.text], [learn, originalFirst, "zhuyin", 1.25]);
+  }
+  assert.deepEqual(Backup.pickAllowed({ gloss: true, glossDefault: 1 }, Backup.PANEL_PREFS_ALLOWLIST), { gloss: true, glossDefault: 1 });
 });

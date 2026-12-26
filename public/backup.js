@@ -21,12 +21,12 @@
 
   // Explicit allowlists for exported/imported preferences (secrets are NEVER included).
   const PREFS_ALLOWLIST = [
-    "ui", "src", "dst", "sound", "voice", "voiceDefault", "learn", "waitText", "context", "originalFirst", "gloss", "keys", "touch",
+    "ui", "src", "dst", "sound", "voice", "voiceDefault", "learn", "waitText", "context", "originalFirst", "gloss", "glossDefault", "keys", "touch",
     "speed", "text", "theme", "panel", "side", "layoutVersion", "gpLayout", "hkTranslate", "hkReplay",
     "tts", "zh", "ja", "tones", "roiPreset", "roiCustom", "acUrl", "acDeck", "acModel",
   ];
   const PANEL_PREFS_ALLOWLIST = [
-    "zh", "ja", "tones", "gloss", "voiceOn", "text", "acUrl", "acDeck", "acModel",
+    "zh", "ja", "tones", "gloss", "glossDefault", "voiceOn", "text", "acUrl", "acDeck", "acModel",
   ];
   const SERVER_CFG_ALLOWLIST = [
     "provider", "geminiModel", "geminiCheckModel", "ollamaCheckModel", "ttsModel", "ttsVoice",
@@ -222,11 +222,20 @@
       for (const key of ["touch", "side"]) if (prefs[key] === true) prefs[key] = null;
     }
     prefs.layoutVersion = 1;
+    return migrateGloss(prefs);
+  }
+
+  // Word meanings are off by default since glossDefault 1. Before, every device had stored "on" as the default,
+  // so that value is dropped once. A choice made after that stays.
+  function migrateGloss(raw) {
+    const prefs = { ...raw };
+    if (prefs.glossDefault !== 1 && prefs.gloss === true) delete prefs.gloss;
+    prefs.glossDefault = 1;
     return prefs;
   }
 
   function validateSetting(k, v) {
-    if (k === "layoutVersion") return v === 1 ? 1 : undefined;
+    if (k === "layoutVersion" || k === "glossDefault") return v === 1 ? 1 : undefined;
     if ((k === "touch" || k === "side") && v === null) return null;
     if (v === undefined || v === null || typeof v === "function") return undefined;
     if (k === "roiCustom") return sanitizeRoiCustom(v) ?? undefined;
@@ -878,7 +887,7 @@
     }
     if (bundle.settings.panelPrefs && Object.keys(bundle.settings.panelPrefs).length) {
       const curPanel = mode === "replace" ? {} : pickAllowed(parseJsonSafe(storageGet(storage, "gbat-panel-prefs"), {}), PANEL_PREFS_ALLOWLIST);
-      const nextPanel = { ...curPanel, ...bundle.settings.panelPrefs };
+      const nextPanel = { ...migrateGloss(curPanel), ...migrateGloss(bundle.settings.panelPrefs) };
       if (storage) {
         try {
           storageSet(storage, "gbat-panel-prefs", JSON.stringify(nextPanel));

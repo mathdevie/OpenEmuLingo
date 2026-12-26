@@ -15,7 +15,7 @@ No accounts, no subscriptions, no cloud required.
 - GBA emulation in the browser ([gbajs](https://github.com/endrift/gbajs)) with sound
 - Manual, on-demand screen translation; the original text can be read aloud
 - Translation history with a pager; delete one dialog or all of them with **Delete all**
-- Learning mode: tap a word for its meaning, reading, dictionary form and two short examples with pinyin or kana
+- Tap a word for its meaning, reading, dictionary form and two short examples with pinyin or kana
 - Vocabulary list with rich Anki sentence-mining export: downloadable `.zip` bundle (`deck.tsv` + game screenshots + cached TTS audio), plain `.tsv`, and optional on-demand AnkiConnect push
 - Manual save states, `.sav` import/export, `Ctrl+S` / `Ctrl+L`
 - Game speed ½×–3×, hold `Alt` for 2× turbo
@@ -33,15 +33,15 @@ No accounts, no subscriptions, no cloud required.
 
 These screenshots use original mock scenes, dialogue and model answers.
 
-**Translate the screen** (press `Space`): original text, readings, word meanings, translation and a language note.
+**Translate the screen** (press `Space`): original text, readings and translation. **Note** opens a short grammar note.
 
 ![Translating a dialog](docs/translate.png)
 
-**Learning mode**: tap a word for its reading, meaning and examples.
+**Tap a word** for its reading, meaning and an example. **More** shows the rest.
 
 ![Word details](docs/word-detail.png)
 
-**Menu**: languages, learning mode, speed, theme, text size, save states and files.
+**Menu**: languages, what to show, voice, speed, text size, save states and the second screen. All else is in **More**.
 
 ![Menu](docs/menu.png)
 
@@ -170,7 +170,7 @@ Notes:
 ## AYN Thor: dual screen + gamepad
 
 The AYN Thor has two screens and built-in controls. You can play on either screen and use the other
-for translations, glosses and vocabulary. The game fits the available height as the controls change.
+for translations and vocabulary. The game fits the available height as the controls change.
 
 1. On a computer on the same trusted Wi-Fi, start Ollama with the vision model installed (steps 1–2).
    Run `node server.js` from the project directory and find the LAN address in the console.
@@ -179,16 +179,18 @@ for translations, glosses and vocabulary. The game fits the available height as 
    Both are also at the top of **Menu**.
 3. On the other screen, open the URL in **Menu → Second screen**. You can also append `/panel`
    to the server address and enter the six-character pairing code. Keep both windows open.
-4. Press a controller button and check **Menu → Gamepad**. If the controller is missing, see
+4. Press a controller button and check **Menu → More → Gamepad**. If the controller is missing, see
    [LAN HTTPS setup](#lan-https-setup-ayn-thor). Tap **Translate** on either screen or press **L2**.
    Press **R2** to hear the original line again.
 
 ### Choose reading aids
 
-Enable **Learning mode**. Use **Menu → Readings** on the game screen and the settings button on the
-other screen. Each screen keeps its own reading preferences. In the panel settings, choose
+**Show** in the menu and in the panel settings has three choices. **Translation** gives the original line and its
+translation. **Readings** adds pinyin, kana or romaji. **Original first** hides the translation until you ask for it.
+For the kind of reading, use **Menu → More → Readings** on the game screen and **More** in the panel
+settings. Each screen keeps its own reading preferences. In the panel settings, choose
 **Text size → Normal, Large or Extra large**. The panel remembers the size after a reload.
-It enlarges the original, readings, glosses and translation while keeping the toolbar compact.
+Word meanings are hidden until you tap a word. **Word meanings** in **More** shows them all.
 
 | Game text | From | Reading aid |
 | --- | --- | --- |
@@ -210,17 +212,20 @@ has not been verified. Open an image to see it at full resolution.
 | ![Chinese game screen with a lighthouse](docs/thor-game-1920.png) | ![Chinese panel with tone-colored Pinyin and a saved word](docs/thor-panel-1240.png) |
 | ![Japanese panel with furigana and a word lookup](docs/thor-panel-1920.png) | ![Japanese game screen with a moonlit lake](docs/thor-game-1240.png) |
 
+When the panel is connected, the buttons below the game leave after a few seconds and the game uses the
+whole height. Tap the game, or open and close the menu, to bring them back.
+
 In **Automatic** mode, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
-controller. Press the side panel button to override the first, or **Menu → Touch controls** for the second.
+controller. Press the side panel button to override the first, or **Menu → More → Touch controls** for the second.
 **Menu → Second screen → Side panel** also has **Automatic**, **Show** and **Hide**. Touch controls return to
 automatic when your choice matches what the app would do. Older settings and
 backups migrate saved visible defaults to **Automatic** and retain hidden controls. New choices persist.
 
-The panel puts the original above the translation, with colored Pinyin or Zhuyin for Chinese and
-furigana or romaji for Japanese. **Translate** and **Voice** stay at the top as you scroll.
-The dot next to them is green while the game screen is connected.
-Tap a word for its reading, meaning and **Save** in one row. Longer explanations and examples
-scroll below that row. **History**, **Words** and **Tutor** are closed until you tap them. Anki export is in **Words**. Sync uses
+The panel puts the original above the translation, with readings above the words. Tone colors are on the
+Pinyin or Zhuyin only. **Translate** and the voice button stay at the top as you scroll.
+A dot next to them appears only when the game screen is not connected.
+Tap a word for its reading, meaning and **Save** in one row, with one example below. **More** shows the
+others. The word card sits below the translation and never covers it. **History**, **Words** and **Tutor** are closed until you tap them. Anki export is in **Words**. Sync uses
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
 the panel URL. Ten wrong codes in a minute block pairing for that address until the minute ends.
@@ -239,7 +244,7 @@ If the game is open in two tabs, the panel follows the one you used last.
   bands across the frame. Top, Bottom and Custom watch their selected area. The app samples every
   50 ms and captures after 250 ms of quiet. Printing that advances along a row can extend the
   900 ms deadline up to 2.5 seconds. Press Translate again for an immediate capture or turn off
-  the wait in **Menu**.
+  the wait in **Menu → More**.
 - **Use previous lines** is off by default. Enabling it sends the current provider up to three
   prior original dialogue lines with speaker names when available. Each line allows 96 Unicode
   characters including up to 24 for the name. The context resets on a game change, restart,
@@ -253,14 +258,13 @@ If the game is open in two tabs, the panel follows the one you used last.
   current page, including any later sentences. Saved words use the joined example and their
   own page’s screenshot when available. After correcting an earlier fragment, check the last
   page again to refresh the whole translation.
-- **Original first** is optional in **Menu** or the panel settings. Tap to show readings.
+- **Original first** is a choice of **Show** in **Menu** and the panel settings. Tap to show readings.
   Tap a word to look it up while the sentence translation stays hidden. Tap **Show meaning**
   to reveal the sentence. Kana-only Japanese still has a word lookup step, even with furigana
   selected. Only lines without tappable words or languages without readings skip that step.
   Both screens share the reveal stage. Auto voice waits for
   the first reveal. The standard view still shows everything immediately.
-  Press **R3** to reveal with a controller. If R3 already has a shortcut, use **L3**.
-  If both are assigned, tap the card instead. Neither stick click maps to a GBA button.
+  Press **R3** to reveal with a controller.
 
 ### What the learner sees
 
@@ -290,20 +294,20 @@ See the [dictionary design note](docs/dictionary-check.md) for a proposed local 
 
 ### Captures and second checks
 
-**Menu → Capture area** defaults to **Full**. **Bottom** and **Top** tell the model
+**Menu → More → Capture area** defaults to **Full**. **Bottom** and **Top** tell the model
 where to focus and send the entire frame so it can also read choices, yes/no menus and status panels. **Custom**
 sends just the selected area first. If it contains no readable text, the app sends the full frame once. An empty
 full frame offers **Try again** and **Use check model**.
 
 **Check again** keeps the current translation visible while a stronger, slower model checks the same capture. It only runs
-when you tap it. Choose the check model for your current provider under **Menu → AI & voice**. For Ollama,
+when you tap it. Choose the check model for your current provider under **Menu → More → AI & voice**. For Ollama,
 install the chosen model locally first. Checks leave the normal model unchanged. The server caches successful
 translations by image, settings and model. The game tab keeps frames for rechecking in memory until you reload
 or remove the entry. You can translate another line while a check runs. The check updates its original
 history entry in place. If it fails, **Try again** repeats the check on that frame. Repeated captures
 of the same line in the same game and language pair keep the checked translation when available.
 
-**Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
+**Gamepad** (Menu → More → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
 8BitDo...), including Android controllers that expose L2/R2 triggers on analog axes (`0..1` or resting at `-1`) instead
 of digital buttons. Press a button once so the browser detects it.
 
@@ -315,6 +319,12 @@ of digital buttons. Press a button once so the browser detects it.
 | Start / Select | Start / Select |
 | L2 (configurable) | Capture + translate |
 | R2 (configurable) | Replay voice |
+| L3 | Open or close the menu |
+| R3 | Next step of the line, then its words |
+
+In the menu and in the words, the D-pad moves, **A** presses and **B** goes back. The game waits. The words open on
+the second screen when it is connected. If L2, R2, L3 or R3 has another job, the app takes a free button:
+**Menu → More → Gamepad** shows which one.
 
 ### LAN HTTPS setup (AYN Thor)
 
@@ -347,18 +357,18 @@ Service Workers, and PWA install. Pick one of these three setups on an AYN Thor:
 
 > **Storage note:** Browser storage (`localStorage` and `IndexedDB` — save states, preferences, and saved vocabulary)
 > is isolated per origin, so data does **not** carry over automatically when switching from `http://` to `https://`.
-> Use **Menu → Backup** (see [Backup & Restore (Origin Migration)](#backup--restore-origin-migration)) to
+> Use **Menu → More → Backup** (see [Backup & Restore (Origin Migration)](#backup--restore-origin-migration)) to
 > export a single `.json` bundle before switching origins.
 
 ## Backup & Restore (Origin Migration)
 
 Because browsers isolate `localStorage` and `IndexedDB` per origin, switching from `http://<lan-ip>:3000` to
-`https://<lan-ip>:3443` (or Tailscale HTTPS) on an AYN Thor starts with empty storage. Use **Menu → Backup**
+`https://<lan-ip>:3443` (or Tailscale HTTPS) on an AYN Thor starts with empty storage. Use **Menu → More → Backup**
 to move everything in one file:
 
-1. On the old origin (`http://...`), open **Menu → Backup** and click **Export** to download
+1. On the old origin (`http://...`), open **Menu → More → Backup** and click **Export** to download
    `openemulingo-backup.json`.
-2. On the new origin (`https://...`), open **Menu → Backup**, pick **Merge** or **Replace**, and click
+2. On the new origin (`https://...`), open **Menu → More → Backup**, pick **Merge** or **Replace**, and click
    **Import**.
    - **Merge** (default) keeps your cards and history and adds what is missing. The newer of two saves stays.
      When the dates cannot tell, the app asks. No answer keeps the save on this device.
@@ -385,11 +395,11 @@ fields are strictly excluded by allowlist/denylist filtering. Re-enter your Gemi
 Ollama is still the default and keeps working the same way. To use Google's Gemini API instead:
 
 - Get a key at <https://aistudio.google.com/apikey>, then either start the server with
-  `PROVIDER=gemini GEMINI_API_KEY=your_key node server.js`, or paste the key in **Menu → AI & voice** and pick
+  `PROVIDER=gemini GEMINI_API_KEY=your_key node server.js`, or paste the key in **Menu → More → AI & voice** and pick
   **Gemini API**. A key entered in the UI stays in the server's memory: it is never returned by the API, never logged,
   and only kept in the browser if you tick *Remember on this device*. Never commit keys.
 - Models: `gemini-3.5-flash-lite` (default), `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, or any custom model id.
-- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. After a billing warning, Auto voice uses the browser for the rest of the page session. Manual replay can still retry the selected engine. Choose the engine in Menu → AI & voice.
+- **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. After a billing warning, Auto voice uses the browser for the rest of the page session. Manual replay can still retry the selected engine. Choose the engine in Menu → More → AI & voice.
 - **Tutor**: the **Tutor** box (main page and panel) answers grammar or vocabulary questions in at most three sentences about the
   current dialogue. It uses Gemini when a key is set and Ollama otherwise.
 - *Note:* Live Gemini API calls are not tested automatically without a `GEMINI_API_KEY`; automated tests cover request shapes, WAV/PCM TTS handling, and error paths using local mocks.
@@ -408,13 +418,13 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 | `Alt` (hold) | 2× speed |
 | `Space` | Translate |
 | `Ctrl+S` / `Ctrl+L` | Save / load state |
-| `Esc` | Close menu or help dialog |
+| `Esc` | Open or close the menu, close a help dialog |
 
 ## Saves
 
 - **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per ROM. Nothing is saved or
   loaded automatically: a ROM always starts from the beginning until you press *Load*.
-- **In-game saves** (`.sav`): load one from the Menu → *Load .sav* (this resets the game, as on real
+- **In-game saves** (`.sav`): load one from the Menu → More → *Load .sav* (this resets the game, as on real
   hardware) and download it with *Download .sav*. Loading asks first when the game already has a save.
 - Each version of a game has its own save, also when two versions share a cartridge code (for example an
   original and a translated copy). The first time you load another version, you can copy the save to it.
@@ -470,7 +480,7 @@ Environment variables, all optional:
 | `HOST` | `0.0.0.0` | Address to listen on (`127.0.0.1` = this computer only, no LAN/second screen) |
 | `HTTPS_KEY` | – | Optional path to a PEM private key file (requires `HTTPS_CERT`; switches server to HTTPS) |
 | `HTTPS_CERT` | – | Optional path to a PEM certificate file (requires `HTTPS_KEY`) |
-| `PROVIDER` | `ollama` | `ollama` or `gemini` (can also be changed in Menu → AI & voice) |
+| `PROVIDER` | `ollama` | `ollama` or `gemini` (can also be changed in Menu → More → AI & voice) |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama address |
 | `OLLAMA_MODEL` | `gemma4:e4b` | Vision model to use, e.g. `gemma4:e2b` for less memory |
 | `OLLAMA_CHECK_MODEL` | `gemma4:26b` | Local model for manual checks |
@@ -511,7 +521,7 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 - **The same text appears several times, or drawings are read as text** (for example a sign showing `T-T`):
   small models sometimes loop. The server already removes repeated regions and one-letter "emoticons", so
   just press Translate again if you still see it.
-- **Text is cut off**: check **Menu → Capture area**. If text is still printing after the wait limit, press Space once the line is complete.
+- **Text is cut off**: check **Menu → More → Capture area**. If text is still printing after the wait limit, press Space once the line is complete.
 
 ## How to try it
 
@@ -528,7 +538,7 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
    ```bash
    PROVIDER=gemini GEMINI_API_KEY=your_key node server.js
    ```
-   Or start `node server.js` without env vars and enter a key in **Menu → AI & voice**.
+   Or start `node server.js` without env vars and enter a key in **Menu → More → AI & voice**.
 
 ## Tests
 
@@ -545,7 +555,8 @@ For the optional dual-screen regression check, make Playwright available to Node
 Run `node scripts/check-thor.cjs` for a synthetic frame, or pass paths to private copies of your own GBA
 games as arguments. Each supplied game runs in both screen assignments at scales 1, 1.5, 2 and 2.5 using a mock
 provider and a virtual gamepad. The synthetic run also checks short and long Chinese and Japanese
-lines at all three text sizes, including reloads, wrapping and word lookups. The script runs locally
+lines at all three text sizes, including reloads, wrapping and word lookups, and that every control can be reached
+with a gamepad alone. The script runs locally
 and does not save captures.
 
 ### Verified vs. Untested

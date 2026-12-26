@@ -20,10 +20,12 @@
   // Buttons that can be bound to app actions (none of them is used by the GBA itself).
   const HOTKEYS = ["none", "L2", "R2", "L3", "R3", "X", "Y", "HOME"];
   const DEFAULT_HOTKEYS = { translate: "L2", replay: "R2" };
-  // Reserve only an unused stick click. Never replace a game key or an existing shortcut.
+  // The first free button of each list. Never a game key or a shortcut the player chose.
+  // reveal: the next step of a line, then its words. menu: the menu.
   function studyHotkeys(translate, replay) {
-    const reveal = ["R3", "L3"].find((key) => key !== translate && key !== replay) || "none";
-    return { translate, replay, reveal };
+    const free = (list, ...used) => list.find((key) => !used.includes(key));
+    const reveal = free(["R3", "L3", "X"], translate, replay);
+    return { translate, replay, reveal, menu: free(["L3", "X", "Y", "HOME"], translate, replay, reveal) };
   }
 
   // Non-standard Android controllers often map analog L2/R2 triggers to axes 4 and 5.

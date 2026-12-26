@@ -1,13 +1,12 @@
 /* Second-screen panel: touch-first layout for the AYN Thor bottom screen (≈1240×1080), phones and tablets. */
-html { scroll-padding-top: 60px; --word-height: min(30dvh, 220px); }
-html:has(#pword:not([hidden])) { scroll-padding-bottom: calc(var(--word-height) + 10px); }
+html { scroll-padding: 60px 0 8px; }
 body.panel-page { font-size: 16px; padding-bottom: env(safe-area-inset-bottom); }
 .ph { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
 .ph-ico { flex: none; background: var(--btn); color: var(--fg); border: 0; width: 42px; height: 42px; border-radius: 10px; font-size: 17px; cursor: pointer; }
 .conn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
 #conntext { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .conn i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #777; }
-.conn.on i { background: #3ecf6e; box-shadow: 0 0 6px #3ecf6e; }
+.conn.on { display: none; } /* only a problem needs a sign */
 .conn.warn i { background: var(--gold); }
 .conn.off i { background: #ff5d5d; }
 
@@ -36,46 +35,35 @@ body:has(#app[hidden]) :is(.pactions, .ph-ico) { visibility: hidden; }
 .pcur .region .speaker b { color: var(--gold); }
 .pcur .region .o { --gloss-size: calc(clamp(18px, 3.3dvh, 28px) * var(--ts)); font-size: calc(clamp(34px, 6.4dvh, 52px) * var(--ts)); align-items: flex-end; gap: 8px 6px; }
 .pcur .region .t.big { font-size: calc(clamp(20px, 3.7dvh, 34px) * var(--ts)); font-weight: 650; line-height: 1.35; margin-top: 12px; }
-.pcur .with-mark { display: flex; max-width: 100%; }
-.pcur .with-mark .w { min-width: 0; }
-.pcur .with-mark .separator { flex: none; align-self: flex-end; margin-bottom: 4px; }
-.pcur .with-mark:has(.g) .separator { margin-bottom: calc(4px + 1.3 * var(--gloss-size)); }
 .pcur .w { max-width: 100%; padding: 2px 3px; min-height: 44px; justify-content: flex-end; }
 .pcur .w > span { max-width: 100%; white-space: normal; line-height: 1.3; }
 .pcur .w .wt { font-size: 1em; }
-.pcur .w .rd { order: 0; font-size: calc(clamp(24px, 4.5dvh, 40px) * var(--ts)); font-weight: 650; color: var(--fg); }
+.pcur .w .rd { order: 0; font-size: calc(clamp(24px, 4.5dvh, 40px) * var(--ts)); font-weight: 550; color: var(--fg); }
 .pcur .w .g { font-size: var(--gloss-size); color: var(--soft); }
-@media (prefers-color-scheme: dark) {
-  .pcur .t1 { color: #ff918c; }
-  .pcur .t2 { color: #63e398; }
-  .pcur .t3 { color: #88bdff; }
-  .pcur .t4 { color: #d6a5ff; }
-}
-.pcur .region > .recheck { display: block; margin: -4px -10px -10px auto; }
-.pcur .w.sel { background: var(--btn); outline: 2px solid var(--accent); }
-.pcur .pager { margin: 8px 0 0; }
-.pcur .pager button { width: 48px; height: 40px; }
-.pcur .pager .pclear { width: auto; }
+.foot .quiet { min-height: 36px; font-size: 14px; }
+.foot .note { font-size: 15px; }
+.pcur .w.sel { background: var(--btn); border-bottom: 1px solid var(--fg); }
+.tabs .pager { order: 1; margin: 0 0 0 auto; }
+.tabs .pager span { min-width: 44px; }
 
-/* Keep the definition in view on long lines. The examples scroll independently. */
-#pword { position: sticky; z-index: 3; bottom: 6px; max-height: var(--word-height); margin-top: 8px; box-shadow: 0 4px 16px #0003; }
-#pword .wp-head { gap: 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
-#pword .wp-head > :is(b, span) { min-width: 0; max-height: calc(var(--word-height) - 48px); overflow-y: auto; }
+/* The word card follows the translation and never covers it. The rest of the screen waits until it closes. */
+#pword { margin: 0; font-size: calc(clamp(16px, 3.3dvh, 24px) * var(--ts)); line-height: 1.4; }
+.pcur:has(#pword:not([hidden])) .foot, .pcur:has(#pword:not([hidden])) + .pmore { display: none; }
+#pword .wp-head { position: static; gap: 10px; }
 #pword .wp-word { flex: 0 1 auto; font-size: 1.5em; }
-#pword .wp-meta { font-size: 1.1em; color: var(--gold); margin: 0; }
+#pword .wp-meta { font-size: 1.1em; color: var(--soft); margin: 0; }
 #pword .wp-meaning { flex: 1 1 30%; font-size: 1.1em; margin: 0; }
-#pword button { flex: none; min-height: 40px; min-width: 38px; }
-#pword .save { background: var(--accent); color: white; }
-#pword:not([hidden]) + .pager { margin-top: 24px; }
+#pword button { flex: none; min-height: 40px; min-width: 38px; font-size: 16px; }
+#pword .more { text-align: left; }
 .phist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
 .phitem { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 6px; border: 0; border-radius: 10px; background: var(--card); color: var(--fg); font: inherit; cursor: pointer; }
 .phitem.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pht { font-weight: 700; font-size: .92em; }
 .pho { color: var(--muted); font-size: .8em; }
 /* History, words and tutor: three quiet labels in one row. The open one takes the full width below. */
-.tabs { display: flex; gap: 4px; margin-top: 4px; }
-.tabs button { min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--soft); font: inherit; font-weight: 700; cursor: pointer; }
-.tabs button[aria-expanded="true"] { background: var(--card); color: var(--fg); }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.tabs > button { min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--soft); font: inherit; font-weight: 700; cursor: pointer; }
+.tabs > button[aria-expanded="true"] { background: var(--card); color: var(--fg); }
 .tabs small { color: var(--muted); font-weight: 400; }
 .pmore section { margin-top: 6px; overflow-wrap: anywhere; }
 
@@ -84,18 +72,21 @@ body:has(#app[hidden]) :is(.pactions, .ph-ico) { visibility: hidden; }
   #pword .wp-head { gap: 6px; }
 }
 @media (max-height: 480px) {
-  #pword .wp-head { padding: 4px 0; margin-bottom: 3px; }
-  #pword .wp-other { display: inline; }
+  #pword .wp-head { padding: 4px 0; }
   #pword .wp-ex { padding: 3px 0; }
 }
 @media (max-width: 520px) {
   .pcur .region { padding-inline: 10px; }
   .pcur .region .o { column-gap: 5px; }
   .pcur .w { padding-inline: 1px; }
-  .pcur .with-mark .separator { width: .6em; }
 }
 @media (max-width: 420px) {
   .ph, .pactions { gap: 4px; }
   .pbig { padding: 0 6px; }
   #pword .wp-head { flex-wrap: wrap; }
 }
+
+#psettings .modal-box { padding-top: 0; }
+.set-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 10px 0 6px; background: var(--card); }
+.set-head h2 { margin: 0; }
+.set-head .ico { min-width: 44px; min-height: 44px; margin-right: -10px; }

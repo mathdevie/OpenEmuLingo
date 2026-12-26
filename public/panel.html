@@ -15,7 +15,7 @@
   <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
   <div class="pactions">
     <button id="ptranslate" class="pbig primary"><i data-icon="translate"></i><span data-t="translate"></span></button>
-    <button id="preplay" class="pbig"><i data-icon="voice"></i><span data-t="replay"></span></button>
+    <button id="preplay" class="pbig" data-t-title="replay"><i data-icon="voice"></i></button>
   </div>
   <button id="settingsbtn" class="ph-ico" data-t-title="settings"><i data-icon="settings"></i></button>
 </header>
@@ -45,15 +45,15 @@
   <section class="pcur">
     <div id="pout"><p class="pempty" data-t="waiting"></p></div>
     <div id="pword" class="wordpanel" hidden></div>
-    <div id="pnav" class="pager" hidden>
-      <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
-      <button id="plive" class="pclear" data-t="latest"></button>
-    </div>
   </section>
 
   <div class="pmore">
     <nav class="tabs">
-      <button aria-controls="phistbox"><span data-t="history"></span> <small id="phistn"></small></button>
+      <div id="pnav" class="pager" hidden>
+        <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
+        <button id="plive" class="pclear" data-t="latest"></button>
+      </div>
+      <button aria-controls="phistbox"><span data-t="history"></span></button>
       <button aria-controls="pvocabbox"><span data-t="vocab"></span> <small id="pvocabn"></small></button>
       <button aria-controls="paskbox"><span data-t="askTutor"></span></button>
     </nav>
@@ -82,24 +82,24 @@
 
 <div id="psettings" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="psettitle">
   <div class="modal-box">
-    <h2 id="psettitle" data-t="settings"></h2>
-    <div class="row"><span data-t="originalFirst"></span>
-      <div class="seg" id="pfirstmode"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
-    <div class="row"><span data-t="chinese"></span>
-      <div class="seg" data-ppref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-t="off"></button></div></div>
-    <div class="row"><span data-t="tones"></span>
-      <div class="seg" data-ppref="tones"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
-    <div class="row"><span data-t="japanese"></span>
-      <div class="seg" data-ppref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-t="off"></button></div></div>
-    <div class="row"><span data-t="glosses"></span>
-      <div class="seg" data-ppref="gloss"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
-    <div class="row"><span data-t="voiceOn"></span>
-      <div class="seg" data-ppref="voiceOn"><button data-val="here" data-t="thisScreen"></button><button data-val="main" data-t="mainScreen"></button></div></div>
+    <div class="set-head"><h2 id="psettitle" data-t="settings"></h2><button id="psetclose" class="ico" data-t-title="close"><i data-icon="close"></i></button></div>
+    <div class="row"><span data-t="show"></span>
+      <div class="seg" id="pshow"><button data-val="translation" data-t="translation"></button><button data-val="readings" data-t="readings"></button><button data-val="first" data-t="originalFirst"></button></div></div>
     <div class="row"><span data-t="textSize"></span>
       <div class="seg" data-ppref="text"><button data-val="1" data-t="normal"></button><button data-val="1.25" data-t="large"></button><button data-val="1.5" data-t="extraLarge"></button></div></div>
-    <div class="row"><span><span data-t="pairCode"></span> <b id="pcode" class="paircode"></b></span>
-      <button id="punpair" class="btn sm" data-t="changeCode"></button></div>
-    <div class="modal-actions"><button id="psetclose" class="btn primary" data-t="close"></button></div>
+    <div class="row"><span data-t="voiceOn"></span>
+      <div class="seg" data-ppref="voiceOn"><button data-val="here" data-t="thisScreen"></button><button data-val="main" data-t="mainScreen"></button></div></div>
+    <details class="sect">
+      <summary data-t="more"></summary>
+      <div class="row"><span data-t="chinese"></span>
+        <div class="seg" data-ppref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-t="off"></button></div></div>
+      <div class="row"><span data-t="japanese"></span>
+        <div class="seg" data-ppref="ja"><button data-val="furigana">Furigana</button><button data-val="romaji">Romaji</button><button data-val="off" data-t="off"></button></div></div>
+      <button class="row switch" role="switch" data-pswitch="tones"><span data-t="tones"></span><i></i></button>
+      <button class="row switch" role="switch" data-pswitch="gloss"><span data-t="glosses"></span><i></i></button>
+      <div class="row"><span><span data-t="pairCode"></span> <b id="pcode" class="paircode"></b></span>
+        <button id="punpair" class="btn sm" data-t="changeCode"></button></div>
+    </details>
   </div>
 </div>
 

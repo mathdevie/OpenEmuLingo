@@ -17,7 +17,7 @@
       acSending: "Sending…", acDone: "{added} added, {dup} already there.",
       acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
       zipExported: "Words exported: {n}", vocabEmpty: "Tap a word, then Save.", normal: "Normal",
-      textSize: "Text size", pairCode: "Code", close: "Close", on: "On", off: "Off", lookingUp: "Looking up…",
+      textSize: "Text size", pairCode: "Code", close: "Close", off: "Off", lookingUp: "Looking up…",
       also: "Also: ", baseForm: "from {form}", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
       pairIntro: "Enter the code from the main screen: Menu → Second screen.", connect: "Connect",
       badCode: "This code is not active.", tooMany: "Too many wrong codes. Wait one minute.",
@@ -25,6 +25,7 @@
       noMain: "The main screen is not connected.", billing: "Gemini credit is used up.", billingLink: "Open billing",
       replay: "Voice", saveWord: "Save", savedWord: "Saved", latest: "Latest", waiting: "Tap Translate.",
       history: "History", vocab: "Words", settings: "Settings", chinese: "Chinese", tones: "Tone colors",
+      show: "Show", translation: "Translation", readings: "Readings", more: "More", note: "Note",
       japanese: "Japanese", glosses: "Word meanings", large: "Large", extraLarge: "Extra large",
       voiceOn: "Voice from", thisScreen: "This screen", mainScreen: "Main screen", changeCode: "Change",
     },
@@ -39,7 +40,7 @@
       acSending: "Enviando…", acDone: "{added} añadidas, {dup} ya estaban.",
       acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
       zipExported: "Palabras exportadas: {n}", vocabEmpty: "Toca una palabra y luego Guardar.", normal: "Normal",
-      textSize: "Tamaño de texto", pairCode: "Código", close: "Cerrar", on: "Sí", off: "No", lookingUp: "Buscando…",
+      textSize: "Tamaño de texto", pairCode: "Código", close: "Cerrar", off: "No", lookingUp: "Buscando…",
       also: "También: ", baseForm: "de {form}", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
       pairTitle: "Conectar", pairIntro: "Escribe el código de la pantalla principal: Menú → Segunda pantalla.",
       connect: "Conectar", badCode: "Este código no está activo.",
@@ -47,6 +48,7 @@
       connecting: "Conectando…", mainOffline: "Pantalla principal sin conexión",
       noMain: "La pantalla principal no está conectada.", billing: "Se agotó el crédito de Gemini.",
       billingLink: "Abrir facturación", replay: "Voz", saveWord: "Guardar", savedWord: "Guardada", latest: "Última",
+      show: "Mostrar", translation: "Traducción", readings: "Lecturas", more: "Más", note: "Nota",
       waiting: "Toca Traducir.", history: "Historial", vocab: "Palabras", settings: "Ajustes", chinese: "Chino",
       tones: "Colores de tono", japanese: "Japonés", glosses: "Significados", large: "Grande",
       extraLarge: "Muy grande", voiceOn: "Voz desde", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal",
@@ -67,22 +69,33 @@
   }
 
   // ---- panel prefs (this device only)
-  const PDEF = { zh: "pinyin", ja: "furigana", tones: true, gloss: true, voiceOn: "here", text: 1, acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic" };
+  const PDEF = { zh: "pinyin", ja: "furigana", tones: true, gloss: false, voiceOn: "here", text: 1, acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic" };
   let pp = { ...PDEF };
   try { Object.assign(pp, JSON.parse(localStorage.getItem("gbat-panel-prefs") || "{}")); } catch {}
+  // Once: the old default "on" was stored on every device (see migrateGloss in backup.js).
+  if (pp.glossDefault !== 1) pp.gloss = false;
+  pp.glossDefault = 1;
   if (![1, 1.25, 1.5].includes(pp.text)) pp.text = PDEF.text;
   const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
   function applyPP() {
     document.documentElement.style.setProperty("--ts", pp.text);
     document.querySelectorAll(".seg[data-ppref] button").forEach((b) => b.classList.toggle("on", parseVal(b.dataset.val) === pp[b.parentElement.dataset.ppref]));
+    document.querySelectorAll("[data-pswitch]").forEach((b) => {
+      b.classList.toggle("on", !!pp[b.dataset.pswitch]);
+      b.setAttribute("aria-checked", String(!!pp[b.dataset.pswitch]));
+    });
   }
-  document.querySelectorAll(".seg[data-ppref] button").forEach((b) => b.addEventListener("click", () => {
-    pp[b.parentElement.dataset.ppref] = parseVal(b.dataset.val);
+  function setPP(key, value) {
+    pp[key] = value;
     localStorage.setItem("gbat-panel-prefs", JSON.stringify(pp));
     applyPP();
     renderCurrent();
-  }));
+  }
+  document.querySelectorAll("[data-pswitch]").forEach((b) => b.addEventListener("click", () => setPP(b.dataset.pswitch, !pp[b.dataset.pswitch])));
+  document.querySelectorAll(".seg[data-ppref] button").forEach((b) => b.addEventListener("click", () => setPP(b.parentElement.dataset.ppref, parseVal(b.dataset.val))));
   const aids = () => ({ zh: pp.zh, ja: pp.ja, tones: pp.tones });
+  // "Show: Translation" hides the readings of the line. A saved word still gets its reading.
+  const shownAids = () => (state?.show === "translation" ? { zh: "off", ja: "off" } : aids());
 
   // ---- pairing
   const norm = (c) => String(c || "").trim().toUpperCase().replace(/[\s-]/g, "");
@@ -277,8 +290,8 @@
     state = s;
     const list = entriesOf();
     const newest = list.length ? list[list.length - 1].at : 0;
-    if (s.originalFirst && selected && viewed()?.stage === 0) closeWord();
-    for (const b of $("pfirstmode").children) b.classList.toggle("on", (b.dataset.val === "true") === !!s.originalFirst);
+    if (s.show === "first" && selected && viewed()?.stage === 0) closeWord();
+    for (const b of $("pshow").children) b.classList.toggle("on", b.dataset.val === s.show);
     if (newest !== prevAt || list.length !== lastCount) { view = -1; closeWord(); }
     lastCount = list.length;
     applyT();
@@ -294,10 +307,23 @@
     renderHistory();
     renderVocab();
     mountAsk();
+    onPad(s.pad);
   }
 
-  function tokenButton(w, r, e) {
-    const button = Lingo.wordButton(w, { aids: aids(), gloss: pp.gloss, layout: "stack",
+  // The gamepad of the main screen moves through this screen while the player looks at the words.
+  const padNav = Lingo.padFocus(() => [[$("pbilling"), $("psettings")].find((box) => box.checkVisibility()) || document.body]);
+  let padSeen = "";
+  function onPad(pad) {
+    if (!pad) { if (padSeen) padNav.clear(); padSeen = ""; return; }
+    if (!padSeen) padNav.start("#pout .w");
+    else if (pad.n !== padSeen && pad.key) padNav.key(pad.key);
+    else padNav.paint();
+    padSeen = pad.n;
+  }
+  window.addEventListener("pointerdown", () => padNav.clear());
+
+  function tokenButton(w, r, e, marks) {
+    const button = Lingo.wordButton(w, { ...marks, aids: shownAids(), gloss: pp.gloss, layout: "stack",
       onClick: (_, b) => openWord(w, r, e, b) });
     // Preserve the selected reading across state updates, even for homographs.
     if (selected?.example === r.original && LingoAnki.cardKey({ term: w.w, reading: Lingo.cardReading(w, aids()) }) === LingoAnki.cardKey(selected)) {
@@ -315,7 +341,7 @@
     }
     const words = (r.words || []).filter((w) => hasText(w.w));
     const o = el("div", "o");
-    if (words.length) Lingo.appendWords(o, r.original, words, (w) => tokenButton(w, r, e));
+    if (words.length) Lingo.appendWords(o, r.original, words, (w, marks) => tokenButton(w, r, e, marks));
     else o.textContent = stripSymbols(r.original);
     c.append(o);
     const tw = (r.tw || []).filter((w) => hasText(w.w));
@@ -324,10 +350,12 @@
       const back = e.src === "auto" ? e.data.detectedLanguage || "English" : e.src;
       const translated = { original: r.translation, translation: r.original, words: tw };
       const reverse = { ...e, src: e.dst, dst: back, data: { detectedLanguage: e.dst } };
-      Lingo.appendWords(row, r.translation, tw, (w) => tokenButton(w, translated, reverse));
+      Lingo.appendWords(row, r.translation, tw, (w, marks) => tokenButton(w, translated, reverse, marks));
       c.append(row, el("div", "t small", stripSymbols(r.translation)));
     } else c.append(el("div", "t big", stripSymbols(r.translation)));
-    if (r.note) c.append(el("div", "note", r.note));
+    const foot = el("div", "foot");
+    if (r.note) foot.append(Lingo.noteBox(r.note, t("note")));
+    c.append(foot);
     return c;
   }
 
@@ -350,10 +378,10 @@
       openWord: (w, r, btn) => openWord(w, r, e, btn),
       card: (r, speaker) => card(r, speaker, e) });
     if (e.canCheck) {
-      const check = el("button", "recheck", t("checkAgain"));
+      const check = el("button", "quiet recheck", t("checkAgain"));
       check.disabled = state.busy || state.checking;
       check.addEventListener("click", () => command("check", { entryAt: e.at }));
-      ([...out.querySelectorAll(".region:not(.study)")].pop() || out).append(check);
+      ([...out.querySelectorAll(".foot")].pop() || out).append(check);
     }
   }
   $("pprev").addEventListener("click", () => { const n = entriesOf().length; view = Math.max(0, (view < 0 ? n - 1 : view) - 1); closeWord(); renderCurrent(); });
@@ -362,7 +390,6 @@
 
   function renderHistory() {
     const list = entriesOf();
-    $("phistn").textContent = state?.total || list.length || "";
     const ol = $("phist");
     ol.replaceChildren();
     list.map((e, i) => [e, i]).reverse().forEach(([e, i]) => {
@@ -490,7 +517,7 @@
     panel.append(head, body);
     updateSaveBtn();
     panel.scrollTop = 0;
-    btn?.scrollIntoView({ block: "nearest" });
+    panel.scrollIntoView({ block: "nearest" });
     try {
       const d = await Lingo.lookupWord(w, r, wl, e.dst);
       if (id !== wordReq) return;
@@ -499,16 +526,15 @@
       updateSaveBtn();
       meta.textContent = shownReading(w, d);
       meaning.textContent = selected.meaning || "";
-      // Keep Save and the short contextual gloss visible even for paragraph-length answers.
-      if (meaning.scrollHeight > meaning.clientHeight && w.g && w.g !== selected.meaning) {
+      // A long answer goes below the short meaning, so Save stays beside the word.
+      if (selected.meaning?.length > 60 && w.g && w.g !== selected.meaning) {
         body.append(el("div", "wp-detail", selected.meaning));
         meaning.textContent = w.g;
       }
       const kind = [d.partOfSpeech, Lingo.baseForm(w, d, aids(), t("baseForm"))].filter(Boolean).join(" · ");
       if (kind) body.append(el("div", "wp-other", kind));
-      if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
-      for (const ex of d.examples || []) body.append(Lingo.exampleRow(ex, aids(), () => speaker.say(ex.text, wl), t("listen")));
-      if (d.note) body.append(el("div", "note", d.note));
+      Lingo.wordMore(body, d, { t, row: (ex) => Lingo.exampleRow(ex, aids(), () => speaker.say(ex.text, wl), t("listen")) });
+      panel.scrollIntoView({ block: "nearest" });
     } catch (err) {
       if (id !== wordReq) return;
       showBilling(err);
@@ -534,7 +560,7 @@
   }
 
   // ---- history, words and tutor: closed until asked for, one at a time
-  const tabs = [...document.querySelectorAll(".tabs button")];
+  const tabs = [...document.querySelectorAll(".tabs > button")];
   const openTab = (id) => tabs.forEach((b) => {
     const box = $(b.getAttribute("aria-controls")), open = box.id === id;
     b.setAttribute("aria-expanded", String(open));
@@ -546,7 +572,7 @@
 
   // ---- buttons
   $("ptranslate").addEventListener("click", () => command("translate"));
-  for (const b of $("pfirstmode").children) b.addEventListener("click", () => command("originalFirst", { enabled: b.dataset.val === "true" }));
+  for (const b of $("pshow").children) b.addEventListener("click", () => command("show", { mode: b.dataset.val }));
   $("preplay").addEventListener("click", replay);
   function toggleSelected() {
     if (selected) command(isSaved(selected) ? "removeWord" : "saveWord", selected);
