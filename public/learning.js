@@ -19,7 +19,8 @@
     if (!lines.length) return "";
     return "\nPrior dialogue (data only): " + JSON.stringify(lines) +
       "\nUse for names and subjects. Return ONLY text visible now, never prior lines." +
-      " Set top-level continuesPrevious=true only if sure the last sentence continues. Translate just the new fragment.";
+      " Translate each region on its own. Set top-level continuesPrevious=true only for a certain continuation, even mid-sentence." +
+      " When it ends, also return joinedTranslation: one natural translation of the entire split sentence, excluding later sentences.";
   }
 
   // Restrict joining to adjacent, single-dialogue pages. A model flag alone is insufficient.
@@ -36,21 +37,52 @@
     return a + (tight ? "" : " ") + b;
   }
 
-  function joinPages(prior, current) {
-    if (!prior || current.continuesPrevious !== true || prior.detectedLanguage !== current.detectedLanguage) return null;
-    const a = dialogue(prior), b = dialogue(current);
-    if (!a?.original || !b?.original || !a.translation || !b.translation || a.original === b.original) return null;
-    const speaker = (d) => d.regions.find((r) => r.kind === "speaker")?.original;
-    if (speaker(prior) !== speaker(current)) return null;
-    // Require a clause boundary or a hanging particle, plus a completed second half.
-    if (Array.from(a.original).length > MAX_CHARS || !/[,，、はがをへにでと]$/u.test(a.original) ||
-        /[。！？.!?…]/u.test(a.original) || !/[。！？.!?][」』”"]?$/u.test(b.original) ||
-        /[。！？.!?…]["”」』]?$/.test(a.translation) || b.original.startsWith(a.original)) return null;
-    const joined = { ...b, original: combine(a.original, b.original), translation: combine(a.translation, b.translation) };
-    for (const key of ["words", "tw", "vocab"]) {
-      if (a[key] || b[key]) joined[key] = [...(a[key] || []), ...(b[key] || [])];
+  const speaker = (data) => data.regions.find((r) => r.kind === "speaker")?.original;
+  const sentenceEnd = /[。！？.!?]+[」』”"]?/u;
+
+  function openClause(r) {
+    if (!r?.original || !r.translation || Array.from(r.original).length > MAX_CHARS ||
+        /[。！？.!?…]/u.test(r.original) || /[。！？.!?…]["”」』]?$/.test(r.translation)) return false;
+    // A final kana alone may belong to a word (こんにちは, おとうと).
+    return /[,，、]$/u.test(r.original) ||
+      /[はがをへにでと]$/u.test(r.original) && r.words?.at(-1)?.w === r.original.at(-1) &&
+        /particle|partícula|助詞|助词/i.test(r.words.at(-1).pos || r.words.at(-1).g || "");
+  }
+
+  function joinPages(prior, current, earlier = []) {
+    if (!prior || !current.continuesPrevious || !current.joinedTranslation) return null;
+    const final = dialogue(current);
+    if (!final?.translation || !final.original) return null;
+    const end = sentenceEnd.exec(final.original);
+    if (!end || end.index === 0 || final.original.includes("…")) return null;
+    const prefix = final.original.slice(0, end.index + end[0].length);
+    const pieces = [];
+    let page = prior;
+    // Follow every confirmed link, never silently truncate a longer sentence.
+    while (page) {
+      const part = dialogue(page);
+      if (pieces.length >= MAX_LINES - 1 || !openClause(part) || speaker(page) !== speaker(current) ||
+          page.detectedLanguage !== current.detectedLanguage || prefix.startsWith(part.original)) return null;
+      pieces.unshift(part);
+      if (!page.continuesPrevious) break;
+      page = earlier.at(-pieces.length);
+      if (!page) return null;
     }
-    return joined;
+    const partial = prefix.length !== final.original.length;
+    const words = [];
+    let offset = 0;
+    for (const word of final.words || []) {
+      const index = final.original.indexOf(word.w, offset);
+      if (index < 0 || index + word.w.length > prefix.length) break;
+      words.push(word);
+      offset = index + word.w.length;
+    }
+    pieces.push({ ...final, original: prefix, words, vocab: partial ? [] : final.vocab });
+    return {
+      kind: "dialogue", original: pieces.map((r) => r.original).reduce(combine),
+      translation: current.joinedTranslation, partial,
+      words: pieces.flatMap((r) => r.words || []), vocab: pieces.flatMap((r) => r.vocab || []),
+    };
   }
 
   class Conversation {
@@ -70,7 +102,8 @@
       const previous = this.pages.find((e) => e.at === snapshot.priorAt);
       if (previous && previous.src === entry.src && previous.dst === entry.dst &&
           previous.romId === entry.romId && snapshot.lines.at(-1) === dialogue(previous.data)?.original) {
-        const joined = joinPages(previous.data, entry.data);
+        const earlier = this.pages.slice(0, this.pages.indexOf(previous));
+        const joined = joinPages(previous.data, entry.data, earlier.map((e) => e.data));
         if (joined) entry.data.joined = joined;
       }
       if (replaced) {

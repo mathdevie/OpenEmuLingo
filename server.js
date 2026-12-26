@@ -245,7 +245,11 @@ function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
     detectedLanguage: detected,
     confidence: Math.max(0, Math.min(1, Number(data.confidence) || 0)),
     regions: unique,
-    ...(context.length && data.continuesPrevious === true ? { continuesPrevious: true } : {}),
+    ...(context.length && data.continuesPrevious === true ? {
+      continuesPrevious: true,
+      ...(typeof data.joinedTranslation === "string" && data.joinedTranslation.trim()
+        ? { joinedTranslation: sanitize(data.joinedTranslation, 1200) } : {}),
+    } : {}),
   };
 }
 

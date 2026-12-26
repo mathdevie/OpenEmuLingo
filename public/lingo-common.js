@@ -348,6 +348,7 @@
     if (speaker) out.append(card(speaker, null));
     if (data.joined) {
       const page = el("details", "page-only");
+      page.open = !!data.joined.partial;
       page.append(el("summary", null, t("pageOnly")), el("div", null, data.original), el("div", null, data.translation));
       out.append(page);
     }

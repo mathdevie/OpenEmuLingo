@@ -27,6 +27,7 @@ const mock = fakeFetch(async ({ url, body }) => {
       const [original, translation, w, r] = next
         ? ["回家。", "go home.", "回家", "huí jiā"] : ["下雨，", "If it rains,", "下雨", "xià yǔ"];
       result = { detectedLanguage: "Chinese (Simplified)", continuesPrevious: next,
+        joinedTranslation: next ? "Go home if it rains." : "",
         regions: [{ kind: "dialogue", original, translation, words: [{ w, r, g: "hint" }] }] };
     }
   } else {
@@ -193,13 +194,13 @@ async function study(main, panel, rom) {
   await panel.click("#pout .study");
   await main.waitForSelector("#out .page-only");
   await panel.waitForSelector("#pout .page-only");
-  assert.equal(await panel.textContent("#pout .t"), "If it rains, go home.");
+  assert.equal(await panel.textContent("#pout .t"), "Go home if it rains.");
   assert.deepEqual(await main.evaluate(() => entries.slice(-2).map((e) => e.data.original)), ["下雨，", "回家。"]);
   await panel.locator("#pout button.w").last().click();
   await panel.waitForSelector("#pword .wp-ex");
   await panel.click("#pword .save");
   await main.waitForFunction(() => vocab[0]?.example === "下雨，回家。");
-  assert.equal(await main.evaluate(() => vocab[0].exampleTr), "If it rains, go home.");
+  assert.equal(await main.evaluate(() => vocab[0].exampleTr), "Go home if it rains.");
 
   if (rom) {
     await main.evaluate(async () => { await putState("manual"); await loadManual(); });

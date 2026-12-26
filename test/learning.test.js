@@ -8,6 +8,7 @@ function page(at, original, translation, reading, continued = false) {
   const words = [{ w: original.slice(0, -1), r: reading }];
   return { at, src: "auto", dst: "English", romId: "test", data: {
     detectedLanguage: "Chinese (Simplified)", original, translation, continuesPrevious: continued,
+    joinedTranslation: continued ? "Go home if it rains." : "",
     regions: [{ original, translation, kind: "dialogue", words }],
   } };
 }
@@ -65,7 +66,7 @@ test("confirmed split sentence retains both history pages and saves the complete
   assert.equal(item.example, "下雨，回家。");
   assert.equal(item.audioText, item.example);
   assert.equal(item.exampleReading, "xià yǔ huí jiā");
-  assert.equal(item.exampleTr, "If it rains, go home.");
+  assert.equal(item.exampleTr, "Go home if it rains.");
 });
 
 test("uncertain, cross-speaker, mixed UI, completed and unrelated pages stay separate", () => {
@@ -112,4 +113,45 @@ test("H1 suppresses only separate dialogue echoes, keeping repeats, longer lines
   assert.deepEqual(read("はい", choice), ["はい", "はい"]);
   assert.deepEqual(read("はい", "Next", choice), ["Next", "はい"]);
   assert.deepEqual(read("はい", "▼"), ["はい"]);
+});
+
+test("M4 joins all three confirmed pages using one model translation and refuses a truncated chain", () => {
+  const c = new Learning.Conversation();
+  const a = page(1, "下雨，", "If it rains,", "a");
+  const b = page(2, "天冷，", "and it's cold,", "b", true);
+  const end = page(3, "回家。", "go home.", "c", true);
+  end.data.joinedTranslation = "Go home in cold, rainy weather.";
+  for (const e of [a, b, end]) c.remember(e, c.snapshot());
+  assert.equal(b.data.joined, undefined);
+  assert.equal(end.data.joined.original, "下雨，天冷，回家。");
+  assert.equal(end.data.joined.translation, end.data.joinedTranslation);
+  assert.equal(end.data.joined.words.length, 3);
+  assert.equal(Learning.joinPages(b.data, end.data), null);
+  const more = page(4, "风大，", "and windy,", "d", true);
+  assert.equal(Learning.joinPages(more.data, end.data, [a.data, b.data]), null);
+});
+
+test("M4 rejects ambiguous kana endings and missing whole-sentence translations", () => {
+  for (const [a, b] of [["こんにちは", "げんき ですか？"], ["おとうと", "どこに いるの？"]]) {
+    assert.equal(Learning.joinPages(page(1, a, "A").data, page(2, b, "B", "", true).data), null);
+  }
+  const end = page(2, "回家。", "go home.", "b", true);
+  delete end.data.joinedTranslation;
+  assert.equal(Learning.joinPages(page(1, "下雨，", "If it rains,").data, end.data), null);
+});
+
+test("M4 a second sentence stays on its page and out of the joined example and words", () => {
+  const first = page(1, "下雨，", "If it rains,", "a");
+  const last = page(2, "回家。再见！", "go home. Bye!", "b", true);
+  last.data.regions[0].words = [{ w: "回家" }, { w: "再见" }];
+  const joined = Learning.joinPages(first.data, last.data);
+  assert.equal(joined.original, "下雨，回家。");
+  assert.deepEqual(joined.words.map((w) => w.w), ["下雨", "回家"]);
+  assert.ok(joined.partial);
+  assert.equal(last.data.original, "回家。再见！");
+  const { normalize } = require("../server");
+  assert.match(Learning.contextPrompt(["下雨，"]), /joinedTranslation/);
+  const answer = JSON.stringify(last.data);
+  assert.equal(normalize(answer, { context: ["下雨，"] }).joinedTranslation, "Go home if it rains.");
+  assert.equal(normalize(answer).joinedTranslation, undefined);
 });
