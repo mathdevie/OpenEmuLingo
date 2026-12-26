@@ -185,6 +185,56 @@ each("M4: the reading chooses the entry before the meaning", async (d) => {
   assert.equal(unknown, undefined, "no entry without a reading");
 });
 
+// 120 sentences by an author who did not know the rules. A missing link or marker is acceptable, a wrong one is not.
+const sentences = require("./dictionary-sentences.json");
+const hasFull = Object.values(FILES).every((f) => fs.existsSync(path.join(installed, f)));
+const plain = (region) => JSON.stringify(region, (key, value) => (key === "dict" ? undefined : value));
+const letters = (reading) => reading.normalize("NFC").toLowerCase().replace(/[^\p{L}]/gu, "");
+
+test("unseen Chinese sentences: no false marker, no changed reading, no wrong pinyin", { skip: !hasFull && "run scripts/build-dictionaries.cjs first" }, async () => {
+  const d = new Dictionaries({ dir: installed, log: quiet });
+  let found = 0;
+  for (const { text, translation, words, mistake } of sentences.chinese) {
+    const annotate = async (region) => (await d.annotate({ detectedLanguage: "Chinese (Simplified)", regions: [{ kind: "dialogue", original: text, translation, ...region }] }, { targetLanguage: "English" })).regions[0];
+    for (const field of ["r", "c"]) {
+      const region = await annotate({ words: words.map((w) => ({ w: w.w, r: w[field], g: w.g })), vocab: words.map((w) => ({ term: w.w, reading: w[field], meaning: w.g })) });
+      assert.deepEqual([...region.words, ...region.vocab].filter((w) => w.dict), [], text);
+    }
+    // Compare per run of characters, because the dictionary can divide the words in another place.
+    const truth = ["c", "r"].map((field) => words.flatMap((w) => {
+      const syllables = w[field].split(" ").flatMap((x) => (/.r$/.test(x) ? [x.slice(0, -1), "r"] : [x]));
+      return [...w.w].filter(Chinese.isHan).map((ch, i) => ch + letters(syllables[i]));
+    }));
+    const supplied = (await annotate({})).words.flatMap((w) => [...w.w].map((ch, i) => ch + (w.r ? letters(w.r.split(" ")[i]) : "?")));
+    // CC-CEDICT gives 后面 the optional neutral tone.
+    supplied.forEach((x, i) => assert.ok(x.endsWith("?") || truth.some((t) => t[i] === x) || x === "面mian", `${text} ${x} ${truth[0][i]}`));
+    const wrong = await annotate({ words: words.map((w, i) => ({ w: w.w, r: i === mistake.i ? mistake.r : w.r, g: w.g })) });
+    if (wrong.words[mistake.i].dict) found++;
+  }
+  assert.ok(found >= 37, `${found} of 40 mistakes found`);
+});
+
+test("unseen Japanese sentences: no wrong dictionary form, no false marker, no changed reading", { skip: !hasFull && "run scripts/build-dictionaries.cjs first" }, async () => {
+  const d = new Dictionaries({ dir: installed, log: quiet });
+  let linked = 0;
+  for (const { text, words } of [...sentences.japanese, ...sentences.japaneseSecond]) {
+    for (const [language, gloss] of [["English", (w) => w.g], ["Spanish", () => ""]]) {
+      const input = words.map((w) => ({ w: w.w, r: w.r, ...(w.k ? { k: w.k } : {}), g: gloss(w) }));
+      const region = await japanese(d, input, language);
+      assert.equal(plain(region.words), JSON.stringify(input), text);
+      for (const [i, w] of words.entries()) {
+        const lookup = await d.annotateWord({ word: w.w, reading: w.r, meaning: gloss(w) }, { word: w.w, sentence: text, sourceLanguage: "Japanese", targetLanguage: language });
+        for (const { dict } of [region.words[i], region.vocab[i], lookup]) {
+          assert.equal(dict?.readings, undefined, `${text} ${w.w}`);
+          if (dict?.form) assert.equal(dict.form, w.form.normalize("NFKC"), `${text} ${w.w}`);
+        }
+        if (region.words[i].dict?.form && language === "English") linked++;
+      }
+    }
+  }
+  assert.ok(linked >= 116, `${linked} words linked`);
+});
+
 // ---- Build and installation
 const script = path.join(__dirname, "..", "scripts", "build-dictionaries.cjs");
 const build = (args, env) => new Promise((resolve) => execFile(process.execPath, [script, ...args], { env: { PATH: process.env.PATH, ...env } },

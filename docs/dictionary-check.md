@@ -107,6 +107,20 @@ check. All 42 link in kanji and in kana, and the 12 do not change. Rules were ad
 [dictionary-review.test.js](../test/dictionary-review.test.js) has every example of the first independent
 review. No native speaker reviewed the material.
 
+[dictionary-sentences.json](../test/dictionary-sentences.json) has 120 new sentences by an author (an AI
+agent) who did not know the rules. The rules were fixed before each set was written. Results of the first run:
+
+| Set | Wrong | Correct | Nothing shown |
+| --- | --- | --- | --- |
+| Chinese 1–40, correct readings checked | 0 false markers in 594 checks | | |
+| Chinese 1–40, pinyin supplied | 0 of 483 characters | 356, one with an optional neutral tone | 127 |
+| Japanese 1–40, dictionary forms | **1** (動かすと → 動く) | 60 of 79 | 18 |
+| Japanese 41–80, after that correction | 0 | 56 of 74 | 18 |
+
+In the 40 Chinese sentences, 37 of 40 planted wrong readings were found. In the Japanese ones, 19 of 38.
+No correct Japanese reading got a marker. Without an English meaning, 58 of 153 Japanese forms were linked,
+none wrongly.
+
 ## Cost
 
 Measured on an Apple M4 with Node 24, for one screen of 40 words, 200 times.
