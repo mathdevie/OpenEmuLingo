@@ -883,9 +883,9 @@ function resetConversation() {
 function stageFor(entry) {
   return prefs.originalFirst ? stages.get(entry) || 0 : 2;
 }
-function reveal(entry, expected) {
+function reveal(entry, expected, next) {
   if (!entry || expected >= 2 || stageFor(entry) !== expected) return;
-  stages.set(entry, expected + 1);
+  stages.set(entry, next === 2 || (next === 1 && !expected) ? next : Lingo.nextStage(entry.data, expected, aids()));
   if (!expected) speakEntry(entry);
   if (entry === entries[cur]) renderEntry();
   publishState(true);
@@ -1174,7 +1174,8 @@ function renderEntry(keepWord = false) {
   $("pnext").disabled = $("plast").disabled = cur === entries.length - 1;
   const e = entries[cur];
   const stage = stageFor(e);
-  Lingo.renderDialogue(out, e.data, { stage, reveal: () => reveal(e, stage), aids: aids(), t,
+  Lingo.renderDialogue(out, e.data, { stage, reveal: (next) => reveal(e, stage, next), aids: aids(), t,
+    openWord: (w, r, btn) => openWord(w, r, e, btn),
     card: (r, speaker) => card(r, speaker, e) });
   const row = el("div", "actions");
   const rep = el("button", "ico", "🗣");
@@ -1226,6 +1227,10 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   }
   const entry = retained && retained === checking ? retained : fresh;
   if (entry === fresh) {
+    if (prefs.originalFirst) {
+      const match = retained || entries.find((e) => LingoBackup.historyKey(e) === key);
+      if (match) stages.set(entry, stageFor(match));
+    }
     entries = LingoBackup.dedupeHistory([...entries, entry]);
     if (prefs.context && shot.contextVersion === contextVersion) {
       conversation.remember(entry, snapshot);
@@ -1644,7 +1649,7 @@ function onCommand(cmd) {
   const d = cmd.data || {};
   if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
   else if (cmd.action === "replay") replayVoice();
-  else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage);
+  else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage, d.next);
   else if (cmd.action === "originalFirst" && typeof d.enabled === "boolean") setPref("originalFirst", d.enabled);
   else if (cmd.action === "check" && d.entryAt) checkEntry(entries.find((e) => e.at === d.entryAt));
   else if (["retry", "check"].includes(cmd.action) && pendingRetry && d.retryId === pendingRetry.id) retryCapture(cmd.action === "check");

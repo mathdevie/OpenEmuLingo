@@ -274,7 +274,7 @@ test("original-first stages keep readings, speaker translations, glosses and mea
   first.click();
   const second = render();
   assert.equal(text(second), "Ashuǐ水！showMeaning");
-  second.click();
+  second.children.at(-1).click();
   assert.equal(text(render()), "water speaker meaning");
 });
 
@@ -293,4 +293,28 @@ test("M2 repeated automatic speech after a billing error falls back silently, ma
   assert.deepEqual([warnings, calls, spoken], [1, 1, 3]);
   await speaker.replay();
   assert.deepEqual([warnings, calls, spoken], [2, 2, 4]);
+});
+
+test("C4 reading step skips unavailable aids and opens only the tapped word", () => {
+  const Lingo = loadLingo();
+  const kana = { w: "ひと", r: "hito", g: "person" };
+  const data = { regions: [{ original: "ひと", translation: "hidden", words: [kana] }] };
+  assert.equal(Lingo.nextStage(data, 0, { ja: "furigana" }), 2);
+  assert.equal(Lingo.nextStage(data, 0, { ja: "off" }), 2);
+  assert.equal(Lingo.nextStage({ original: "A" }, 0, {}), 2);
+  assert.equal(Lingo.nextStage(data, 0, { ja: "romaji" }), 1);
+  data.regions[0].words.push({ w: "山", k: "やま" });
+  data.regions[0].original += "山";
+  const out = Lingo.el("div");
+  let selected, revealed;
+  Lingo.renderDialogue(out, data, { stage: 1, aids: { ja: "furigana" }, t: (s) => s,
+    openWord: (w) => { selected = w; }, reveal: (next) => { revealed = next; } });
+  const study = out.children[0];
+  const text = (node) => node.textContent + (node.children || []).map(text).join("");
+  assert.equal(text(study), "ひとやま山showMeaning");
+  study.children[0].children[0].click();
+  assert.equal(selected, kana);
+  assert.equal(revealed, undefined);
+  study.children.at(-1).click();
+  assert.equal(revealed, 2);
 });

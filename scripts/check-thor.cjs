@@ -172,7 +172,13 @@ async function study(main, panel, rom) {
   });
   await panel.waitForSelector("#pout .study .rd");
   assert.doesNotMatch(await panel.textContent("#pout"), /If it rains|hint/);
-  await main.click("#out .study");
+  for (const [page, out, word] of [[main, "#out", "#wordpanel"], [panel, "#pout", "#pword"]]) {
+    await page.click(out + " .study button.w");
+    await page.waitForSelector(word + " .wp-ex");
+    assert.doesNotMatch(await page.textContent(out), /If it rains|hint/);
+    await page.locator(word + " .wp-head .ico").last().click();
+  }
+  await main.click("#out .study .step-label");
   await panel.waitForSelector("#pout .t");
   assert.equal(await panel.textContent("#pout .t"), "If it rains,");
 
@@ -191,7 +197,7 @@ async function study(main, panel, rom) {
   await panel.click("#pout .study");
   await main.waitForSelector("#out .study .rd");
   await panel.waitForSelector("#pout .study .rd");
-  await panel.click("#pout .study");
+  await panel.click("#pout .study .step-label");
   await main.waitForSelector("#out .page-only");
   await panel.waitForSelector("#pout .page-only");
   assert.equal(await panel.textContent("#pout .t"), "Go home if it rains.");
@@ -202,6 +208,16 @@ async function study(main, panel, rom) {
   await main.waitForFunction(() => vocab[0]?.example === "下雨，回家。");
   assert.equal(await main.evaluate(() => vocab[0].exampleTr), "Go home if it rains.");
 
+  if (!rom) {
+    await main.click("#out .recheck");
+    await main.waitForFunction(() => entries[cur].checked && !checking);
+    assert.ok(await main.isVisible("#out .t"));
+    await main.evaluate(() => doTranslate());
+    assert.ok(await main.isVisible("#out .t"));
+    await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at,
+      await main.evaluate(() => entries[cur].at));
+    assert.ok(await panel.isVisible("#pout .t"));
+  }
   if (rom) {
     await main.evaluate(async () => { await putState("manual"); await loadManual(); });
     assert.equal(await main.evaluate(() => conversation.snapshot().lines.length), 0);

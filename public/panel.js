@@ -266,7 +266,7 @@
     state = s;
     const list = entriesOf();
     const newest = list.length ? list[list.length - 1].at : 0;
-    if (s.originalFirst && selected && viewed()?.stage < 2) closeWord();
+    if (s.originalFirst && selected && viewed()?.stage === 0) closeWord();
     $("pfirstmode").checked = !!s.originalFirst;
     if (newest !== prevAt || list.length !== lastCount) { view = -1; closeWord(); }
     lastCount = list.length;
@@ -348,7 +348,8 @@
     out.dataset.entryAt = e.at;
     const stage = e.stage ?? 2;
     Lingo.renderDialogue(out, e.data, { stage, aids: aids(), t,
-      reveal: () => command("reveal", { entryAt: e.at, stage }),
+      reveal: (next) => command("reveal", { entryAt: e.at, stage, next }),
+      openWord: (w, r, btn) => openWord(w, r, e, btn),
       card: (r, speaker) => card(r, speaker, e) });
     if (e.canCheck) {
       const check = el("button", "btn sm recheck", t("checkAgain"));

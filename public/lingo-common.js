@@ -311,28 +311,32 @@
     return data.joined ? pages.map((r) => r.kind === "dialogue" ? data.joined : r) : pages;
   }
 
-  function renderDialogue(out, data, { stage, reveal, aids, t, card }) {
+  function nextStage(data, stage, aids) {
+    return stage === 0 && displayRegions(data).some((r) =>
+      r.words?.some((w) => readingFor(w, aids))) ? 1 : 2;
+  }
+
+  function renderDialogue(out, data, { stage, reveal, aids, t, card, openWord }) {
     const regions = displayRegions(data);
     if (stage < 2) {
-      // Render only the visible material. No hidden translations or tappable definition chips.
-      const button = el("button", "region study");
-      button.type = "button";
+      // Word lookups and revealing the sentence are independent actions.
+      const next = nextStage(data, stage, aids);
+      const study = el(stage ? "div" : "button", "region study");
       for (const r of regions) {
         const row = el("span", r.kind === "speaker" ? "speaker" : "o");
         if (stage === 1 && r.words?.length) {
-          appendWords(row, r.original, r.words, (w) => {
-            const block = el("span", "w");
-            const reading = readingFor(w, aids) || w.k || w.r;
-            if (reading) block.append(toneReading(reading, w.n, aids.tones, aids.zh === "zhuyin"));
-            block.append(toneText(w.w, w.n, aids.tones));
-            return block;
-          });
+          appendWords(row, r.original, r.words, (w) => wordButton(w, {
+            aids, layout: "stack", gloss: false, onClick: (_, btn) => openWord(w, r, btn),
+          }));
         } else row.textContent = stripSymbols(r.original);
-        button.append(row);
+        study.append(row);
       }
-      button.append(el("span", "step-label", t(stage ? "showMeaning" : "showReading")));
-      button.addEventListener("click", reveal);
-      out.append(button);
+      const label = el(stage ? "button" : "span", "step-label", t(next === 1 ? "showReading" : "showMeaning"));
+      const target = stage ? label : study;
+      target.type = "button";
+      target.addEventListener("click", () => reveal(next));
+      study.append(label);
+      out.append(study);
       return;
     }
     let speaker = null;
@@ -451,5 +455,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, displayRegions, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);
