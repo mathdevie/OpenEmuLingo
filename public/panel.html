@@ -12,25 +12,12 @@
 </head>
 <body class="panel-page">
 <header class="ph">
-  <div class="identity">
-    <b class="ph-title">OpenEmuLingo</b>
-    <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
-  </div>
+  <span id="conn" class="conn off" role="status" aria-live="polite"><i></i><span id="conntext"></span></span>
   <div class="pactions">
-    <button id="ptranslate" class="pbig primary">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h13M8 2v3m4 0C11 11 7 15 3 17m2-9 6 7m1 6 5-13 5 13m-8-4h6"/></svg>
-      <span data-t="translate"></span>
-    </button>
-    <button id="preplay" class="pbig">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q6 7 0 14"/></svg>
-      <span data-t="replay"></span>
-    </button>
-    <button id="psave" class="pbig" disabled>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4q0-1 1-1h12q1 0 1 1v17l-7-5z"/></svg>
-      <span data-t="saveWord"></span>
-    </button>
+    <button id="ptranslate" class="pbig primary"><i data-icon="translate"></i><span data-t="translate"></span></button>
+    <button id="preplay" class="pbig"><i data-icon="voice"></i><span data-t="replay"></span></button>
   </div>
-  <button id="settingsbtn" class="ph-ico" aria-label="Settings" title="Settings">⚙</button>
+  <button id="settingsbtn" class="ph-ico" data-t-title="settings"><i data-icon="settings"></i></button>
 </header>
 
 <section id="pair" class="pair" hidden>
@@ -55,56 +42,49 @@
     <p data-t="billing"></p>
     <a class="link" id="pbillinglink" target="_blank" rel="noopener" data-t="billingLink"></a>
   </dialog>
-  <div class="pcols">
-    <section class="pcur">
-      <div id="pout"><p class="pempty" data-t="waiting"></p></div>
-      <div id="pword" class="wordpanel" hidden></div>
-      <div id="pnav" class="pager" hidden>
-        <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
-        <button id="plive" class="pclear" data-t="latest"></button>
-      </div>
-      <details class="vocabbox askbox" id="paskbox" open>
-        <summary>💬 <span data-t="askTutor"></span></summary>
-        <div id="paskwrap"></div>
-      </details>
-    </section>
+  <section class="pcur">
+    <div id="pout"><p class="pempty" data-t="waiting"></p></div>
+    <div id="pword" class="wordpanel" hidden></div>
+    <div id="pnav" class="pager" hidden>
+      <button id="pprev" aria-label="Previous">‹</button><span id="ppos"></span><button id="pnext" aria-label="Next">›</button>
+      <button id="plive" class="pclear" data-t="latest"></button>
+    </div>
+  </section>
 
-    <section class="pside">
-      <details class="vocabbox" open>
-        <summary><span data-t="history"></span> (<span id="phistn">0</span>)</summary>
-        <ol id="phist" class="phist" reversed></ol>
-      </details>
-      <details class="vocabbox" id="pvocabbox">
-        <summary><span data-t="vocab"></span> (<span id="pvocabn">0</span>)</summary>
-        <div id="pvocab"></div>
-        <div class="vocabtools">
-          <button id="pankizip" class="btn primary" data-t="exportAnkiZip"></button>
-          <button id="panki" class="btn" data-t="exportAnkiTsv"></button>
-          <button id="pankiac" class="btn" data-t="sendAnkiConnect"></button>
+  <div class="pmore">
+    <nav class="tabs">
+      <button aria-controls="phistbox"><span data-t="history"></span> <small id="phistn"></small></button>
+      <button aria-controls="pvocabbox"><span data-t="vocab"></span> <small id="pvocabn"></small></button>
+      <button aria-controls="paskbox"><span data-t="askTutor"></span></button>
+    </nav>
+    <section id="phistbox" hidden><ol id="phist" class="phist" reversed></ol></section>
+    <section id="pvocabbox" hidden>
+      <div id="pvocab"></div>
+      <div class="vocabtools">
+        <button id="pankizip" class="btn" data-t="exportAnkiZip"></button>
+        <button id="panki" class="btn" data-t="exportAnkiTsv"></button>
+        <button id="pankiac" class="btn" data-t="sendAnkiConnect"></button>
+      </div>
+      <div id="pacstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+      <details class="ankicfg" id="pankicfg">
+        <summary data-t="ankiConnectSettings"></summary>
+        <div class="ac-grid">
+          <label><span data-t="acUrl"></span><input id="pacurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
+          <label><span data-t="acDeck"></span><input id="pacdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
+          <label><span data-t="acModel"></span><input id="pacmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
         </div>
-        <div id="pacstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
-        <details class="ankicfg" id="pankicfg">
-          <summary data-t="ankiConnectSettings"></summary>
-          <div class="ac-grid">
-            <label><span data-t="acUrl"></span><input id="pacurl" name="ankiConnectUrl" type="url" placeholder="http://127.0.0.1:8765"></label>
-            <label><span data-t="acDeck"></span><input id="pacdeck" name="ankiConnectDeck" type="text" placeholder="OpenEmuLingo"></label>
-            <label><span data-t="acModel"></span><input id="pacmodel" name="ankiConnectModel" type="text" placeholder="Basic"></label>
-          </div>
-          <p class="hint" data-t="acHint"></p>
-        </details>
+        <p class="hint" data-t="acHint"></p>
       </details>
     </section>
-  </div>
-  <div id="planhint" class="lan-hint" hidden role="note">
-    <span data-t="lanHttpsHint"></span>
-    <button id="planhintx" class="x" type="button" aria-label="Dismiss">×</button>
+    <section id="paskbox" hidden><div id="paskwrap"></div></section>
   </div>
 </main>
 
 <div id="psettings" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="psettitle">
   <div class="modal-box">
     <h2 id="psettitle" data-t="settings"></h2>
-    <label class="row"><span data-t="originalFirst"></span><input id="pfirstmode" type="checkbox"></label>
+    <div class="row"><span data-t="originalFirst"></span>
+      <div class="seg" id="pfirstmode"><button data-val="true" data-t="on"></button><button data-val="false" data-t="off"></button></div></div>
     <div class="row"><span data-t="chinese"></span>
       <div class="seg" data-ppref="zh"><button data-val="pinyin">Pinyin</button><button data-val="zhuyin">Zhuyin</button><button data-val="off" data-t="off"></button></div></div>
     <div class="row"><span data-t="tones"></span>

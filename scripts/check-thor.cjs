@@ -133,7 +133,7 @@ async function billing(p, prefix) {
   await p.locator(prefix ? "#pword .ico" : "#wordpanel .ico").first().click();
   await dismiss();
   assert.ok(await p.evaluate(() => window.fallback));
-  if (!prefix) await p.click("#askbox summary");
+  await p.click(prefix ? "[aria-controls=paskbox]" : "#askbox summary");
   const input = "#" + prefix + "askinput";
   await p.fill(input, "Why?");
   await p.press(input, "Enter");
@@ -148,7 +148,7 @@ async function study(main, panel, rom) {
   await main.click('[data-toggle="context"]');
   await main.click("#resume");
   await panel.click("#settingsbtn");
-  await panel.check("#pfirstmode");
+  await panel.click('#pfirstmode [data-val="true"]');
   await panel.click("#psetclose");
   await main.waitForFunction(() => prefs.originalFirst);
   await main.selectOption("#dst", "Spanish"); // not in the cache yet
@@ -259,10 +259,11 @@ async function study(main, panel, rom) {
 // Synthetic frames with controlled responses exercise review races on both screens.
 async function reviewChecks(main, panel) {
   await main.click("#menubtn");
+  // The same value as the automatic one gives control back to Automatic.
+  await main.click('[data-toggle="touch"]');
+  assert.equal(await main.evaluate(() => prefs.touch), null);
   await main.click("#sect-screen summary");
-  for (const key of ["touch", "side"]) {
-    await main.click('[data-pref="' + key + '"] [data-val="null"]');
-  }
+  await main.click('[data-pref="side"] [data-val="null"]');
   await main.click("#resume");
   await main.waitForSelector("#pad", { state: "hidden" });
   await main.waitForSelector("aside", { state: "hidden" });
@@ -306,11 +307,11 @@ async function reviewChecks(main, panel) {
   // L2. Both the help retry and the panel retry must re-use the checked frame.
   await panel.click("#pout .recheck");
   await main.waitForSelector("#help");
-  assert.match(await main.textContent("#helpintro"), /stronger Ollama model test-large/);
+  assert.equal(await main.textContent("#helptitle"), "test-large is not installed.");
   assert.match(await main.textContent("#helpsteps"), /ollama pull test-large/);
   await main.click("#helpretry");
   await main.waitForFunction(() => traces.length === 4 && !checking);
-  await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No readable"));
+  await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No text found."));
   assert.ok(await panel.isHidden("#ptrystrong"));
   await panel.click("#ptryagain");
   await main.waitForFunction(() => traces.length === 5 && !checking);
@@ -367,7 +368,7 @@ async function reviewChecks(main, panel) {
         await tick();
         $("askactions").firstChild.click();
         await tick();
-        if (busy || $("translate").disabled || lastStatus.msg !== t("ready")) throw Error("Clear did not reset");
+        if (busy || $("translate").disabled || lastStatus.msg) throw Error("Clear did not reset");
       }
       release();
       await pending;
@@ -437,7 +438,7 @@ async function checkRecovery(main, panel) {
     await main.waitForFunction(() => !busy);
     await panel.waitForSelector("#ptryagain:enabled");
     for (const [page, prefix] of [[main, ""], [panel, "p"]]) {
-      assert.match(await page.textContent("#" + prefix + "status"), early ? /No readable/ : /review unavailable/);
+      assert.match(await page.textContent("#" + prefix + "status"), early ? /No text found/ : /review unavailable/);
       assert.equal(await page.textContent("#" + prefix + "out .wt"), early ? "mountain" : "lake");
       assert.ok(await page.isEnabled("#" + prefix + "tryagain"));
     }
@@ -487,7 +488,6 @@ async function readability(main, panel) {
           const at = Date.now();
           entries = [entries.at(-1) || { at: 1, data }, { at, src: lang, dst: "English", data }];
           cur = 1;
-          setStatus(t("done", { lang, pct: 87 }), false, true);
           publishState(true);
           return at;
         }, { lang, words, count });
@@ -524,7 +524,7 @@ async function readability(main, panel) {
           await panel.evaluate(() => {
             const rect = (s) => document.querySelector(s).getBoundingClientRect();
             const middle = (r) => r.y + r.height / 2;
-            for (const s of [".wp-word", ".wp-meaning", ".wp-meta", "#pword .save", "#ptranslate", "#preplay", "#psave"]) {
+            for (const s of [".wp-word", ".wp-meaning", ".wp-meta", "#pword .save", "#ptranslate", "#preplay"]) {
               const r = rect(s);
               const row = s.startsWith(".wp") || s === "#pword .save" ? ".wp-head" : ".ph";
               if (r.top < 0 || r.bottom > innerHeight || r.right > innerWidth || r.left < 0 ||
@@ -554,7 +554,7 @@ async function menu(p) {
     [0, 0, true, await p.evaluate(() => innerHeight)]);
   for (const s of ["#resume", "#src", "#dst", "#status"]) assert.ok(await inside(s), s + " is visible in the menu");
   assert.ok(await p.isHidden("#roicustom"));
-  await p.locator("#menu > :last-child summary").scrollIntoViewIfNeeded();
+  await p.locator("#menu > :last-child").scrollIntoViewIfNeeded();
   for (const s of ["#menu > :last-child", "#resume", "#status"]) assert.ok(await inside(s), s + " after scrolling");
   assert.ok(await p.evaluate(() => $("menu").scrollWidth <= $("menu").clientWidth && !$("menu").parentElement.closest("[hidden]")));
   await p.click("#resume");
@@ -616,7 +616,7 @@ async function scenario(browser, base, width, scale, rom) {
     let release;
     releaseCheck = { promise: new Promise((resolve) => { release = resolve; }) };
     await panel.click("#pout .recheck");
-    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("longer"));
+    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("Checking"));
     assert.equal(await panel.textContent("#pout .t"), "To the sky!");
     release();
     releaseCheck = null;
@@ -640,7 +640,7 @@ async function scenario(browser, base, width, scale, rom) {
     await panel.click("#ptryagain");
     await main.waitForFunction((id) => pendingRetry && pendingRetry.id !== id && !busy, firstId);
     await panel.waitForSelector("#pretry");
-    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No readable"));
+    await panel.waitForFunction(() => document.querySelector("#pstatus").textContent.includes("No text found."));
     empty = false;
     await main.click("#trystrong");
     await main.waitForFunction(() => !busy && entries.length === 2);

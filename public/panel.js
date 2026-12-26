@@ -2,59 +2,55 @@
 // Follows the main emulator tab in real time (SSE) and can ask it to translate. See lib/sessions.js.
 (function () {
   "use strict";
-  const { API, el, stripSymbols, hasText, postJSON } = Lingo;
+  const { API, el, iconButton, stripSymbols, hasText, postJSON } = Lingo;
+  Lingo.fillIcons();
   const $ = (id) => document.getElementById(id);
 
   const T = {
     en: {
-      originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning", pageOnly: "This page only",
-      pairTitle: "Connect to OpenEmuLingo", pairIntro: "Enter the pairing code shown in the main screen: Menu → Second screen.", connect: "Connect",
-      badCode: "That code is not active. Check the code on the main screen (Menu → Second screen).", offline: "Can't reach the server.",
-      checkAgain: "Check again (slower)", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
-      billing: "Gemini credit is used up.", billingLink: "Open AI Studio billing",
-      translate: "Translate", replay: "Voice", saveWord: "Save", savedWord: "Saved", latest: "Latest",
-      waiting: "Waiting for the first translation… Press Translate here or on the main screen.",
-      askTutor: "Ask the tutor", askPlaceholder: "Ask about this dialogue (grammar, a word…)", ask: "Ask", thinking: "Thinking…",
-      history: "Dialogue history", vocab: "Saved vocabulary", exportAnki: "Export for Anki",
-      exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
-      ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
-      acHint: "On-demand only (never called automatically). Configure AnkiConnect webCorsOriginList or use Export Anki (.zip).",
-      acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acPartial: "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).", acErr: "AnkiConnect failed: {err}",
-      zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
-      vocabEmpty: "Tap a word, then Save.",
-      settings: "Panel settings", chinese: "Chinese reading", tones: "Tone colors", japanese: "Japanese reading", glosses: "Glosses",
-      normal: "Normal", large: "Large", extraLarge: "Extra large",
-      voiceOn: "Voice plays on", thisScreen: "This screen", mainScreen: "Main screen", textSize: "Text size", pairCode: "Code", changeCode: "Change code",
-      close: "Close", on: "On", off: "Off", connected: "Connected · {code}", mainOffline: "Main screen offline · {code}", connecting: "Connecting…",
-      lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", remove: "Remove", noMain: "The main screen is not connected.", sent: "Sent to the main screen",
-      undo: "Undo", tooMany: "Too many wrong codes. Wait one minute.",
-      listen: "Listen", tapWord: "Tap a word for its meaning",
-      lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
+      originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning",
+      pageOnly: "This page only", checkAgain: "Check again", tryAgain: "Try again", tryStrong: "Use check model",
+      translate: "Translate", askTutor: "Tutor", askPlaceholder: "Ask about this line", ask: "Ask",
+      thinking: "Thinking…", exportAnkiZip: "Export for Anki", exportAnkiTsv: "Text only",
+      sendAnkiConnect: "Send to Anki", ankiConnectSettings: "AnkiConnect", acUrl: "URL", acDeck: "Deck",
+      acModel: "Note type", acHint: "Needs Anki on a computer. Add this page to webCorsOriginList in AnkiConnect.",
+      acSending: "Sending…", acDone: "{added} added, {dup} already there.",
+      acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
+      zipExported: "Words exported: {n}", vocabEmpty: "Tap a word, then Save.", normal: "Normal",
+      textSize: "Text size", pairCode: "Code", close: "Close", on: "On", off: "Off", lookingUp: "Looking up…",
+      also: "Also: ", remove: "Remove", undo: "Undo", listen: "Listen", pairTitle: "Connect",
+      pairIntro: "Enter the code from the main screen: Menu → Second screen.", connect: "Connect",
+      badCode: "This code is not active.", tooMany: "Too many wrong codes. Wait one minute.",
+      offline: "No connection.", connecting: "Connecting…", mainOffline: "Main screen offline",
+      noMain: "The main screen is not connected.", billing: "Gemini credit is used up.", billingLink: "Open billing",
+      replay: "Voice", saveWord: "Save", savedWord: "Saved", latest: "Latest", waiting: "Tap Translate.",
+      history: "History", vocab: "Words", settings: "Settings", chinese: "Chinese", tones: "Tone colors",
+      japanese: "Japanese", glosses: "Word meanings", large: "Large", extraLarge: "Extra large",
+      voiceOn: "Voice from", thisScreen: "This screen", mainScreen: "Main screen", changeCode: "Change",
     },
     es: {
-      originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado", pageOnly: "Solo esta página",
-      pairTitle: "Conectar con OpenEmuLingo", pairIntro: "Escribe el código que aparece en la pantalla principal: Menú → Segunda pantalla.", connect: "Conectar",
-      badCode: "Ese código no está activo. Revisa el código en la pantalla principal (Menú → Segunda pantalla).", offline: "No se puede conectar con el servidor.",
-      checkAgain: "Revisar (más lento)", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
-      billing: "Se agotó el crédito de Gemini.", billingLink: "Abrir facturación de AI Studio",
-      translate: "Traducir", replay: "Voz", saveWord: "Guardar", savedWord: "Guardada", latest: "Última",
-      waiting: "Esperando la primera traducción… Pulsa Traducir aquí o en la pantalla principal.",
-      askTutor: "Preguntar al tutor", askPlaceholder: "Pregunta sobre este diálogo (gramática, una palabra…)", ask: "Preguntar", thinking: "Pensando…",
-      history: "Historial de diálogos", vocab: "Vocabulario guardado", exportAnki: "Exportar para Anki",
-      exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
-      ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
-      acHint: "Solo bajo demanda (nunca se llama automáticamente). Configura webCorsOriginList en AnkiConnect o usa Exportar Anki (.zip).",
-      acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acPartial: "AnkiConnect: {added} añadidas, {dup} duplicadas, {failed} fallidas ({err}).", acErr: "Error de AnkiConnect: {err}",
-      zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
-      vocabEmpty: "Toca una palabra y luego Guardar.",
-      settings: "Ajustes del panel", chinese: "Lectura del chino", tones: "Colores de tono", japanese: "Lectura del japonés", glosses: "Glosas",
-      normal: "Normal", large: "Grande", extraLarge: "Muy grande",
-      voiceOn: "La voz suena en", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal", textSize: "Tamaño de texto", pairCode: "Código", changeCode: "Cambiar código",
-      close: "Cerrar", on: "Sí", off: "No", connected: "Conectado · {code}", mainOffline: "Pantalla principal desconectada · {code}", connecting: "Conectando…",
-      lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", remove: "Quitar", noMain: "La pantalla principal no está conectada.", sent: "Enviado a la pantalla principal",
-      undo: "Deshacer", tooMany: "Demasiados códigos incorrectos. Espera un minuto.",
-      listen: "Escuchar", tapWord: "Toca una palabra para ver su significado",
-      lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
+      originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado",
+      pageOnly: "Solo esta página", checkAgain: "Revisar", tryAgain: "Reintentar",
+      tryStrong: "Usar modelo de revisión", translate: "Traducir", askTutor: "Tutor",
+      askPlaceholder: "Pregunta sobre esta línea", ask: "Preguntar", thinking: "Pensando…",
+      exportAnkiZip: "Exportar a Anki", exportAnkiTsv: "Solo texto", sendAnkiConnect: "Enviar a Anki",
+      ankiConnectSettings: "AnkiConnect", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
+      acHint: "Necesita Anki en un ordenador. Añade esta página a webCorsOriginList en AnkiConnect.",
+      acSending: "Enviando…", acDone: "{added} añadidas, {dup} ya estaban.",
+      acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
+      zipExported: "Palabras exportadas: {n}", vocabEmpty: "Toca una palabra y luego Guardar.", normal: "Normal",
+      textSize: "Tamaño de texto", pairCode: "Código", close: "Cerrar", on: "Sí", off: "No", lookingUp: "Buscando…",
+      also: "También: ", remove: "Quitar", undo: "Deshacer", listen: "Escuchar",
+      pairTitle: "Conectar", pairIntro: "Escribe el código de la pantalla principal: Menú → Segunda pantalla.",
+      connect: "Conectar", badCode: "Este código no está activo.",
+      tooMany: "Demasiados códigos incorrectos. Espera un minuto.", offline: "Sin conexión.",
+      connecting: "Conectando…", mainOffline: "Pantalla principal sin conexión",
+      noMain: "La pantalla principal no está conectada.", billing: "Se agotó el crédito de Gemini.",
+      billingLink: "Abrir facturación", replay: "Voz", saveWord: "Guardar", savedWord: "Guardada", latest: "Última",
+      waiting: "Toca Traducir.", history: "Historial", vocab: "Palabras", settings: "Ajustes", chinese: "Chino",
+      tones: "Colores de tono", japanese: "Japonés", glosses: "Significados", large: "Grande",
+      extraLarge: "Muy grande", voiceOn: "Voz desde", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal",
+      changeCode: "Cambiar",
     },
   };
   let state = null; // last state published by the main tab
@@ -67,6 +63,7 @@
   function applyT() {
     document.documentElement.lang = lang();
     document.querySelectorAll("[data-t]").forEach((n) => { n.textContent = t(n.dataset.t); });
+    document.querySelectorAll("[data-t-title]").forEach((n) => { n.title = t(n.dataset.tTitle); });
   }
 
   // ---- panel prefs (this device only)
@@ -167,7 +164,7 @@
     });
     src.addEventListener("presence", (ev) => {
       try { mainOnline = JSON.parse(ev.data).main > 0; } catch {}
-      setConn(mainOnline ? "on" : "warn", t(mainOnline ? "connected" : "mainOffline", { code }));
+      setConn(mainOnline ? "on" : "warn", mainOnline ? "" : t("mainOffline"));
     });
     src.addEventListener("error", () => {
       setConn("off", t("connecting"));
@@ -195,7 +192,7 @@
         const snap = await r.json().catch(() => null);
         if (snap) {
           mainOnline = !!(snap.presence && snap.presence.main > 0);
-          setConn(mainOnline ? "on" : "warn", t(mainOnline ? "connected" : "mainOffline", { code: activeCode }));
+          setConn(mainOnline ? "on" : "warn", mainOnline ? "" : t("mainOffline"));
           if (snap.state && (!state || String(snap.eventId || "") !== lastEventId)) onState(snap.state, String(snap.eventId || ""));
         }
       }
@@ -281,13 +278,13 @@
     const list = entriesOf();
     const newest = list.length ? list[list.length - 1].at : 0;
     if (s.originalFirst && selected && viewed()?.stage === 0) closeWord();
-    $("pfirstmode").checked = !!s.originalFirst;
+    for (const b of $("pfirstmode").children) b.classList.toggle("on", (b.dataset.val === "true") === !!s.originalFirst);
     if (newest !== prevAt || list.length !== lastCount) { view = -1; closeWord(); }
     lastCount = list.length;
     applyT();
     applyPP();
     const st = s.status || {};
-    setStatus(st.done ? "" : st.msg, st.err);
+    setStatus(st.msg, st.err);
     $("ptranslate").disabled = !!s.busy;
     $("pundo").hidden = !st.undo;
     $("pretry").hidden = !s.retryId;
@@ -330,21 +327,7 @@
       Lingo.appendWords(row, r.translation, tw, (w) => tokenButton(w, translated, reverse));
       c.append(row, el("div", "t small", stripSymbols(r.translation)));
     } else c.append(el("div", "t big", stripSymbols(r.translation)));
-    if (r.note) c.append(el("div", "note", "💡 " + r.note));
-    if (r.vocab && r.vocab.length) {
-      const chips = el("div", "chips");
-      for (const v of r.vocab.filter((v) => hasText(v.term))) {
-        const on = isSaved(v);
-        const b = el("button", "chip" + (on ? " on" : ""), (on ? "✓ " : "+ ") + v.term);
-        b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
-        b.addEventListener("click", () => {
-          const item = Lingo.gameCard(v, r, e, {}, { aids: aids() });
-          command(isSaved(v) ? "removeWord" : "saveWord", item);
-        });
-        chips.append(b);
-      }
-      c.append(chips);
-    }
+    if (r.note) c.append(el("div", "note", r.note));
     return c;
   }
 
@@ -358,7 +341,7 @@
     $("ppos").textContent = idx + 1 + " / " + list.length;
     $("pprev").disabled = idx === 0;
     $("pnext").disabled = idx === list.length - 1;
-    $("plive").disabled = view < 0;
+    $("plive").hidden = view < 0;
     out.replaceChildren();
     out.dataset.entryAt = e.at;
     const stage = e.stage ?? 2;
@@ -366,21 +349,12 @@
       reveal: (next) => command("reveal", { entryAt: e.at, stage, next }),
       openWord: (w, r, btn) => openWord(w, r, e, btn),
       card: (r, speaker) => card(r, speaker, e) });
-    // Keep a closing mark on the same flex line as its word.
-    for (const mark of out.querySelectorAll(".o > .w + .separator")) {
-      if (!/^[。，、！？：；」』）!?.,:;]+$/u.test(mark.textContent)) continue;
-      const word = mark.previousElementSibling;
-      const group = el("span", "with-mark");
-      word.before(group);
-      group.append(word, mark);
-    }
     if (e.canCheck) {
-      const check = el("button", "btn sm recheck", t("checkAgain"));
+      const check = el("button", "recheck", t("checkAgain"));
       check.disabled = state.busy || state.checking;
       check.addEventListener("click", () => command("check", { entryAt: e.at }));
-      (out.querySelector(".region:last-child .chips") || out).append(check);
+      ([...out.querySelectorAll(".region:not(.study)")].pop() || out).append(check);
     }
-    if (stage === 2) out.append(el("p", "hint", t("tapWord")));
   }
   $("pprev").addEventListener("click", () => { const n = entriesOf().length; view = Math.max(0, (view < 0 ? n - 1 : view) - 1); closeWord(); renderCurrent(); });
   $("pnext").addEventListener("click", () => { const n = entriesOf().length; const v = (view < 0 ? n - 1 : view) + 1; view = v >= n - 1 ? -1 : v; closeWord(); renderCurrent(); });
@@ -388,7 +362,7 @@
 
   function renderHistory() {
     const list = entriesOf();
-    $("phistn").textContent = state && state.total ? state.total : list.length;
+    $("phistn").textContent = state?.total || list.length || "";
     const ol = $("phist");
     ol.replaceChildren();
     list.map((e, i) => [e, i]).reverse().forEach(([e, i]) => {
@@ -404,7 +378,8 @@
 
   function renderVocab() {
     const vocab = (state && state.vocab) || [];
-    $("pvocabn").textContent = vocab.length;
+    $("pvocabn").textContent = vocab.length || "";
+    document.querySelector("#pvocabbox .vocabtools").hidden = $("pankicfg").hidden = !vocab.length;
     const box = $("pvocab");
     box.replaceChildren();
     if (!vocab.length) box.append(el("p", "empty", t("vocabEmpty")));
@@ -490,13 +465,8 @@
     updateSaveBtn();
   }
   function updateSaveBtn() {
-    const b = $("psave");
-    b.disabled = !selected;
-    const saved = selected && isSaved(selected);
-    b.classList.toggle("on", !!saved);
-    b.querySelector("[data-t]").textContent = saved ? t("savedWord") : t("saveWord");
     const save = $("pword").querySelector(".save");
-    if (save) save.textContent = b.querySelector("[data-t]").textContent;
+    if (save && selected) save.textContent = t(isSaved(selected) ? "savedWord" : "saveWord");
   }
   async function openWord(w, r, e, btn) {
     const id = ++wordReq;
@@ -509,12 +479,8 @@
     panel.hidden = false;
     panel.replaceChildren();
     const head = el("div", "wp-head");
-    const listen = el("button", "ico", "🔊");
-    listen.title = t("listen");
-    listen.addEventListener("click", () => speaker.say(w.w, wl));
-    const close = el("button", "ico", "×");
-    close.title = t("close");
-    close.addEventListener("click", closeWord);
+    const listen = iconButton("voice", t("listen"), () => speaker.say(w.w, wl));
+    const close = iconButton("close", t("close"), closeWord);
     const save = el("button", "btn save");
     save.addEventListener("click", toggleSelected);
     const meta = el("span", "wp-meta", shownReading(w));
@@ -541,7 +507,6 @@
       if (d.partOfSpeech) body.append(el("div", "wp-other", d.partOfSpeech));
       if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
       if (d.examples && d.examples.length) {
-        body.append(el("div", "wp-h", t("examples")));
         for (const ex of d.examples) {
           const row = el("div", "wp-ex");
           const line = el("div", "wp-ext", ex.text);
@@ -551,7 +516,7 @@
           body.append(row);
         }
       }
-      if (d.note) body.append(el("div", "note", "💡 " + d.note));
+      if (d.note) body.append(el("div", "note", d.note));
     } catch (err) {
       if (id !== wordReq) return;
       showBilling(err);
@@ -576,14 +541,24 @@
     }));
   }
 
+  // ---- history, words and tutor: closed until asked for, one at a time
+  const tabs = [...document.querySelectorAll(".tabs button")];
+  const openTab = (id) => tabs.forEach((b) => {
+    const box = $(b.getAttribute("aria-controls")), open = box.id === id;
+    b.setAttribute("aria-expanded", String(open));
+    box.hidden = !open;
+    if (open) box.scrollIntoView({ block: "nearest" });
+  });
+  tabs.forEach((b) => b.addEventListener("click", () => openTab(b.getAttribute("aria-expanded") === "true" ? "" : b.getAttribute("aria-controls"))));
+  openTab("");
+
   // ---- buttons
-  $("ptranslate").addEventListener("click", async () => { if (await command("translate")) setStatus(t("sent")); });
-  $("pfirstmode").addEventListener("change", (ev) => command("originalFirst", { enabled: ev.target.checked }));
+  $("ptranslate").addEventListener("click", () => command("translate"));
+  for (const b of $("pfirstmode").children) b.addEventListener("click", () => command("originalFirst", { enabled: b.dataset.val === "true" }));
   $("preplay").addEventListener("click", replay);
   function toggleSelected() {
     if (selected) command(isSaved(selected) ? "removeWord" : "saveWord", selected);
   }
-  $("psave").addEventListener("click", toggleSelected);
   $("pundo").addEventListener("click", () => command("undo"));
   $("ptryagain").addEventListener("click", () => command("retry", { retryId: state.retryId }));
   $("ptrystrong").addEventListener("click", () => command("check", { retryId: state.retryId }));
@@ -592,20 +567,8 @@
   $("psettings").addEventListener("click", (e) => { if (e.target === $("psettings")) $("psettings").hidden = true; });
   $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; lastEventId = ""; localStorage.removeItem("gbat-panel-code"); showPair(""); });
 
-  const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
-  function updateLanHint() {
-    let dismissed = false;
-    try { dismissed = localStorage.getItem(LAN_HINT_KEY) === "1"; } catch {}
-    $("planhint").hidden = dismissed || !Lingo.isInsecureLan();
-  }
-  $("planhintx").addEventListener("click", () => {
-    try { localStorage.setItem(LAN_HINT_KEY, "1"); } catch {}
-    updateLanHint();
-  });
-
   applyT();
   applyPP();
-  updateLanHint();
   mountAsk();
   if (code) join(code); else showPair("");
 })();

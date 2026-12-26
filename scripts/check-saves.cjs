@@ -159,7 +159,7 @@ const key = "com.endrift.gbajs.TEST";
     // Merge: the newer save and state stay.
     await p.setInputFiles("#backupimport", old);
     await p.waitForFunction(() => /Imported/.test($("backupstatus").textContent));
-    assert.match(await p.textContent("#backupstatus"), /2 newer save/);
+    assert.match(await p.textContent("#backupstatus"), /Newer saves kept: 2/);
     assert.equal(await stored(p, ownKey(A)), 12);
     assert.equal(await p.evaluate(async () => (await getState("manual")).savedAt), stateAt);
     // Without a date the player decides, and the running game does not write its old save back.
@@ -180,7 +180,7 @@ const key = "com.endrift.gbajs.TEST";
     await p.setInputFiles("#backupimport", old);
     const [again] = await Promise.all([p.waitForEvent("download"), answer(p, "Export first")]);
     await again.saveAs(path.join(dir, "again.json"));
-    assert.match(await answer(p, "Cancel"), /2 saves and 1 words?/);
+    assert.match(await answer(p, "Cancel"), /2 game saves and 1 words/);
     assert.equal(await snapshot(), all);
     await p.setInputFiles("#backupimport", old);
     await answer(p, "Replace");

@@ -218,9 +218,10 @@ test("Lingo.voiceLang recognizes ISO language codes as well as full language nam
 
 test("reading lines preserve punctuation, color the 儿 suffix and respect Japanese word boundaries", () => {
   const Lingo = loadLingo();
-  const row = { children: [], append(node) { this.children.push(node.textContent); } };
+  const text = (node) => node.children?.length ? node.children.map(text) : node.textContent;
+  const row = { children: [], append(...nodes) { this.children.push(...nodes.map(text)); } };
   Lingo.appendWords(row, "「花儿，哪儿？」", [{ w: "花儿" }, { w: "哪儿" }], (w) => ({ textContent: w.w }));
-  assert.deepEqual(row.children, ["「", "花儿", "，", "哪儿", "？」"]);
+  assert.deepEqual(row.children, ["「", ["花儿", "，"], ["哪儿", "？」"]], "a closing mark stays with its word");
   assert.deepEqual(Lingo.toneText("一点儿", "yi4 dianr3").children.map((node) => node.className), ["t4", "t3", "t3"]);
   assert.deepEqual(Lingo.toneText("女儿", "nü3 er2").children.map((node) => node.className), ["t3", "t2"]);
   assert.equal(Lingo.readingFor({ w: "哪儿", n: "nar3" }, { zh: "zhuyin" }), "ㄋㄚㄦˇ");

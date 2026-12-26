@@ -31,18 +31,17 @@ No accounts, no subscriptions, no cloud required.
 
 ## Screenshots
 
-The three screenshots below use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, an open source
-(MPL-2.0) homebrew GBA game, translated from English to Spanish.
+These screenshots use original mock scenes, dialogue and model answers.
 
-**Translate the screen** (press `Space`): original text, word-by-word glosses, translation and a language note.
+**Translate the screen** (press `Space`): original text, readings, word meanings, translation and a language note.
 
 ![Translating a dialog](docs/translate.png)
 
-**Learning mode**: click any word for its meaning, other senses and example sentences.
+**Learning mode**: tap a word for its reading, meaning and examples.
 
 ![Word details](docs/word-detail.png)
 
-**Menu**: sound, learning mode, speed, theme, text size, save states and files.
+**Menu**: languages, learning mode, speed, theme, text size, save states and files.
 
 ![Menu](docs/menu.png)
 
@@ -114,7 +113,7 @@ node server.js
 
 Open <http://localhost:3000>.
 
-1. Click **Load ROM** (or the empty screen) and pick your `.gba` file.
+1. Click **Load a game** on the empty screen and pick your `.gba` file.
 2. Play. When text appears on screen, press **Space** (or the **Translate** button).
 3. The first translation is slower because Ollama has to load the model; the next ones are faster.
 
@@ -177,7 +176,7 @@ for translations, glosses and vocabulary. The game fits the available height as 
    Run `node server.js` from the project directory and find the LAN address in the console.
 2. On the Thor, open that address in Chrome on the screen you want for play. Load your own `.gba`
    file from the device. Set **From** to the language on screen and **To** to your preferred translation.
-   Press **◧** if those selectors are hidden.
+   Both are also at the top of **Menu**.
 3. On the other screen, open the URL in **Menu → Second screen**. You can also append `/panel`
    to the server address and enter the six-character pairing code. Keep both windows open.
 4. Press a controller button and check **Menu → Gamepad**. If the controller is missing, see
@@ -186,7 +185,7 @@ for translations, glosses and vocabulary. The game fits the available height as 
 
 ### Choose reading aids
 
-Enable **Learning mode**. Use **Menu → Reading aids** on the game screen and the gear on the
+Enable **Learning mode**. Use **Menu → Readings** on the game screen and the settings button on the
 other screen. Each screen keeps its own reading preferences. In the panel settings, choose
 **Text size → Normal, Large or Extra large**. The panel remembers the size after a reload.
 It enlarges the original, readings, glosses and translation while keeping the toolbar compact.
@@ -197,7 +196,7 @@ It enlarges the original, readings, glosses and translation while keeping the to
 | Traditional Chinese | Chinese (Traditional) | Choose Zhuyin for Bopomofo or Pinyin for Latin letters. |
 | Japanese | Japanese | Furigana adds kana to kanji. Choose Romaji for Latin readings, including kana-only lines. |
 
-Start with **Full Screen**, especially for menus. If the script is ambiguous, set **From** explicitly.
+Start with **Capture area → Full**, especially for menus. If the script is ambiguous, set **From** explicitly.
 A game’s file name or region code can differ from its dialogue language.
 
 ### Both Thor layouts
@@ -212,14 +211,16 @@ has not been verified. Open an image to see it at full resolution.
 | ![Japanese panel with furigana and a word lookup](docs/thor-panel-1920.png) | ![Japanese game screen with a moonlit lake](docs/thor-game-1240.png) |
 
 In **Automatic** mode, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
-controller. Press **◧** to override the side panel setting or use the touch controls toggle in **Menu**.
-Choose **Automatic**, **Show** or **Hide** for each in **Menu → Second screen**. Older settings and
+controller. Press the side panel button to override the first, or **Menu → Touch controls** for the second.
+**Menu → Second screen → Side panel** also has **Automatic**, **Show** and **Hide**. Touch controls return to
+automatic when your choice matches what the app would do. Older settings and
 backups migrate saved visible defaults to **Automatic** and retain hidden controls. New choices persist.
 
 The panel puts the original above the translation, with colored Pinyin or Zhuyin for Chinese and
-furigana or romaji for Japanese. **Translate**, **Voice** and **Save** stay at the top as you scroll.
+furigana or romaji for Japanese. **Translate** and **Voice** stay at the top as you scroll.
+The dot next to them is green while the game screen is connected.
 Tap a word for its reading, meaning and **Save** in one row. Longer explanations and examples
-scroll below that row. The panel also has dialogue history, a tutor box and Anki export. Sync uses
+scroll below that row. **History**, **Words** and **Tutor** are closed until you tap them. Anki export is in **Words**. Sync uses
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
 the panel URL. Ten wrong codes in a minute block pairing for that address until the minute ends.
@@ -234,12 +235,12 @@ If the game is open in two tabs, the panel follows the one you used last.
 
 ### Reading while you play
 
-- **Wait for complete text** is on by default. Full Screen watches for new pixels in horizontal
+- **Wait for text** is on by default. The full area watches for new pixels in horizontal
   bands across the frame. Top, Bottom and Custom watch their selected area. The app samples every
   50 ms and captures after 250 ms of quiet. Printing that advances along a row can extend the
   900 ms deadline up to 2.5 seconds. Press Translate again for an immediate capture or turn off
   the wait in **Menu**.
-- **Conversation context** is off by default. Enabling it sends the current provider up to three
+- **Use previous lines** is off by default. Enabling it sends the current provider up to three
   prior original dialogue lines with speaker names when available. Each line allows 96 Unicode
   characters including up to 24 for the name. The context resets on a game change, restart,
   save/state load, language change, history clear or reload. Removing one line discards context
@@ -280,12 +281,12 @@ See the [dictionary design note](docs/dictionary-check.md) for a proposed local 
 
 ### Captures and second checks
 
-**Menu → Textbox crop (ROI)** defaults to **Full Screen**. **Bottom Dialog** and **Top Dialog** tell the model
+**Menu → Capture area** defaults to **Full**. **Bottom** and **Top** tell the model
 where to focus and send the entire frame so it can also read choices, yes/no menus and status panels. **Custom**
 sends just the selected area first. If it contains no readable text, the app sends the full frame once. An empty
-full frame offers **Try again** and **Check with the stronger model**.
+full frame offers **Try again** and **Use check model**.
 
-**Check again (slower)** keeps the current translation visible while checking the same capture. It only runs
+**Check again** keeps the current translation visible while a stronger, slower model checks the same capture. It only runs
 when you tap it. Choose the check model for your current provider under **Menu → AI & voice**. For Ollama,
 install the chosen model locally first. Checks leave the normal model unchanged. The server caches successful
 translations by image, settings and model. The game tab keeps frames for rechecking in memory until you reload
@@ -295,7 +296,7 @@ of the same line in the same game and language pair keep the checked translation
 
 **Gamepad** (Menu → Gamepad): any controller with the standard browser mapping works (AYN Thor, Xbox, PlayStation,
 8BitDo...), including Android controllers that expose L2/R2 triggers on analog axes (`0..1` or resting at `-1`) instead
-of digital buttons. Press a button once so the browser detects it. The 🎮 pill in the toolbar shows whether it's connected.
+of digital buttons. Press a button once so the browser detects it.
 
 | Gamepad | GBA / action |
 | --- | --- |
@@ -337,19 +338,19 @@ Service Workers, and PWA install. Pick one of these three setups on an AYN Thor:
 
 > **Storage note:** Browser storage (`localStorage` and `IndexedDB` — save states, preferences, and saved vocabulary)
 > is isolated per origin, so data does **not** carry over automatically when switching from `http://` to `https://`.
-> Use **Menu → Backup & restore** (see [Backup & Restore (Origin Migration)](#backup--restore-origin-migration)) to
+> Use **Menu → Backup** (see [Backup & Restore (Origin Migration)](#backup--restore-origin-migration)) to
 > export a single `.json` bundle before switching origins.
 
 ## Backup & Restore (Origin Migration)
 
 Because browsers isolate `localStorage` and `IndexedDB` per origin, switching from `http://<lan-ip>:3000` to
-`https://<lan-ip>:3443` (or Tailscale HTTPS) on an AYN Thor starts with empty storage. Use **Menu → Backup & restore**
+`https://<lan-ip>:3443` (or Tailscale HTTPS) on an AYN Thor starts with empty storage. Use **Menu → Backup**
 to move everything in one file:
 
-1. On the old origin (`http://...`), open **Menu → Backup & restore** and click **Export Backup** to download
+1. On the old origin (`http://...`), open **Menu → Backup** and click **Export** to download
    `openemulingo-backup.json`.
-2. On the new origin (`https://...`), open **Menu → Backup & restore**, pick **Merge** or **Replace**, and click
-   **Import Backup**.
+2. On the new origin (`https://...`), open **Menu → Backup**, pick **Merge** or **Replace**, and click
+   **Import**.
    - **Merge** (default) keeps your cards and history and adds what is missing. The newer of two saves stays.
      When the dates cannot tell, the app asks. No answer keeps the save on this device.
    - **Replace** deletes what is on this device first. It asks before that and offers an export. If the saves in
@@ -380,7 +381,7 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
   and only kept in the browser if you tick *Remember on this device*. Never commit keys.
 - Models: `gemini-3.5-flash-lite` (default), `gemini-3.6-flash`, `gemini-3.8-flash`, `gemini-helium`, or any custom model id.
 - **Voice**: with a key, read-aloud uses Gemini native audio TTS (`gemini-3.8-flash-lite-tts` by default, or `gemini-3.8-flash-tts`, voice selectable, cached in memory and on disk in `TTS_CACHE_DIR` across restarts; handles both `RIFF` WAV and raw PCM responses). Without a key, or if it fails, the browser voice is used. After a billing warning, Auto voice uses the browser for the rest of the page session. Manual replay can still retry the selected engine. Choose the engine in Menu → AI & voice.
-- **Tutor**: the *Ask the tutor* box (main page and panel) answers short grammar or vocabulary questions about the
+- **Tutor**: the **Tutor** box (main page and panel) answers short grammar or vocabulary questions about the
   current dialogue. It uses Gemini when a key is set and Ollama otherwise.
 - *Note:* Live Gemini API calls are not tested automatically without a `GEMINI_API_KEY`; automated tests cover request shapes, WAV/PCM TTS handling, and error paths using local mocks.
 
@@ -414,14 +415,14 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 
 ## Rich Anki export & AnkiConnect
 
-**Save word** in a lookup card keeps the captured sentence, its available reading and translation, the matching
-thumbnail and a reference to the sentence audio. Tap 🔊 beside the saved sentence to hear it with the selected
+**Save** in a lookup card keeps the captured sentence, its available reading and translation, the matching
+thumbnail and a reference to the sentence audio. Tap the speaker beside the saved sentence to hear it with the selected
 voice and cache it when using server TTS. Generated examples stay in the lookup. Words with different
 readings have separate cards. Older cards and version 1 backups still work.
 
 OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/` and `/panel`:
 
-1. **Export Anki (`.zip`) — recommended:**
+1. **Export for Anki (`.zip`), recommended:**
    - Downloads `openemulingo-anki.zip` containing `deck.tsv` plus any captured game screenshots (`.jpg`/`.png`) and
      already-cached TTS audio files (`.wav`). Exports only read cached audio (`cacheOnly: true`) and never trigger bulk
      TTS API calls.
@@ -432,12 +433,12 @@ OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/
         `%APPDATA%\Anki2\<Profile>\collection.media` on Windows, or
         `~/.local/share/Anki2/<Profile>/collection.media` on Linux).
      3. In Anki, open **File → Import…**, choose `deck.tsv`, verify the field mapping, and import.
-2. **Export TSV (`vocabulary-anki.tsv`):**
+2. **Text only (`vocabulary-anki.tsv`):**
    - Downloads an 8-column UTF-8 TSV file with Anki import headers (`#separator:tab`, `#html:true`,
      `#columns:Expression Reading Meaning Sentence Translation Notes Image Audio`). Import it in Anki via
      **File → Import…** (media columns stay empty for text-only TSV).
 3. **AnkiConnect (optional, on-demand only):**
-   - Never called automatically — only runs when you click **AnkiConnect** in Saved vocabulary.
+   - Never called automatically — only runs when you click **Send to Anki** in **Words**.
    - Verifies the target note type (`modelNames`) and ensures the target deck exists (`createDeck`) before uploading
      media (`storeMediaFile`) and notes (`addNote`), preventing orphaned media files and reporting added, duplicate,
      and failed counts (with error details).
@@ -448,7 +449,7 @@ OpenEmuLingo supports three ways to move saved vocabulary into Anki from both `/
    - **AYN Thor / phone on LAN:** in AnkiConnect's add-on config on your PC, set `"webBindAddress": "0.0.0.0"` and add
      the OpenEmuLingo origin (e.g. `http://192.168.1.20:3000` or your `https://` origin) to `"webCorsOriginList"`, then
      set the AnkiConnect URL in OpenEmuLingo to `http://<PC-LAN-IP>:8765` (note: an `https://` page may block mixed
-     `http://` requests, in which case use **Export Anki (`.zip`)**).
+     `http://` requests, in which case use **Export for Anki**).
 
 ## Configuration
 
@@ -501,7 +502,7 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 - **The same text appears several times, or drawings are read as text** (for example a sign showing `T-T`):
   small models sometimes loop. The server already removes repeated regions and one-letter "emoticons", so
   just press Translate again if you still see it.
-- **Text is cut off**: check the dialogue position in the crop menu. If text is still printing after the wait limit, press Space once the line is complete.
+- **Text is cut off**: check **Menu → Capture area**. If text is still printing after the wait limit, press Space once the line is complete.
 
 ## How to try it
 

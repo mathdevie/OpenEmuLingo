@@ -6,192 +6,163 @@
 //   5) mostrar cada región (speaker / dialogue / choice) en el panel
 
 const $ = (id) => document.getElementById(id);
-const { el, stripSymbols, hasText } = Lingo;
+const { el, icon, iconButton, stripSymbols, hasText } = Lingo;
+Lingo.fillIcons();
 const canvas = $("screen");
 
 // ---------- Idioma de la interfaz (inglés por defecto) ----------
 // {nombre} se sustituye por los parámetros de t(). Para añadir un idioma basta otra entrada aquí.
 const I18N = {
   en: {
-    originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning", pageOnly: "This page only",
-    waitText: "Wait for complete text", context: "Conversation context", settling: "Waiting for text… Press Translate again to capture now.",
-    studyHint: "Context sends up to three prior lines to your translation provider and enables sentence joining. Original first reveals readings, then meaning, by tap or an unused stick click (R3 or L3).",
-    hold2x: "hold = 2× speed", empty1: "Load a .gba ROM to start", empty2: "(click here)", hide: "Hide",
-    saveTitle: "Save game state", loadTitle: "Load saved state", save: "Save", load: "Load",
-    translate: "Translate", space: "Space", sound: "Sound", menu: "Menu", resume: "Resume",
-    playing: "Playing", paused: "Paused", learn: "Learning mode", gloss: "Glosses", voice: "Auto voice",
-    automatic: "Automatic", keys: "Keys", touchPad: "Touch controls", fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Game speed", textSize: "Text size",
-    normal: "Normal", theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", panel: "Panel",
-    beside: "Beside", below: "Below", uiLang: "Interface language", game: "Game", saveState: "Save state",
-    loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load ROM", loadSav: "Load .sav",
-    downloadSav: "Download .sav", from: "From", to: "To", oldest: "Oldest", newest: "Newest", deleteAll: "🗑 Delete all", deleteAllTip: "Delete all saved dialogs", confirmDeleteAll: "Delete all {n} saved dialogs? This can't be undone.",
-    helpServerTitle: "Can't reach the translation server", helpOllamaTitle: "Ollama isn't running", helpModelTitle: "Model not installed",
-    helpServerIntro: "OpenEmuLingo translates with an AI model that runs on your computer, and the app can't reach it. Follow these steps:",
-    helpOllamaIntro: "The translation server is running, but it can't connect to Ollama.",
-    missingCheck: "The stronger Ollama model {model} is not installed. Install it below or choose another check model in Menu → AI & voice.",
-    helpModelIntro: "Ollama is running, but the model OpenEmuLingo uses isn't installed yet.",
-    stepInstall: "Install Ollama (skip this if you already have it).", stepInstallBtn: "Download Ollama",
-    stepPull: "Download the model (only needed once; it takes a few GB).", stepServe: "Start the translation server from the project folder:",
-    stepServeNote: "Keep it running while you play. It listens at {url}.", stepStartOllama: "Start Ollama: open the Ollama app, or run:",
-    stepStartNote: "If it says the port is in use, Ollama is already running.", stepRetry: "Come back here and press Try again.",
-    copy: "Copy", copied: "Copied", tryAgain: "Try again",
-    vocabTitle: "Saved vocabulary", exportAnki: "Export for Anki", sourceCode: "Source code on GitHub", clear: "Clear", ready: "Ready",
-    "lang.auto": "Auto", "lang.Japanese": "Japanese", "lang.English": "English", "lang.Spanish": "Spanish",
-    "lang.French": "French", "lang.German": "German", "lang.Italian": "Italian", "lang.Portuguese": "Portuguese",
-    "lang.Korean": "Korean", "lang.Chinese": "Chinese",
-    badRom: "Invalid ROM", playingRom: "Playing · {name}",
-    needRomThenSave: "Load the ROM first, then the save", noSramYet: "This game has no save yet",
-    savLoaded: "Save loaded · {name}", needRom: "Load a ROM first", stateSaved: "State saved · {time}",
-    stateSaveFail: "Could not save the state: {err}", noState: "No saved state for this game yet",
-    stateLoadFail: "The saved state could not be loaded", stateLoaded: "State loaded · saved at {time}",
-    restarted: "Game restarted from scratch · {name}", noStates: "(no states)",
-    tooFast: "You're going too fast: wait a few seconds.", transFail: "Translation failed ({status}). {err}",
-    noServer: "Can't reach the translation server at {url}. Run \"node server.js\" and make sure Ollama is running.",
-    badResp: "Unreadable server response.", noText: "No readable text found on screen.",
-    checkModel: "Stronger model for Check again", checkAgain: "Check again (slower)", checking: "Checking with the stronger model… This takes longer.",
-    checkFailed: "Check failed. {reason}", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
-    translating: "Translating…", done: "Done · {lang}",
-    vocabEmpty: "Tap “+” on a key word to save it here.", noWordsSaved: "You haven't saved any words yet",
-    confirmClear: "Delete all saved vocabulary?", remove: "Remove", listen: "Listen", close: "Close",
-    lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", clickListen: "Click to listen",
-    saveVocab: "+ Save to vocabulary", saved: "✓ Saved", wordFail: "Could not get the information ({status})",
-    wordTip: "Tap for meaning and examples", delTitle: "Delete this translation",
+    originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning",
+    pageOnly: "This page only", waitText: "Wait for text", context: "Use previous lines",
+    settling: "Waiting for text. Tap again to capture now.", hold2x: "hold: 2×", empty1: "Load a game", hide: "Hide",
+    saveTitle: "Save state", loadTitle: "Load state", save: "Save", load: "Load", translate: "Translate",
+    space: "Space", sound: "Sound", menu: "Menu", resume: "Resume", learn: "Learning mode", gloss: "Word meanings",
+    voice: "Auto voice", automatic: "Automatic", keys: "Keyboard help", touchPad: "Touch controls",
+    fullscreen: "Fullscreen", on: "On", off: "Off", speed: "Speed", textSize: "Text size", normal: "Normal",
+    theme: "Theme", auto: "Auto", light: "Light", dark: "Dark", uiLang: "Language", game: "Game",
+    saveState: "Save state", loadState: "Load state", startOver: "Start over", files: "Files", loadRom: "Load game",
+    loadSav: "Load .sav", downloadSav: "Download .sav", from: "From", to: "To", oldest: "Oldest", newest: "Newest",
+    deleteAll: "Delete all", confirmDeleteAll: "Delete all {n} lines?",
+    helpServerTitle: "No connection to the server", helpOllamaTitle: "Ollama is not running",
+    helpModelTitle: "Model not installed", missingCheck: "{model} is not installed.", stepInstall: "Install Ollama.",
+    stepInstallBtn: "Download Ollama", stepPull: "Download the model (a few GB):",
+    stepServe: "Start the server in the project folder:", stepServeNote: "Keep it running while you play.",
+    stepStartOllama: "Open the Ollama app, or run:", copy: "Copy", copied: "Copied", tryAgain: "Try again",
+    vocabTitle: "Words", sourceCode: "Source code", clear: "Delete all", "lang.auto": "Auto",
+    "lang.Japanese": "Japanese", "lang.English": "English", "lang.Spanish": "Spanish", "lang.French": "French",
+    "lang.German": "German", "lang.Italian": "Italian", "lang.Portuguese": "Portuguese", "lang.Korean": "Korean",
     "lang.Chinese (Simplified)": "Chinese (Simplified)", "lang.Chinese (Traditional)": "Chinese (Traditional)",
-    sidePanel: "Side panel", show: "Show", secondScreen: "Second screen",
-    secondScreenHint: "Open this address on the AYN Thor bottom screen, or on a phone/tablet on the same Wi-Fi, to follow translations there:",
-    pairCode: "Pairing code", newCode: "New code", openPanelHere: "Open the panel in a new tab", panelNone: "no panel", panelCount: "{n} connected", serverOffline: "server offline",
-    gamepad: "Gamepad", gpLayout: "Button layout", hkTranslate: "Translate button", hkReplay: "Replay voice button", hkNone: "None",
-    gpHint: "Press any button so the browser detects the gamepad. AYN Thor: Nintendo layout (A right, B bottom). The left stick also works as the D-pad.",
-    gpNone: "not detected", gpConnected: "Gamepad connected · {name}", gpDisconnected: "Gamepad disconnected",
-    aiVoice: "AI & voice", engine: "Translation engine", geminiKey: "Gemini API key", saveKey: "Save", forgetKey: "Forget", rememberKey: "Remember on this device",
-    keyEnv: "(from GEMINI_API_KEY)", keyUi: "(set)", keyNone: "(not set)", keySaved: "Gemini key saved", keyForgot: "Gemini key removed",
-    geminiModel: "Gemini model", geminiTtsModel: "Gemini TTS model", custom: "Custom…", voiceEngine: "Voice", browserVoice: "Browser", geminiVoice: "Gemini voice",
-    aiHint: "The key stays in the server's memory and is never shown again. Get one at aistudio.google.com. Ollama keeps working as before.",
-    configFail: "Could not save the setting: {err}", voiceSample: "Hello! This is how I will read the game text.",
-    readingAids: "Reading aids", chineseAid: "Chinese", toneColors: "Tone colors", japaneseAid: "Japanese",
-    askTutor: "Ask the tutor", askPlaceholder: "Ask about this dialogue (grammar, a word…)", ask: "Ask", thinking: "Thinking…",
-    replay: "Replay voice", remoteTranslate: "Translate requested from the second screen",
-    helpGeminiTitle: "Gemini API key needed", helpGeminiIntro: "The Gemini API is selected, but there is no valid key.",
-    stepGeminiKey: "Get a free key in Google AI Studio.", stepGeminiKeyBtn: "Open AI Studio",
-    stepGeminiPaste: "Paste it in Menu → AI & voice, or start the server with:", stepGeminiOllama: "Or switch the engine back to Ollama in Menu → AI & voice.",
-    helpBillingTitle: "Gemini credit is used up", helpBillingIntro: "Your Google AI Studio Gemini prepayment credit is depleted (HTTP 402).",
-    stepBillingOpen: "Add credit or check project billing in Google AI Studio.", stepBillingBtn: "Open AI Studio billing",
-    lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
-    roiTitle: "Textbox crop (ROI)", roiPreset: "Capture area", roiFull: "Full Screen", roiBottom: "Bottom Dialog", roiTop: "Top Dialog", roiCustom: "Custom", roiReset: "Reset",
-    roiHint: "Full Screen is the default. Top and Bottom focus on dialogue but keep menus in view. Only Custom crops the image. An empty crop retries once in full.",
-    focusHint: "Tap top screen for controls",
-    exportAnkiZip: "Export Anki (.zip)", exportAnkiTsv: "Export TSV", sendAnkiConnect: "AnkiConnect",
-    ankiConnectSettings: "AnkiConnect settings (optional)", acUrl: "URL", acDeck: "Deck", acModel: "Note type",
-    acHint: "On-demand only (never called automatically). Requires Anki desktop with AnkiConnect and this origin in webCorsOriginList, or use Export Anki (.zip).",
-    acSending: "Sending to AnkiConnect…", acDone: "AnkiConnect: {added} added, {dup} duplicates.", acPartial: "AnkiConnect: {added} added, {dup} duplicates, {failed} failed ({err}).", acErr: "AnkiConnect failed: {err}",
-    zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
-    vocabThumbsDropped: "Storage tight: dropped {n} older screenshot(s) to keep all vocabulary saved.",
-    vocabPersistFail: "Browser storage full: vocabulary changes could not be saved.",
-    backupTitle: "Backup & restore", backupMode: "Import mode", backupMerge: "Merge", backupReplace: "Replace",
-    backupActions: "Full bundle (.json)", backupExport: "Export Backup", backupImport: "Import Backup",
-    backupHint: "Migrates vocabulary, dialogue history, settings, and GBA saves/save states between origins (e.g. http:// to https://). API keys are never exported.",
-    backupExported: "Exported backup: {v} vocab, {h} history, {s} save(s). API keys excluded.",
-    backupImported: "Imported ({mode}): +{va} vocab ({vu} updated), +{h} history, {st} setting(s), {sv} save(s).",
-    backupErr: "Backup import failed: {err}",
-    undo: "Undo", cancel: "Cancel", replace: "Replace", copyIt: "Copy it", no: "No", keepMine: "Keep mine", useBackup: "Use backup", exportFirst: "Export first",
-    storageFull: "Browser storage is full. The last change was not kept.",
+    badRom: "This is not a GBA game.", needRom: "Load a game first.", noSramYet: "No save yet.",
+    savLoaded: "Save loaded.", stateSaved: "State saved.", stateSaveFail: "State not saved: {err}",
+    noState: "No saved state.", stateLoadFail: "The state did not load.", stateLoaded: "State loaded ({time}).",
+    restarted: "Started over.", tooFast: "Too many requests. Wait a few seconds.",
+    transFail: "Translation failed ({status}). {err}", noServer: "No connection to {url}.",
+    badResp: "Unreadable answer.", noText: "No text found.", checkModel: "Check model", checkAgain: "Check again",
+    checking: "Checking…", checkFailed: "Check failed. {reason}", tryStrong: "Use check model",
+    translating: "Translating…", vocabEmpty: "Tap a word, then Save.", noWordsSaved: "No words yet.",
+    confirmClear: "Delete all {n} words?", remove: "Remove", listen: "Listen", close: "Close",
+    lookingUp: "Looking up…", also: "Also: ", saveVocab: "Save", saved: "Saved",
+    delTitle: "Delete line", sidePanel: "Side panel", show: "Show", secondScreen: "Second screen",
+    secondScreenHint: "Open this address on the other screen:", pairCode: "Code", newCode: "New code",
+    openPanelHere: "Open in a new tab", panelOn: "connected", serverOffline: "offline", gamepad: "Gamepad",
+    gpLayout: "Layout", hkTranslate: "Translate", hkReplay: "Voice", hkNone: "None",
+    gpHint: "Press a button to connect.", gpDisconnected: "Gamepad disconnected.",
+    aiVoice: "AI & voice", engine: "Translate with", geminiKey: "Gemini key", saveKey: "Save", forgetKey: "Forget",
+    rememberKey: "Remember on this device", keyEnv: "set on the server", keyUi: "set", keyNone: "not set",
+    keySaved: "Key saved.", keyForgot: "Key removed.", geminiModel: "Gemini model", geminiTtsModel: "Voice model",
+    custom: "Custom…", voiceEngine: "Voice", browserVoice: "Browser", geminiVoice: "Gemini voice",
+    aiHint: "The key stays in the server's memory. Get one at aistudio.google.com.",
+    configFail: "Setting not saved: {err}", voiceSample: "Hello. This is the voice.", readingAids: "Readings",
+    chineseAid: "Chinese", toneColors: "Tone colors", japaneseAid: "Japanese", askTutor: "Tutor",
+    askPlaceholder: "Ask about this line", ask: "Ask", thinking: "Thinking…", helpGeminiTitle: "Gemini key needed",
+    stepGeminiKey: "Get a key.", stepGeminiKeyBtn: "Open AI Studio",
+    stepGeminiPaste: "Paste it in Menu → AI & voice, or run:",
+    stepGeminiOllama: "Or choose Ollama in Menu → AI & voice.", helpBillingTitle: "Gemini credit is used up",
+    stepBillingOpen: "Add credit in Google AI Studio.", stepBillingBtn: "Open billing",
+    lanHttpsHint: "Over http, the browser may block the gamepad. Moving to https starts with empty storage: export a backup first.",
+    roiTitle: "Capture area", roiFull: "Full", roiBottom: "Bottom", roiTop: "Top", roiCustom: "Custom",
+    roiReset: "Reset", focusHint: "Tap here to play", exportAnkiZip: "Export for Anki", exportAnkiTsv: "Text only",
+    sendAnkiConnect: "Send to Anki", ankiConnectSettings: "AnkiConnect", acUrl: "URL", acDeck: "Deck",
+    acModel: "Note type", acHint: "Needs Anki on a computer. Add this page to webCorsOriginList in AnkiConnect.",
+    acSending: "Sending…", acDone: "{added} added, {dup} already there.",
+    acPartial: "{added} added, {dup} already there, {failed} failed ({err}).", acErr: "Not sent: {err}",
+    zipExported: "Words exported: {n}", vocabThumbsDropped: "Storage is almost full. Old pictures removed: {n}",
+    vocabPersistFail: "Storage is full. The word was not saved.", backupTitle: "Backup", backupMerge: "Merge", backupReplace: "Replace", backupExport: "Export",
+    backupImport: "Import", backupHint: "Words, lines, settings and saves. No keys.",
+    backupExported: "Backup exported. Words: {v}. Saves: {s}.",
+    backupImported: "Imported. Words: {va}. Lines: {h}. Saves: {sv}.", backupErr: "Backup failed: {err}",
+    undo: "Undo", cancel: "Cancel", replace: "Replace", copyIt: "Copy it", no: "No", keepMine: "Keep mine",
+    useBackup: "Use backup", exportFirst: "Export first",
+    storageFull: "Storage is full. The last change was not kept.",
     saveFull: "Storage is full. The game save was not kept. Use Download .sav.",
-    askRestart: "Start over? Unsaved progress is lost.", askSav: "Replace the current save with {name}?", badSav: "This is not a .sav file.",
+    askRestart: "Start over? Unsaved progress is lost.", askSav: "Replace the current save with {name}?",
+    badSav: "This is not a .sav file.",
     askOther: "Another version of this game has a save{time}. Copy it to this version?",
-    askConflict: "{name}: two different saves.\nThis device: {here}\nBackup: {there}", noDate: "no date", stateWord: "save state",
-    askReplace: "Replace everything on this device? {s} saves and {w} words are deleted.", savesKept: "{n} newer save(s) kept.",
-    gameRestarted: "The game restarted with its new save.", lineDeleted: "Line deleted", wordRemoved: "{term} removed", undone: "Restored",
+    askConflict: "{name}: two different saves.\nThis device: {here}\nBackup: {there}", noDate: "no date",
+    stateWord: "save state", askReplace: "Replace everything on this device?\nIt has {s} game saves and {w} words.",
+    savesKept: "Newer saves kept: {n}.", gameRestarted: "The game restarted with its new save.",
+    lineDeleted: "Line deleted.", wordRemoved: "{term} removed.", undone: "Restored.",
   },
   es: {
-    originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado", pageOnly: "Solo esta página",
-    waitText: "Esperar al texto completo", context: "Contexto de conversación", settling: "Esperando el texto… Pulsa Traducir otra vez para capturar ahora.",
-    studyHint: "El contexto envía hasta tres líneas anteriores al proveedor y permite unir frases. En Original primero, toca o pulsa un stick libre (R3 o L3) para ver las lecturas y luego el significado.",
-    hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
-    saveTitle: "Guardar estado de la partida", loadTitle: "Cargar el estado guardado", save: "Guardar", load: "Cargar",
+    originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado",
+    pageOnly: "Solo esta página", waitText: "Esperar texto", context: "Usar líneas anteriores",
+    settling: "Esperando texto. Toca otra vez para capturar.", hold2x: "mantener: 2×", empty1: "Cargar juego",
+    hide: "Ocultar", saveTitle: "Guardar estado", loadTitle: "Cargar estado", save: "Guardar", load: "Cargar",
     translate: "Traducir", space: "Espacio", sound: "Sonido", menu: "Menú", resume: "Reanudar",
-    playing: "Jugando", paused: "Pausado", learn: "Modo aprendizaje", gloss: "Glosas", voice: "Voz auto",
-    automatic: "Automático", keys: "Teclas", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", on: "Activado", off: "Desactivado", speed: "Velocidad",
-    textSize: "Tamaño de texto", normal: "Normal", theme: "Tema", auto: "Auto", light: "Claro", dark: "Oscuro",
-    panel: "Panel", beside: "Al lado", below: "Debajo", uiLang: "Idioma de la interfaz", game: "Partida",
-    saveState: "Guardar estado", loadState: "Cargar estado", startOver: "Empezar de cero", files: "Archivos",
-    loadRom: "Cargar ROM", loadSav: "Cargar .sav", downloadSav: "Bajar .sav", from: "De", to: "A",
-    helpServerTitle: "No se puede conectar con el servidor de traducción", helpOllamaTitle: "Ollama no está activo", helpModelTitle: "Modelo no instalado",
-    helpServerIntro: "OpenEmuLingo traduce con un modelo de IA que corre en tu computadora y la app no puede conectarse. Sigue estos pasos:",
-    helpOllamaIntro: "El servidor de traducción está activo, pero no puede conectarse a Ollama.",
-    missingCheck: "El modelo avanzado de Ollama {model} no está instalado. Instálalo o elige otro modelo de revisión en Menú → IA y voz.",
-    helpModelIntro: "Ollama está activo, pero el modelo que usa OpenEmuLingo todavía no está instalado.",
-    stepInstall: "Instala Ollama (omítelo si ya lo tienes).", stepInstallBtn: "Descargar Ollama",
-    stepPull: "Descarga el modelo (solo una vez; pesa unos GB).", stepServe: "Inicia el servidor de traducción desde la carpeta del proyecto:",
-    stepServeNote: "Déjalo abierto mientras juegas. Escucha en {url}.", stepStartOllama: "Inicia Ollama: abre la app de Ollama o ejecuta:",
-    stepStartNote: "Si dice que el puerto está en uso, Ollama ya está corriendo.", stepRetry: "Vuelve aquí y pulsa Reintentar.",
-    copy: "Copiar", copied: "Copiado", tryAgain: "Reintentar",
-    oldest: "Más antigua", newest: "Más reciente", deleteAll: "🗑 Borrar todo", deleteAllTip: "Borrar todos los diálogos guardados", confirmDeleteAll: "¿Borrar los {n} diálogos guardados? No se puede deshacer.", vocabTitle: "Vocabulario guardado",
-    exportAnki: "Exportar para Anki", sourceCode: "Código fuente en GitHub", clear: "Vaciar", ready: "Listo",
-    "lang.auto": "Auto", "lang.Japanese": "Japonés", "lang.English": "Inglés", "lang.Spanish": "Español",
-    "lang.French": "Francés", "lang.German": "Alemán", "lang.Italian": "Italiano", "lang.Portuguese": "Portugués",
-    "lang.Korean": "Coreano", "lang.Chinese": "Chino",
-    badRom: "ROM inválida", playingRom: "Jugando · {name}",
-    needRomThenSave: "Carga primero la ROM y luego el save", noSramYet: "Este juego aún no tiene save",
-    savLoaded: "Save cargado · {name}", needRom: "Carga primero una ROM", stateSaved: "Estado guardado · {time}",
-    stateSaveFail: "No se pudo guardar el estado: {err}", noState: "Todavía no hay un estado guardado para este juego",
-    stateLoadFail: "El estado guardado no se pudo cargar", stateLoaded: "Estado cargado · guardado a las {time}",
-    restarted: "Juego reiniciado desde cero · {name}", noStates: "(sin estados)",
-    tooFast: "Vas muy rápido: espera unos segundos.", transFail: "Falló la traducción ({status}). {err}",
-    noServer: "No se pudo conectar con el servidor de traducción en {url}. Ejecuta \"node server.js\" y verifica que Ollama esté activo.",
-    badResp: "Respuesta ilegible del servidor.", noText: "No se encontró texto legible en la pantalla.",
-    checkModel: "Modelo avanzado para revisar", checkAgain: "Revisar (más lento)", checking: "Revisando con el modelo avanzado… Esto tarda más.",
-    checkFailed: "Falló la revisión. {reason}", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
-    translating: "Traduciendo…", done: "Listo · {lang}",
-    vocabEmpty: "Toca «+» en una palabra clave para guardarla aquí.", noWordsSaved: "Todavía no has guardado palabras",
-    confirmClear: "¿Borrar todo el vocabulario guardado?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
-    lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", clickListen: "Clic para escuchar",
-    saveVocab: "+ Guardar en vocabulario", saved: "✓ Guardada", wordFail: "No se pudo obtener la información ({status})",
-    wordTip: "Toca para ver significado y ejemplos", delTitle: "Borrar esta traducción",
+    learn: "Modo aprendizaje", gloss: "Significados", voice: "Voz auto", automatic: "Automático",
+    keys: "Ayuda de teclado", touchPad: "Controles táctiles", fullscreen: "Pantalla completa", on: "Sí", off: "No",
+    speed: "Velocidad", textSize: "Tamaño de texto", normal: "Normal", theme: "Tema", auto: "Auto", light: "Claro",
+    dark: "Oscuro", uiLang: "Idioma", game: "Partida", saveState: "Guardar estado", loadState: "Cargar estado",
+    startOver: "Empezar de cero", files: "Archivos", loadRom: "Cargar juego", loadSav: "Cargar .sav",
+    downloadSav: "Bajar .sav", from: "De", to: "A", oldest: "Más antigua", newest: "Más reciente",
+    deleteAll: "Borrar todo", confirmDeleteAll: "¿Borrar las {n} líneas?",
+    helpServerTitle: "Sin conexión con el servidor", helpOllamaTitle: "Ollama no está activo",
+    helpModelTitle: "Modelo no instalado", missingCheck: "{model} no está instalado.", stepInstall: "Instala Ollama.",
+    stepInstallBtn: "Descargar Ollama", stepPull: "Descarga el modelo (unos GB):",
+    stepServe: "Inicia el servidor en la carpeta del proyecto:", stepServeNote: "Déjalo abierto mientras juegas.",
+    stepStartOllama: "Abre la app de Ollama o ejecuta:", copy: "Copiar", copied: "Copiado", tryAgain: "Reintentar",
+    vocabTitle: "Palabras", sourceCode: "Código fuente", clear: "Borrar todo", "lang.auto": "Auto",
+    "lang.Japanese": "Japonés", "lang.English": "Inglés", "lang.Spanish": "Español", "lang.French": "Francés",
+    "lang.German": "Alemán", "lang.Italian": "Italiano", "lang.Portuguese": "Portugués", "lang.Korean": "Coreano",
     "lang.Chinese (Simplified)": "Chino (simplificado)", "lang.Chinese (Traditional)": "Chino (tradicional)",
-    sidePanel: "Panel lateral", show: "Mostrar", secondScreen: "Segunda pantalla",
-    secondScreenHint: "Abre esta dirección en la pantalla inferior de la AYN Thor, o en un móvil/tablet en la misma Wi-Fi, para seguir las traducciones allí:",
-    pairCode: "Código de emparejamiento", newCode: "Nuevo código", openPanelHere: "Abrir el panel en otra pestaña", panelNone: "sin panel", panelCount: "{n} conectado(s)", serverOffline: "servidor apagado",
-    gamepad: "Mando", gpLayout: "Distribución de botones", hkTranslate: "Botón de traducir", hkReplay: "Botón de repetir voz", hkNone: "Ninguno",
-    gpHint: "Pulsa cualquier botón para que el navegador detecte el mando. AYN Thor: distribución Nintendo (A derecha, B abajo). El stick izquierdo también funciona como cruceta.",
-    gpNone: "no detectado", gpConnected: "Mando conectado · {name}", gpDisconnected: "Mando desconectado",
-    aiVoice: "IA y voz", engine: "Motor de traducción", geminiKey: "Clave de la API de Gemini", saveKey: "Guardar", forgetKey: "Olvidar", rememberKey: "Recordar en este dispositivo",
-    keyEnv: "(de GEMINI_API_KEY)", keyUi: "(configurada)", keyNone: "(sin clave)", keySaved: "Clave de Gemini guardada", keyForgot: "Clave de Gemini eliminada",
-    geminiModel: "Modelo de Gemini", geminiTtsModel: "Modelo TTS de Gemini", custom: "Otro…", voiceEngine: "Voz", browserVoice: "Navegador", geminiVoice: "Voz de Gemini",
-    aiHint: "La clave se guarda solo en la memoria del servidor y nunca se vuelve a mostrar. Consíguela en aistudio.google.com. Ollama sigue funcionando igual.",
-    configFail: "No se pudo guardar el ajuste: {err}", voiceSample: "¡Hola! Así voy a leer el texto del juego.",
-    readingAids: "Ayudas de lectura", chineseAid: "Chino", toneColors: "Colores de tono", japaneseAid: "Japonés",
-    askTutor: "Preguntar al tutor", askPlaceholder: "Pregunta sobre este diálogo (gramática, una palabra…)", ask: "Preguntar", thinking: "Pensando…",
-    replay: "Repetir voz", remoteTranslate: "Traducción pedida desde la segunda pantalla",
-    helpGeminiTitle: "Falta la clave de la API de Gemini", helpGeminiIntro: "Está elegida la API de Gemini, pero no hay una clave válida.",
-    stepGeminiKey: "Consigue una clave gratis en Google AI Studio.", stepGeminiKeyBtn: "Abrir AI Studio",
-    stepGeminiPaste: "Pégala en Menú → IA y voz, o inicia el servidor con:", stepGeminiOllama: "O vuelve a elegir Ollama en Menú → IA y voz.",
-    helpBillingTitle: "Crédito de Gemini agotado", helpBillingIntro: "Se agotó tu crédito prepago de Gemini en Google AI Studio (HTTP 402).",
-    stepBillingOpen: "Añade crédito o revisa la facturación de tu proyecto en Google AI Studio.", stepBillingBtn: "Abrir facturación de AI Studio",
-    lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
-    roiTitle: "Recorte de diálogo (ROI)", roiPreset: "Zona de captura", roiFull: "Pantalla completa", roiBottom: "Diálogo inferior", roiTop: "Diálogo superior", roiCustom: "Personalizado", roiReset: "Restablecer",
-    roiHint: "Pantalla completa por defecto. Superior e inferior priorizan el diálogo sin ocultar menús. Solo Personalizado recorta la imagen. Si no hay texto se reintenta una vez a pantalla completa.",
-    focusHint: "Toca la pantalla superior para usar los controles",
-    exportAnkiZip: "Exportar Anki (.zip)", exportAnkiTsv: "Exportar TSV", sendAnkiConnect: "AnkiConnect",
-    ankiConnectSettings: "Ajustes de AnkiConnect (opcional)", acUrl: "URL", acDeck: "Mazo", acModel: "Tipo de nota",
-    acHint: "Solo bajo demanda (nunca se llama automáticamente). Requiere Anki de escritorio con AnkiConnect y este origen en webCorsOriginList, o usa Exportar Anki (.zip).",
-    acSending: "Enviando a AnkiConnect…", acDone: "AnkiConnect: {added} añadidas, {dup} duplicadas.", acPartial: "AnkiConnect: {added} añadidas, {dup} duplicadas, {failed} fallidas ({err}).", acErr: "Error de AnkiConnect: {err}",
-    zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
-    vocabThumbsDropped: "Poco espacio: se quitaron {n} captura(s) antigua(s) para conservar todo el vocabulario.",
-    vocabPersistFail: "Almacenamiento lleno: no se pudieron guardar los cambios del vocabulario.",
-    backupTitle: "Copia y restauración", backupMode: "Modo de importación", backupMerge: "Combinar", backupReplace: "Reemplazar",
-    backupActions: "Paquete completo (.json)", backupExport: "Exportar copia", backupImport: "Importar copia",
-    backupHint: "Migra vocabulario, historial, ajustes y partidas/estados GBA entre orígenes (p. ej. de http:// a https://). Nunca se exportan claves API.",
-    backupExported: "Copia exportada: {v} palabras, {h} diálogos, {s} partida(s). Claves API excluidas.",
-    backupImported: "Importado ({mode}): +{va} palabras ({vu} act.), +{h} diálogos, {st} ajuste(s), {sv} partida(s).",
-    backupErr: "Error al importar la copia: {err}",
-    undo: "Deshacer", cancel: "Cancelar", replace: "Reemplazar", copyIt: "Copiar", no: "No", keepMine: "Conservar la mía", useBackup: "Usar la copia", exportFirst: "Exportar antes",
-    storageFull: "El navegador no tiene espacio. El último cambio no se guardó.",
+    badRom: "No es un juego de GBA.", needRom: "Carga primero un juego.", noSramYet: "Aún no hay partida.",
+    savLoaded: "Partida cargada.", stateSaved: "Estado guardado.", stateSaveFail: "Estado no guardado: {err}",
+    noState: "No hay estado guardado.", stateLoadFail: "El estado no se cargó.",
+    stateLoaded: "Estado cargado ({time}).", restarted: "Partida nueva.",
+    tooFast: "Demasiadas peticiones. Espera unos segundos.", transFail: "Falló la traducción ({status}). {err}",
+    noServer: "Sin conexión con {url}.", badResp: "Respuesta ilegible.", noText: "No hay texto.",
+    checkModel: "Modelo de revisión", checkAgain: "Revisar", checking: "Revisando…",
+    checkFailed: "Falló la revisión. {reason}", tryStrong: "Usar modelo de revisión", translating: "Traduciendo…",
+    vocabEmpty: "Toca una palabra y luego Guardar.", noWordsSaved: "Aún no hay palabras.",
+    confirmClear: "¿Borrar las {n} palabras?", remove: "Quitar", listen: "Escuchar", close: "Cerrar",
+    lookingUp: "Buscando…", also: "También: ", saveVocab: "Guardar", saved: "Guardada",
+    delTitle: "Borrar línea", sidePanel: "Panel lateral", show: "Mostrar", secondScreen: "Segunda pantalla",
+    secondScreenHint: "Abre esta dirección en la otra pantalla:", pairCode: "Código", newCode: "Nuevo código",
+    openPanelHere: "Abrir en otra pestaña", panelOn: "conectada", serverOffline: "sin conexión", gamepad: "Mando",
+    gpLayout: "Distribución", hkTranslate: "Traducir", hkReplay: "Voz", hkNone: "Ninguno",
+    gpHint: "Pulsa un botón para conectar.", gpDisconnected: "Mando desconectado.",
+    aiVoice: "IA y voz", engine: "Traducir con", geminiKey: "Clave de Gemini", saveKey: "Guardar",
+    forgetKey: "Olvidar", rememberKey: "Recordar en este dispositivo", keyEnv: "puesta en el servidor",
+    keyUi: "puesta", keyNone: "sin clave", keySaved: "Clave guardada.", keyForgot: "Clave borrada.",
+    geminiModel: "Modelo de Gemini", geminiTtsModel: "Modelo de voz", custom: "Otro…", voiceEngine: "Voz",
+    browserVoice: "Navegador", geminiVoice: "Voz de Gemini",
+    aiHint: "La clave queda en la memoria del servidor. Consíguela en aistudio.google.com.",
+    configFail: "Ajuste no guardado: {err}", voiceSample: "Hola. Esta es la voz.", readingAids: "Lecturas",
+    chineseAid: "Chino", toneColors: "Colores de tono", japaneseAid: "Japonés", askTutor: "Tutor",
+    askPlaceholder: "Pregunta sobre esta línea", ask: "Preguntar", thinking: "Pensando…",
+    helpGeminiTitle: "Falta la clave de Gemini", stepGeminiKey: "Consigue una clave.",
+    stepGeminiKeyBtn: "Abrir AI Studio", stepGeminiPaste: "Pégala en Menú → IA y voz o ejecuta:",
+    stepGeminiOllama: "O elige Ollama en Menú → IA y voz.", helpBillingTitle: "Se agotó el crédito de Gemini",
+    stepBillingOpen: "Añade crédito en Google AI Studio.", stepBillingBtn: "Abrir facturación",
+    lanHttpsHint: "Con http, el navegador puede bloquear el mando. Al pasar a https el almacenamiento empieza vacío: exporta antes una copia.",
+    roiTitle: "Zona de captura", roiFull: "Completa", roiBottom: "Abajo", roiTop: "Arriba", roiCustom: "Propia",
+    roiReset: "Restablecer", focusHint: "Toca aquí para jugar", exportAnkiZip: "Exportar a Anki",
+    exportAnkiTsv: "Solo texto", sendAnkiConnect: "Enviar a Anki", ankiConnectSettings: "AnkiConnect", acUrl: "URL",
+    acDeck: "Mazo", acModel: "Tipo de nota",
+    acHint: "Necesita Anki en un ordenador. Añade esta página a webCorsOriginList en AnkiConnect.",
+    acSending: "Enviando…", acDone: "{added} añadidas, {dup} ya estaban.",
+    acPartial: "{added} añadidas, {dup} ya estaban, {failed} fallidas ({err}).", acErr: "No enviado: {err}",
+    zipExported: "Palabras exportadas: {n}",
+    vocabThumbsDropped: "Casi no hay espacio. Imágenes antiguas quitadas: {n}",
+    vocabPersistFail: "No hay espacio. La palabra no se guardó.", backupTitle: "Copia", backupMerge: "Combinar", backupReplace: "Reemplazar", backupExport: "Exportar",
+    backupImport: "Importar", backupHint: "Palabras, líneas, ajustes y partidas. Sin claves.",
+    backupExported: "Copia exportada. Palabras: {v}. Partidas: {s}.",
+    backupImported: "Importado. Palabras: {va}. Líneas: {h}. Partidas: {sv}.", backupErr: "Falló la copia: {err}",
+    undo: "Deshacer", cancel: "Cancelar", replace: "Reemplazar", copyIt: "Copiar", no: "No",
+    keepMine: "Conservar la mía", useBackup: "Usar la copia", exportFirst: "Exportar antes",
+    storageFull: "No hay espacio. El último cambio no se guardó.",
     saveFull: "No hay espacio. La partida no se guardó. Usa Bajar .sav.",
-    askRestart: "¿Empezar de cero? Se pierde lo no guardado.", askSav: "¿Reemplazar la partida actual por {name}?", badSav: "No es un archivo .sav.",
+    askRestart: "¿Empezar de cero? Se pierde lo no guardado.", askSav: "¿Reemplazar la partida actual por {name}?",
+    badSav: "No es un archivo .sav.",
     askOther: "Otra versión de este juego tiene una partida{time}. ¿Copiarla a esta versión?",
-    askConflict: "{name}: dos partidas distintas.\nEste dispositivo: {here}\nCopia: {there}", noDate: "sin fecha", stateWord: "estado guardado",
-    askReplace: "¿Reemplazar todo en este dispositivo? Se borran {s} partidas y {w} palabras.", savesKept: "{n} partida(s) más reciente(s) conservada(s).",
-    gameRestarted: "El juego se reinició con su nueva partida.", lineDeleted: "Línea borrada", wordRemoved: "{term}: quitada", undone: "Restaurado",
+    askConflict: "{name}: dos partidas distintas.\nEste dispositivo: {here}\nCopia: {there}", noDate: "sin fecha",
+    stateWord: "estado guardado",
+    askReplace: "¿Reemplazar todo en este dispositivo?\nTiene {s} partidas y {w} palabras.",
+    savesKept: "Partidas más recientes conservadas: {n}.",
+    gameRestarted: "El juego se reinició con su nueva partida.", lineDeleted: "Línea borrada.",
+    wordRemoved: "{term}: quitada.", undone: "Restaurado.",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -305,7 +276,7 @@ window.addEventListener("resize", fitScreen);
 
 // ---------- Preferencias + menú ----------
 const DEFAULTS = {
-  ui: "en", src: "auto", dst: null, sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto", panel: "beside",
+  ui: "en", src: "auto", dst: null, sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto",
   side: null, waitText: true, context: false, originalFirst: false, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
   roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
   acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic",
@@ -334,15 +305,21 @@ const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
 
 // Null means automatic. Versioned explicit choices always win.
 function visiblePref(key) {
-  if (prefs[key] != null) return prefs[key];
+  return prefs[key] ?? automatic(key);
+}
+function automatic(key) {
   if (key === "touch") return !gpStatus.connected && window.matchMedia("(pointer: coarse)").matches;
   if (key === "side") return !panelCount;
+}
+// Back to what Automatic would show means Automatic again, so one switch is enough.
+function togglePref(key) {
+  const next = !visiblePref(key);
+  setPref(key, automatic(key) === next ? null : next);
 }
 function applyPrefs() {
   const root = document.documentElement;
   if (prefs.theme === "auto") delete root.dataset.theme; else root.dataset.theme = prefs.theme;
   root.style.setProperty("--ts", prefs.text);
-  document.querySelector("main").classList.toggle("below", prefs.panel === "below");
   document.querySelector("main").classList.toggle("noside", !visiblePref("side"));
   placeShared();
   $("sidebtn").setAttribute("aria-pressed", String(!!visiblePref("side")));
@@ -352,7 +329,7 @@ function applyPrefs() {
   $("pad").hidden = !visiblePref("touch");
   if (!visiblePref("touch")) releasePad();
   $("padturbo").classList.toggle("on", boost);
-  $("soundbtn").textContent = prefs.sound ? "🔊" : "🔇";
+  $("soundbtn").replaceChildren(icon(prefs.sound ? "voice" : "mute"));
   $("boost").hidden = !boost;
   if (gba) {
     const a = gba.audio;
@@ -399,7 +376,7 @@ function setPref(k, v) {
     renderScreenInfo();
     renderRoi();
     mountAsk();
-    if (!busy) setStatus(t("ready"));
+    if (!busy) setStatus("");
   }
   applyPrefs();
   if (k === "gloss" || k === "zh" || k === "ja" || k === "tones") renderEntry(); // cambian el aspecto de la tarjeta actual
@@ -412,11 +389,11 @@ function setPref(k, v) {
 for (const k of ["src", "dst"]) $(k).addEventListener("change", (e) => setPref(k, e.target.value));
 
 document.querySelectorAll("[data-toggle]").forEach((tile) =>
-  tile.addEventListener("click", () => setPref(tile.dataset.toggle, !visiblePref(tile.dataset.toggle))));
+  tile.addEventListener("click", () => togglePref(tile.dataset.toggle)));
 document.querySelectorAll(".seg[data-pref] button").forEach((b) =>
   b.addEventListener("click", () => setPref(b.parentElement.dataset.pref, parseVal(b.dataset.val))));
 $("soundbtn").addEventListener("click", () => setPref("sound", !prefs.sound));
-$("sidebtn").addEventListener("click", () => setPref("side", !visiblePref("side")));
+$("sidebtn").addEventListener("click", () => togglePref("side"));
 document.querySelectorAll("[data-pref-select]").forEach((s) => s.addEventListener("change", () => setPref(s.dataset.prefSelect, s.value)));
 $("keyclose").addEventListener("click", () => setPref("keys", false));
 $("fs").addEventListener("click", () => {
@@ -549,13 +526,9 @@ function syncRun() {
     blurred: windowBlurred,
   });
   $("focushint").hidden = !showFocusHint;
-  if (!gba || !romBuffer) {
-    $("menu").querySelector(".menu-head small").textContent = t("paused");
-    return;
-  }
+  if (!gba || !romBuffer) return;
   if (shouldRun && gba.paused) { unlockAudio(); gba.runStable(); }
   else if (!shouldRun && !gba.paused) gba.pause();
-  $("menu").querySelector(".menu-head small").textContent = shouldRun ? t("playing") : t("paused");
 }
 function clearBlurHint() {
   if (!windowBlurred) return;
@@ -582,7 +555,7 @@ function openMenu() {
   if (typeof gpad !== "undefined") gpad.releaseAll();
   $("menu").hidden = false;
   $("menu").scrollTop = 0;
-  $("menutitle").textContent = romName || "OpenEmuLingo";
+  $("menutitle").textContent = romName.replace(/\.gba$/i, "") || t("menu");
   placeShared();
   syncRun();
   refreshStateInfo();
@@ -646,14 +619,14 @@ $("sav").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
-  if (!romBuffer) return setStatus(t("needRomThenSave"), true);
+  if (!romBuffer) return setStatus(t("needRom"), true);
   const data = await file.arrayBuffer();
   // The largest save is 128 KB. Some programs add a few bytes for the clock.
   if (data.byteLength < 512 || data.byteLength > 0x20000 + 512) return setStatus(t("badSav"), true);
   if (currentSave() && !await sure(t("askSav", { name: file.name }), t("replace"))) return;
   restartRom();
   gba.setSavedata(data);
-  if (gba.storeSavedata()) setStatus(t("savLoaded", { name: file.name })); // lo guarda también para próximas sesiones
+  if (gba.storeSavedata()) setStatus(t("savLoaded")); // lo guarda también para próximas sesiones
   unlockAudio();
   closeMenu();
 });
@@ -716,7 +689,7 @@ async function saveManual() {
     const before = await readState(key);
     const replaced = !!(before || await getState("manual"));
     await idb("readwrite", (st) => st.put(next, key));
-    setStatus(t("stateSaved", { time: clock(Date.now()) }));
+    setStatus(t("stateSaved"));
     if (replaced) offerUndo(async () => {
       await idb("readwrite", (st) => (before ? st.put(before, key) : st.delete(key)));
       refreshStateInfo();
@@ -737,7 +710,7 @@ async function restartGame() {
   if (!romBuffer) return;
   if (!await sure(t("askRestart"), t("startOver"))) return;
   restartRom();
-  setStatus(t("restarted", { name: romName }));
+  setStatus(t("restarted"));
   closeMenu();
 }
 
@@ -745,7 +718,7 @@ async function refreshStateInfo() {
   const el = $("stateinfo");
   if (!romBuffer) return (el.textContent = "");
   const m = await getState("manual").catch(() => null);
-  el.textContent = m ? "(" + clock(m.savedAt) + ")" : t("noStates");
+  el.textContent = m ? clock(m.savedAt) : "";
 }
 
 $("savestate").addEventListener("click", saveManual);
@@ -982,12 +955,17 @@ function setStatus(msg, isErr = false, done = false) {
   showNotice(isErr ? 10000 : 4000);
   publishState();
 }
-// On top of the game a message leaves by itself. It stays while something is running.
+// A message leaves by itself, on both screens. An error only stops covering the game.
 let noticeTimer = 0;
 function showNotice(ms) {
   clearTimeout(noticeTimer);
   $("notice").classList.remove("gone");
-  noticeTimer = setTimeout(() => (busy || waiting ? showNotice(1000) : $("notice").classList.add("gone")), ms);
+  if (!lastStatus.msg && !undoLast) return;
+  noticeTimer = setTimeout(() => {
+    if (busy || waiting || checking) showNotice(1000);
+    else if (lastStatus.err) $("notice").classList.add("gone");
+    else setStatus("");
+  }, ms);
 }
 let undoLast = null;
 function offerUndo(action) {
@@ -1028,7 +1006,7 @@ function resetConversation() {
   $("translate").disabled = false;
   const check = $("out").querySelector(".recheck");
   if (check) check.disabled = false;
-  setStatus(t("ready"));
+  setStatus("");
   waiting?.finish();
   waiting = null;
   clearRetry();
@@ -1111,16 +1089,14 @@ function toggleVocab(item) {
   offerUndo(() => changeVocab(add(card, index), key));
 }
 function markSaved() {
-  for (const b of document.querySelectorAll("#out .chip, #wordpanel .save")) {
+  for (const b of document.querySelectorAll("#wordpanel .save")) {
     const on = vocab.some((v) => LingoAnki.cardKey(v) === b.dataset.cardKey);
-    if (b.classList.contains("chip")) {
-      b.textContent = (on ? "✓ " : "+ ") + b.dataset.term;
-      b.classList.toggle("on", on);
-    } else b.textContent = on ? t("saved") : t("saveVocab");
+    b.textContent = on ? t("saved") : t("saveVocab");
   }
 }
 function renderVocab() {
-  $("vocabn").textContent = vocab.length;
+  $("vocabn").textContent = vocab.length || "";
+  document.querySelector("#vocabbox .vocabtools").hidden = $("ankicfg").hidden = !vocab.length;
   const list = $("vocablist");
   list.replaceChildren();
   if (!vocab.length) list.append(el("p", "empty", t("vocabEmpty")));
@@ -1190,7 +1166,7 @@ for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "
   $(id).addEventListener("change", () => setPref(key, $(id).value.trim() || DEFAULTS[key]));
 }
 $("vocabclear").addEventListener("click", async () => {
-  if (vocab.length && await sure(t("confirmClear"), t("clear"))) { setAcStatus(""); changeVocab(() => []); }
+  if (vocab.length && await sure(t("confirmClear", { n: vocab.length }), t("clear"))) { setAcStatus(""); changeVocab(() => []); }
 });
 
 // -- pronunciación: voz de Gemini (POST /api/tts) si el servidor tiene clave; si no, la del navegador
@@ -1226,12 +1202,8 @@ async function openWord(token, r, e, btn) {
   panel.replaceChildren();
   const lang = e.src === "auto" ? e.data.detectedLanguage : e.src;
   const head = el("div", "wp-head");
-  const listen = el("button", "ico", "🔊");
-  listen.title = t("listen");
-  listen.addEventListener("click", () => say(word, lang));
-  const close = el("button", "ico", "×");
-  close.title = t("close");
-  close.addEventListener("click", closeWord);
+  const listen = iconButton("voice", t("listen"), () => say(word, lang));
+  const close = iconButton("close", t("close"), closeWord);
   const card = (detail) => Lingo.gameCard(token, r, e, detail, { aids: aids(), history: entries });
   let item = card({});
   const save = el("button", "btn save");
@@ -1257,18 +1229,18 @@ async function openWord(token, r, e, btn) {
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
     if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
     if (d.examples.length) {
-      body.append(el("div", "wp-h", t("examples")));
       for (const ex of d.examples) {
         const row = el("div", "wp-ex");
         const line = el("div", "wp-ext", ex.text);
-        line.title = t("clickListen");
+        line.title = t("listen");
         line.addEventListener("click", () => say(ex.text, lang));
         row.append(line);
         if (ex.translation) row.append(el("div", "wp-exm", ex.translation));
         body.append(row);
       }
     }
-    if (d.note) body.append(el("div", "note", "💡 " + d.note));
+    if (d.note) body.append(el("div", "note", d.note));
+    panel.scrollIntoView({ block: "nearest" });
   } catch (err) {
     if (id !== wordReq) return;
     showBilling(err);
@@ -1282,17 +1254,14 @@ function card(r, speaker, e) {
   const c = el("div", "region " + r.kind);
   if (speaker) {
     const s = el("div", "speaker");
-    s.append(el("b", null, "👤 " + speaker.original), el("span", null, " " + speaker.translation));
+    s.append(el("b", null, speaker.original), el("span", null, " " + speaker.translation));
     c.append(s);
   }
   const o = el("div", "o");
   const words = (r.words || []).filter((w) => hasText(w.w)); // un icono suelto no es una palabra
   if (words.length) {
-    Lingo.appendWords(o, r.original, words, (w) => {
-      const b = Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "classic", onClick: (_, btn) => openWord(w, r, e, btn) });
-      b.title = t("wordTip");
-      return b;
-    });
+    Lingo.appendWords(o, r.original, words, (w) =>
+      Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "classic", onClick: (_, btn) => openWord(w, r, e, btn) }));
   } else {
     o.textContent = stripSymbols(r.original);
   }
@@ -1304,29 +1273,13 @@ function card(r, speaker, e) {
     const back = e.src === "auto" ? e.data.detectedLanguage || "English" : e.src;
     const pseudoR = { original: r.translation, translation: r.original, words: tw };
     const pseudoE = { ...e, src: e.dst, dst: back, data: { detectedLanguage: e.dst } };
-    Lingo.appendWords(row, r.translation, tw, (w) => {
-      const b = Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "stack", onClick: (_, btn) => openWord(w, pseudoR, pseudoE, btn) });
-      b.title = t("wordTip");
-      return b;
-    });
+    Lingo.appendWords(row, r.translation, tw, (w) =>
+      Lingo.wordButton(w, { aids: aids(), gloss: prefs.gloss, layout: "stack", onClick: (_, btn) => openWord(w, pseudoR, pseudoE, btn) }));
     c.append(row, el("div", "t small", stripSymbols(r.translation)));
   } else {
     c.append(el("div", "t", stripSymbols(r.translation)));
   }
-  if (r.note) c.append(el("div", "note", "💡 " + r.note));
-  if (r.vocab && r.vocab.length) {
-    const chips = el("div", "chips");
-    for (const v of r.vocab.filter((v) => hasText(v.term))) {
-      const b = el("button", "chip" + (isSaved(v) ? " on" : ""), (isSaved(v) ? "✓ " : "+ ") + v.term);
-      b.type = "button";
-      b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
-      b.dataset.cardKey = LingoAnki.cardKey(v);
-      b.dataset.term = v.term;
-      b.addEventListener("click", () => toggleVocab(Lingo.gameCard(v, r, e, {}, { aids: aids(), history: entries })));
-      chips.append(b);
-    }
-    c.append(chips);
-  }
+  if (r.note) c.append(el("div", "note", r.note));
   return c;
 }
 
@@ -1346,12 +1299,8 @@ function renderEntry(keepWord = false) {
     openWord: (w, r, btn) => openWord(w, r, e, btn),
     card: (r, speaker) => card(r, speaker, e) });
   const row = el("div", "actions");
-  const rep = el("button", "ico", "🗣");
-  rep.title = t("replay");
-  rep.addEventListener("click", replayVoice);
-  const del = el("button", "ico", "🗑");
-  del.title = t("delTitle");
-  del.addEventListener("click", () => {
+  const rep = iconButton("voice", t("listen"), replayVoice);
+  const del = iconButton("trash", t("delTitle"), () => {
     contextVersion++; // Ignore in-flight capture context that may include the deleted line.
     const index = cur, [gone] = entries.slice(cur, cur + 1);
     const joins = entries.map((entry) => [entry, { ...entry.data }]); // a deletion also splits joined lines
@@ -1370,7 +1319,7 @@ function renderEntry(keepWord = false) {
     });
   });
   if (captures.has(e)) {
-    const check = el("button", "btn sm recheck", t("checkAgain"));
+    const check = el("button", "recheck", t("checkAgain"));
     check.disabled = busy || !!checking;
     check.addEventListener("click", () => checkEntry(e));
     row.append(check);
@@ -1452,7 +1401,7 @@ $("pprev").addEventListener("click", () => { cur--; renderEntry(); });
 $("pnext").addEventListener("click", () => { cur++; renderEntry(); });
 $("plast").addEventListener("click", () => { cur = entries.length - 1; renderEntry(); });
 $("pclear").addEventListener("click", async () => {
-  if (entries.length && await sure(t("confirmDeleteAll", { n: entries.length }), t("deleteAll"))) { resetConversation(); entries = []; cur = -1; persist(); renderEntry(); setStatus(t("ready")); }
+  if (entries.length && await sure(t("confirmDeleteAll", { n: entries.length }), t("deleteAll"))) { resetConversation(); entries = []; cur = -1; persist(); renderEntry(); setStatus(""); }
 });
 
 let busy = false;
@@ -1530,7 +1479,7 @@ async function runCapture(shot, options) {
     if (started !== session) return;
     const { data } = result;
     if (previous && !entries.includes(previous)) {
-      if (request === latestRequest) setStatus(t("ready"));
+      if (request === latestRequest) setStatus("");
       return;
     }
     if (!data.original && !data.translation) {
@@ -1541,11 +1490,11 @@ async function runCapture(shot, options) {
     if (request !== latestRequest) return;
     if (!previous && !prefs.originalFirst) speakEntry(entry);
     if (pendingRetry?.options.check) setStatus(pendingRetry.message, true);
-    else setStatus(t("done", { lang: entry.data.detectedLanguage || "?" }), false, true);
+    else setStatus("");
   } catch (e) {
     if (started !== session) return;
     if (previous && !entries.includes(previous)) {
-      if (request === latestRequest) setStatus(t("ready"));
+      if (request === latestRequest) setStatus("");
       return;
     }
     if (check) {
@@ -1600,7 +1549,6 @@ function showHelp(kind, model, billingUrl) {
   const pull = { cmd: "ollama pull " + model };
   if (kind === "gemini") {
     $("helptitle").textContent = t("helpGeminiTitle");
-    $("helpintro").textContent = t("helpGeminiIntro");
     steps.append(
       helpStep(t("stepGeminiKey"), { link: { href: "https://aistudio.google.com/apikey", label: t("stepGeminiKeyBtn") } }),
       helpStep(t("stepGeminiPaste"), { cmd: "GEMINI_API_KEY=your_key PROVIDER=gemini node server.js" }),
@@ -1608,32 +1556,27 @@ function showHelp(kind, model, billingUrl) {
     );
   } else if (kind === "gemini_billing") {
     $("helptitle").textContent = t("helpBillingTitle");
-    $("helpintro").textContent = t("helpBillingIntro");
     steps.append(
       helpStep(t("stepBillingOpen"), { link: billingUrl && { href: billingUrl, label: t("stepBillingBtn") } }),
       helpStep(t("stepGeminiOllama")),
     );
   } else if (kind === "server_down") {
     $("helptitle").textContent = t("helpServerTitle");
-    $("helpintro").textContent = t("helpServerIntro");
     steps.append(
       helpStep(t("stepInstall"), { link: { href: "https://ollama.com/download", label: t("stepInstallBtn") } }),
       helpStep(t("stepPull"), pull),
-      helpStep(t("stepServe"), { cmd: (API && new URL(API).origin !== location.origin ? "ALLOWED_ORIGINS=" + location.origin + " " : "") + "node server.js", note: t("stepServeNote", { url: API || location.origin }) }),
+      helpStep(t("stepServe"), { cmd: (API && new URL(API).origin !== location.origin ? "ALLOWED_ORIGINS=" + location.origin + " " : "") + "node server.js", note: t("stepServeNote") }),
     );
   } else if (kind === "ollama_down") {
     $("helptitle").textContent = t("helpOllamaTitle");
-    $("helpintro").textContent = t("helpOllamaIntro");
     steps.append(
-      helpStep(t("stepStartOllama"), { cmd: "ollama serve", note: t("stepStartNote") }),
+      helpStep(t("stepStartOllama"), { cmd: "ollama serve" }),
       helpStep(t("stepPull"), pull),
     );
   } else {
-    $("helptitle").textContent = t("helpModelTitle");
-    $("helpintro").textContent = pendingRetry?.options.check ? t("missingCheck", { model }) : t("helpModelIntro");
+    $("helptitle").textContent = pendingRetry?.options.check ? t("missingCheck", { model }) : t("helpModelTitle");
     steps.append(helpStep(t("stepPull"), pull));
   }
-  if (!$("helpretry").hidden) steps.append(helpStep(t("stepRetry")));
   if (typeof gpad !== "undefined") gpad.releaseAll();
   $("help").hidden = false;
   ($("helpretry").hidden ? $("helpclose") : $("helpretry")).focus();
@@ -1702,16 +1645,12 @@ const gpad = new LingoGamepad.GamepadManager({
     gpStatus = s;
     applyPrefs();
     renderGamepad();
-    setStatus(s.connected ? t("gpConnected", { name: s.name }) : t("gpDisconnected"));
+    if (!s.connected) setStatus(t("gpDisconnected"));
   },
 });
 function renderGamepad() {
-  const pill = $("gpstat");
-  pill.classList.toggle("on", gpStatus.connected);
-  pill.classList.toggle("off", !gpStatus.connected);
-  pill.querySelector(".pt").textContent = gpStatus.connected ? (gpStatus.name.length > 16 ? gpStatus.name.slice(0, 15) + "…" : gpStatus.name) : "";
-  pill.title = t("gamepad") + ": " + (gpStatus.connected ? gpStatus.name : t("gpNone"));
-  $("gpinfo").textContent = gpStatus.connected ? gpStatus.name : t("gpNone");
+  $("gpinfo").textContent = gpStatus.name;
+  $("gphint").hidden = gpStatus.connected;
 }
 function fillHotkeySelects() {
   document.querySelectorAll("[data-pref-select]").forEach((s) => {
@@ -1871,7 +1810,7 @@ function resyncMain() {
 window.addEventListener("online", resyncMain);
 function onCommand(cmd) {
   const d = cmd.data || {};
-  if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
+  if (cmd.action === "translate") doTranslate();
   else if (cmd.action === "replay") replayVoice();
   else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage, d.next);
   else if (cmd.action === "undo") undo();
@@ -1934,32 +1873,13 @@ function renderScreenInfo() {
   $("paircode").textContent = pairCode || "····";
   $("panelurl").textContent = serverUp ? panelLink() : t("serverOffline");
   $("panelopen").href = "panel.html" + (pairCode ? "?code=" + pairCode : "") + (API ? (pairCode ? "&" : "?") + "api=" + encodeURIComponent(API) : "");
-  const info = !serverUp ? t("serverOffline") : panelCount ? t("panelCount", { n: panelCount }) : t("panelNone");
-  $("scrinfo").textContent = pairCode ? pairCode + " · " + info : info;
-  const pill = $("panelstat");
-  pill.classList.toggle("on", panelCount > 0);
-  pill.classList.toggle("off", !panelCount);
-  pill.querySelector(".pt").textContent = panelCount ? String(panelCount) : "";
-  pill.title = t("secondScreen") + ": " + info;
+  $("scrinfo").textContent = !serverUp ? t("serverOffline") : panelCount ? t("panelOn") : "";
 }
 $("newcode").addEventListener("click", () => startPairing(true));
 $("panelcopy").addEventListener("click", async (e) => {
   if (await Lingo.copyText(panelLink())) { e.target.textContent = t("copied"); setTimeout(() => (e.target.textContent = t("copy")), 1500); }
 });
-const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
-function updateLanHint() {
-  let dismissed = false;
-  try { dismissed = localStorage.getItem(LAN_HINT_KEY) === "1"; } catch {}
-  const show = !dismissed && Lingo.isInsecureLan();
-  $("lanhint").hidden = !show;
-  $("lanhintmenu").hidden = !show;
-}
-document.querySelectorAll("[data-dismiss-lan]").forEach((b) => b.addEventListener("click", () => {
-  try { localStorage.setItem(LAN_HINT_KEY, "1"); } catch {}
-  updateLanHint();
-}));
-$("panelstat").addEventListener("click", () => { openMenu(); $("sect-screen").open = true; });
-$("gpstat").addEventListener("click", () => { openMenu(); $("sect-gamepad").open = true; });
+$("lanhint").hidden = !Lingo.isInsecureLan();
 
 // ---------- Tutor: preguntas rápidas sobre el diálogo actual (POST /api/ask) ----------
 function askContext() {
@@ -1978,7 +1898,6 @@ function mountAsk() {
 
 applyI18n();
 fillLanguages();
-setStatus(t("ready"));
 renderEntry();
 renderVocab();
 applyPrefs();
@@ -1988,7 +1907,6 @@ fillHotkeySelects();
 renderGamepad();
 renderScreenInfo();
 renderRoi();
-updateLanHint();
 mountAsk();
 gpad.start();
 loadConfig();

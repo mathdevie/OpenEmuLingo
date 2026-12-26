@@ -3,9 +3,7 @@ html { scroll-padding-top: 60px; --word-height: min(30dvh, 220px); }
 html:has(#pword:not([hidden])) { scroll-padding-bottom: calc(var(--word-height) + 10px); }
 body.panel-page { font-size: 16px; padding-bottom: env(safe-area-inset-bottom); }
 .ph { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--card); border-bottom: 1px solid var(--line); }
-.identity { display: grid; min-width: 0; margin-right: auto; }
-.ph-title { font-size: 14px; }
-.ph-ico { flex: none; background: var(--btn); color: var(--fg); border: 0; width: 42px; height: 42px; border-radius: 10px; font-size: 22px; cursor: pointer; }
+.ph-ico { flex: none; background: var(--btn); color: var(--fg); border: 0; width: 42px; height: 42px; border-radius: 10px; font-size: 17px; cursor: pointer; }
 .conn { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); min-width: 0; }
 #conntext { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .conn i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #777; }
@@ -22,20 +20,17 @@ body.panel-page { font-size: 16px; padding-bottom: env(safe-area-inset-bottom); 
 .pairform .btn { flex: none; font-size: 1.1em; padding: 0 22px; }
 .pairerr { color: var(--gold); }
 
-.pmain { display: block; padding: 10px; max-width: 1800px; margin: 0 auto; }
-.pactions { display: flex; gap: 7px; }
-body:has(#app[hidden]) .pactions { display: none; }
+.pmain { display: block; padding: 10px; max-width: 1100px; margin: 0 auto; }
+.pactions { display: flex; flex: 1; gap: 8px; }
+body:has(#app[hidden]) :is(.pactions, .ph-ico) { visibility: hidden; }
 .pbig { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--btn); color: var(--fg); font: inherit; font-weight: 700; cursor: pointer; touch-action: manipulation; }
-.pbig svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pbig.primary { background: var(--accent); color: #fff; }
+.pbig.primary { flex: 1; background: var(--accent); color: #fff; }
 .pbig:active:not(:disabled) { transform: translateY(2px); }
 .pbig:disabled { opacity: .55; cursor: default; }
-.pbig.on { background: var(--gold); color: #1d1a33; }
-.pbig.on svg { fill: currentColor; }
 .pstatus { margin-bottom: 8px; padding: 8px 12px; background: var(--card); border-radius: 10px; font-size: .88em; }
 .pstatus.err { background: var(--err); }
 
-.pcols { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(248px, 1fr); gap: 14px; align-items: start; overflow-wrap: anywhere; }
+.pcur { overflow-wrap: anywhere; }
 .pempty { color: var(--muted); text-align: center; padding: 28px 10px; background: var(--card); border-radius: 12px; }
 .pcur .region { padding: 12px 16px; border-radius: 12px; }
 .pcur .region .speaker b { color: var(--gold); }
@@ -56,14 +51,11 @@ body:has(#app[hidden]) .pactions { display: none; }
   .pcur .t3 { color: #88bdff; }
   .pcur .t4 { color: #d6a5ff; }
 }
+.pcur .region > .recheck { display: block; margin: -4px -10px -10px auto; }
 .pcur .w.sel { background: var(--btn); outline: 2px solid var(--accent); }
-.pcur .chips { align-items: center; }
-.pcur .chips .recheck { margin-left: auto; }
-.pcur .pager { margin: 8px 0; }
+.pcur .pager { margin: 8px 0 0; }
 .pcur .pager button { width: 48px; height: 40px; }
 .pcur .pager .pclear { width: auto; }
-#pout > .hint { display: inline; margin-left: 10px; }
-.pcur:has(#pword:not([hidden])) #pout > .hint { display: none; }
 
 /* Keep the definition in view on long lines. The examples scroll independently. */
 #pword { position: sticky; z-index: 3; bottom: 6px; max-height: var(--word-height); margin-top: 8px; box-shadow: 0 4px 16px #0003; }
@@ -80,20 +72,19 @@ body:has(#app[hidden]) .pactions { display: none; }
 .phitem.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pht { font-weight: 700; font-size: .92em; }
 .pho { color: var(--muted); font-size: .8em; }
-.pside .vocabbox { background: none; margin-top: 0; margin-bottom: 12px; }
-.pside .vocabbox summary { padding: 6px 0; }
+/* History, words and tutor: three quiet labels in one row. The open one takes the full width below. */
+.tabs { display: flex; gap: 4px; margin-top: 4px; }
+.tabs button { min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--soft); font: inherit; font-weight: 700; cursor: pointer; }
+.tabs button[aria-expanded="true"] { background: var(--card); color: var(--fg); }
+.tabs small { color: var(--muted); font-weight: 400; }
+.pmore section { margin-top: 6px; overflow-wrap: anywhere; }
 
-@media (max-width: 899px) {
-  .pcols { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 600px) {
   .pbig { padding: 0 10px; font-size: 14px; }
-  .ph-title { font-size: 12px; }
   #pword .wp-head { gap: 6px; }
 }
 @media (max-height: 480px) {
   #pword .wp-head { padding: 4px 0; margin-bottom: 3px; }
-  #pword .wp-h { display: inline-block; margin: 0 0 0 8px; }
   #pword .wp-other { display: inline; }
   #pword .wp-ex { padding: 3px 0; }
 }
@@ -102,11 +93,9 @@ body:has(#app[hidden]) .pactions { display: none; }
   .pcur .region .o { column-gap: 5px; }
   .pcur .w { padding-inline: 1px; }
   .pcur .with-mark .separator { width: .6em; }
-  .pbig svg { display: none; }
 }
 @media (max-width: 420px) {
   .ph, .pactions { gap: 4px; }
-  .ph-title { display: none; }
   .pbig { padding: 0 6px; }
   #pword .wp-head { flex-wrap: wrap; }
 }

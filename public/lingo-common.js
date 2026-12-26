@@ -67,6 +67,34 @@
     return e;
   }
 
+  // One set of line icons for both screens: <i data-icon="save"></i> in the page, icon("save") in code.
+  const ICONS = {
+    translate: "M2 5h13M8 2v3m4 0C11 11 7 15 3 17m2-9 6 7m1 6 5-13 5 13m-8-4h6",
+    voice: "M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q6 7 0 14",
+    mute: "M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6",
+    save: "M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7",
+    load: "M3 5h7l2 3h9v11H3z",
+    side: "M3 5h18v14H3zM14 5v14",
+    menu: "M4 6h16M4 12h16M4 18h16",
+    settings: "M4 7h9m5 0h2M4 17h2m5 0h9M13 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M6 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+    close: "M6 6l12 12M18 6 6 18",
+  };
+  function icon(name) {
+    const i = el("i", "icon");
+    i.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[name] + '"/></svg>'; // only the constants above
+    return i;
+  }
+  function iconButton(name, label, onClick) {
+    const b = el("button", "ico");
+    b.type = "button";
+    b.title = label;
+    b.append(icon(name));
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  const fillIcons = () => document.querySelectorAll("i[data-icon]").forEach((i) => i.replaceWith(icon(i.dataset.icon)));
+
   const { stripSymbols } = C;
   const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
 
@@ -245,12 +273,9 @@
   }
 
   function savedSentence(card, speaker, label) {
-    const line = el("div", "vex", "“" + card.example + "”");
+    const line = el("div", "vex", card.example);
     if (card.audioText === card.example) {
-      const play = el("button", "ico", "🔊");
-      play.title = label;
-      play.addEventListener("click", () => speaker.say(card.audioText, card.lang, card.audioVoice));
-      line.append(play);
+      line.append(iconButton("voice", label, () => speaker.say(card.audioText, card.lang, card.audioVoice)));
     }
     return line;
   }
@@ -371,6 +396,15 @@
   // Keep the original separators in place, even when the model omits them from words.
   function appendWords(row, text, words, button) {
     const line = stripSymbols(text);
+    const nodes = [];
+    const separator = (gap) => {
+      const mark = el("span", "separator", gap);
+      // A closing mark stays on the same flex line as its word.
+      if (!nodes.length || !/^[。，、！？：；」』）!?.,:;]+$/u.test(gap)) return nodes.push(mark);
+      const group = el("span", "with-mark");
+      group.append(nodes.pop(), mark);
+      nodes.push(group);
+    };
     let offset = 0;
     for (const w of words) {
       const at = line.indexOf(w.w, offset);
@@ -380,12 +414,13 @@
         return;
       }
       const gap = line.slice(offset, at).trim();
-      if (gap) row.append(el("span", "separator", gap));
-      row.append(button(w));
+      if (gap) separator(gap);
+      nodes.push(button(w));
       offset = at + w.w.length;
     }
     const tail = line.slice(offset).trim();
-    if (tail) row.append(el("span", "separator", tail));
+    if (tail) separator(tail);
+    row.append(...nodes);
   }
 
   // Keep the original pages in history. A confirmed continuation changes only
@@ -506,7 +541,7 @@
     input.id = inputId;
     input.name = inputId;
     input.maxLength = 500;
-    input.placeholder = labels.placeholder || "Ask about this dialogue…";
+    input.placeholder = labels.placeholder || "Ask about this line";
     input.setAttribute("aria-label", input.placeholder);
     input.setAttribute("enterkeyhint", "send");
     const btn = el("button", "btn", labels.ask || "Ask");
@@ -527,7 +562,7 @@
       try {
         const ctx = getContext() || {};
         const j = await postJSON("/api/ask", { question, context: ctx, answerLanguage: ctx.targetLanguage });
-        out.replaceChildren(el("div", "ask-q", "❓ " + question), el("div", "ask-a", j.answer));
+        out.replaceChildren(el("div", "ask-q", question), el("div", "ask-a", j.answer));
         input.value = "";
       } catch (err) {
         onError(err);
@@ -543,5 +578,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, icon, iconButton, fillIcons, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

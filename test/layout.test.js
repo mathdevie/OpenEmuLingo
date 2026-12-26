@@ -20,11 +20,9 @@ async function measure() {
   const w = frame.contentWindow;
   const doc = frame.contentDocument;
   const rect = (selector) => doc.querySelector(selector).getBoundingClientRect();
-  for (const key of ["touch", "side"]) {
-    if (!doc.querySelector('[data-pref="' + key + '"] [data-val="null"].on')) {
-      throw Error("Legacy " + key + " should start in Automatic mode");
-    }
-  }
+  if (!doc.querySelector('[data-pref="side"] [data-val="null"].on')) throw Error("Legacy side should start in Automatic mode");
+  if (w.eval("prefs.touch") !== null) throw Error("Legacy touch should start in Automatic mode");
+  if (doc.querySelectorAll("#menu [data-toggle=touch], #menu [data-pref=touch]").length !== 1) throw Error("Touch controls appear twice");
   const fetch = w.fetch;
   w.fetch = (url, opts) => url.endsWith("/api/word")
     ? Promise.resolve({ ok: true, json: async () => ({ meaning: "river",
