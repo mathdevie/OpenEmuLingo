@@ -1066,7 +1066,7 @@ async function openWord(token, r, e, btn) {
   const close = el("button", "ico", "×");
   close.title = t("close");
   close.addEventListener("click", closeWord);
-  let item = LingoAnki.gameCard(token, r, e);
+  let item = LingoAnki.gameCard(token, r, e, {}, entries);
   const save = el("button", "btn save");
   const refresh = () => {
     save.dataset.cardKey = LingoAnki.cardKey(item);
@@ -1083,7 +1083,7 @@ async function openWord(token, r, e, btn) {
     const d = await fetchWord(word, r, e);
     if (id !== wordReq) return; // el usuario ya tocó otra palabra
     body.replaceChildren();
-    item = LingoAnki.gameCard(token, r, e, d);
+    item = LingoAnki.gameCard(token, r, e, d, entries);
     refresh();
     const meta = [item.reading, d.partOfSpeech].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
@@ -1154,7 +1154,7 @@ function card(r, speaker, e) {
       b.type = "button";
       b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
       b.dataset.cardKey = LingoAnki.cardKey(v);
-      b.addEventListener("click", () => toggleVocab(LingoAnki.gameCard(v, r, e)));
+      b.addEventListener("click", () => toggleVocab(LingoAnki.gameCard(v, r, e, {}, entries)));
       chips.append(b);
     }
     c.append(chips);
@@ -1198,12 +1198,13 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   const { src, dst, thumb, audioVoice, romId } = shot;
   // A review is an edit to one history slot. Keep its identity, order and reveal stage.
   if (previous) {
+    const visibleJoin = entries[cur]?.data.joined;
     previous.data = data;
     previous.checked = true;
-    if (snapshot && prefs.context && shot.contextVersion === contextVersion) conversation.remember(previous, snapshot, previous);
+    if (snapshot && prefs.context && shot.contextVersion === contextVersion) conversation.remember(previous, snapshot, previous, entries);
     captures.set(previous, shot);
     persist();
-    if (previous === entries[cur]) renderEntry(true);
+    if (previous === entries[cur] || visibleJoin !== entries[cur]?.data.joined) renderEntry(true);
     return previous;
   }
 
@@ -1223,6 +1224,11 @@ function addEntry(data, shot, { previous, snapshot, frame, check }) {
   if (retained && retained !== checking) {
     fresh.data = { ...retained.data };
     delete fresh.data.joined;
+    const original = conversation.snapshots.get(retained);
+    if (!original || JSON.stringify(original.lines) !== JSON.stringify(snapshot?.lines)) {
+      delete fresh.data.joinedTranslation;
+      delete fresh.data.continuesPrevious;
+    }
     fresh.checked = true;
   }
   const entry = retained && retained === checking ? retained : fresh;

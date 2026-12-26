@@ -202,10 +202,15 @@ async function study(main, panel, rom) {
   await panel.waitForSelector("#pout .page-only");
   assert.equal(await panel.textContent("#pout .t"), "Go home if it rains.");
   assert.deepEqual(await main.evaluate(() => entries.slice(-2).map((e) => e.data.original)), ["下雨，", "回家。"]);
+  await panel.locator("#pout button.w").first().click();
+  await panel.waitForSelector("#pword .wp-ex");
+  await panel.click("#pword .save");
+  await main.waitForFunction(() => vocab[0]?.term === "下雨");
+  assert.ok(await main.evaluate(() => vocab[0].screenshot === entries.at(-2).thumb));
   await panel.locator("#pout button.w").last().click();
   await panel.waitForSelector("#pword .wp-ex");
   await panel.click("#pword .save");
-  await main.waitForFunction(() => vocab[0]?.example === "下雨，回家。");
+  await main.waitForFunction(() => vocab[0]?.term === "回家" && vocab[0].example === "下雨，回家。");
   assert.equal(await main.evaluate(() => vocab[0].exampleTr), "Go home if it rains.");
 
   if (!rom) {
@@ -458,11 +463,14 @@ async function scenario(browser, base, width, scale, rom) {
 (async () => {
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    for (const width of [1920, 1240]) {
-      for (const [i, scale] of [1, 1.5, 2, 2.5].entries()) {
-        const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: "mock" }, fetchImpl: mock });
-        try { await scenario(browser, base, width, scale, roms[i % roms.length]); }
-        finally { await close(); }
+    for (const [i, rom] of (roms.length ? roms : [null]).entries()) {
+      if (rom) console.log("Game", i + 1);
+      for (const width of [1920, 1240]) {
+        for (const scale of [1, 1.5, 2, 2.5]) {
+          const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: "mock" }, fetchImpl: mock });
+          try { await scenario(browser, base, width, scale, rom); }
+          finally { await close(); }
+        }
       }
     }
   } finally { await browser.close(); }

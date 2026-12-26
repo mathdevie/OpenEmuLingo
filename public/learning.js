@@ -11,8 +11,14 @@
 
   function limitLines(lines) {
     if (!Array.isArray(lines)) return [];
-    return lines.slice(-MAX_LINES).filter((s) => typeof s === "string")
-      .map((s) => Array.from(compact(s)).slice(0, MAX_CHARS).join("")).filter(Boolean);
+    const bounded = (s, n) => Array.from(compact(s)).slice(0, n).join("");
+    return lines.slice(-MAX_LINES).map((line) => {
+      if (typeof line === "string") return bounded(line, MAX_CHARS);
+      if (typeof line?.speaker !== "string" || typeof line.text !== "string") return "";
+      const speaker = bounded(line.speaker, 24);
+      const text = bounded(line.text, MAX_CHARS - Array.from(speaker).length);
+      return speaker && text ? { speaker, text } : text;
+    }).filter(Boolean);
   }
 
   function contextPrompt(lines) {
@@ -49,7 +55,7 @@
         /particle|partícula|助詞|助词/i.test(r.words.at(-1).pos || r.words.at(-1).g || "");
   }
 
-  function joinPages(prior, current, earlier = []) {
+  function joinPages(prior, current, earlier = [], sources = []) {
     if (!prior || !current.continuesPrevious || !current.joinedTranslation) return null;
     const final = dialogue(current);
     if (!final?.translation || !final.original) return null;
@@ -78,11 +84,53 @@
       offset = index + word.w.length;
     }
     pieces.push({ ...final, original: prefix, words, vocab: partial ? [] : final.vocab });
+    const ids = sources.slice(-pieces.length);
+    const tokens = (key) => pieces.flatMap((r, i) => (r[key] || []).map((word) =>
+      ids[i] == null ? word : { ...word, sourceAt: ids[i] }));
     return {
       kind: "dialogue", original: pieces.map((r) => r.original).reduce(combine),
       translation: current.joinedTranslation, partial,
-      words: pieces.flatMap((r) => r.words || []), vocab: pieces.flatMap((r) => r.vocab || []),
+      words: tokens("words"), vocab: tokens("vocab"), sourcePages: ids,
     };
+  }
+
+  // Keep the exact bounded input for a later check, even after the rolling
+  // window has advanced. Never retain a capture or chain earlier snapshots.
+  function sourcePage({ at, src, dst, romId, data }) {
+    const { regions, detectedLanguage, continuesPrevious } = data;
+    return { at, src, dst, romId, data: { regions, detectedLanguage, continuesPrevious } };
+  }
+
+  function snapshotOf(pages) {
+    const lines = [];
+    for (const { data } of pages) {
+      let name = "";
+      for (const region of data.regions) {
+        if (region.kind === "speaker") name = region.original;
+        if (region.kind === "dialogue") lines.push(name ? { speaker: name, text: region.original } : region.original);
+      }
+    }
+    return { lines: limitLines(lines), pages: pages.map(sourcePage) };
+  }
+
+  function rebuildJoin(entry, snapshot) {
+    delete entry.data.joined;
+    const pages = snapshot.pages;
+    const previous = pages.at(-1);
+    if (!previous || !entry.data.continuesPrevious) return;
+    const earlier = pages.slice(0, -1).reverse();
+    let part = previous;
+    const sources = [entry.at];
+    while (part) {
+      const line = snapshot.lines.at(-sources.length);
+      if (part.src !== entry.src || part.dst !== entry.dst || part.romId !== entry.romId ||
+          (line?.text || line) !== dialogue(part.data)?.original) return;
+      sources.unshift(part.at);
+      if (!part.data.continuesPrevious) break;
+      part = earlier.shift();
+    }
+    const joined = joinPages(previous.data, entry.data, pages.slice(0, -1).map((e) => e.data), sources);
+    if (joined) entry.data.joined = joined;
   }
 
   class Conversation {
@@ -92,23 +140,29 @@
     }
 
     snapshot() {
-      const lines = limitLines(this.pages.flatMap((e) => e.data.regions
-        .filter((r) => r.kind === "dialogue").map((r) => r.original)));
-      return { lines, priorAt: this.pages.at(-1)?.at };
+      return snapshotOf(this.pages);
     }
 
-    remember(entry, snapshot, replaced) {
+    remember(entry, snapshot, replaced, history = this.pages) {
       this.snapshots.set(entry, snapshot);
-      const previous = this.pages.find((e) => e.at === snapshot.priorAt);
-      if (previous && previous.src === entry.src && previous.dst === entry.dst &&
-          previous.romId === entry.romId && snapshot.lines.at(-1) === dialogue(previous.data)?.original) {
-        const earlier = this.pages.slice(0, this.pages.indexOf(previous));
-        const joined = joinPages(previous.data, entry.data, earlier.map((e) => e.data));
-        if (joined) entry.data.joined = joined;
-      }
+      rebuildJoin(entry, snapshot);
       if (replaced) {
         const idx = this.pages.indexOf(replaced);
         if (idx >= 0) this.pages[idx] = entry;
+        // Correct subsequent check prompts too. A changed source invalidates
+        // the model's previous whole-sentence answer until checked again.
+        for (const later of history) {
+          const saved = this.snapshots.get(later);
+          const old = saved?.pages.find((p) => p.at === replaced.at);
+          if (!old) continue;
+          const revised = snapshotOf(saved.pages.map((p) => p === old ? entry : p));
+          this.snapshots.set(later, revised);
+          if (!later.data.joined?.sourcePages?.includes(replaced.at)) continue;
+          const before = dialogue(old.data), after = dialogue(entry.data);
+          if (before?.original !== after?.original || before?.translation !== after?.translation ||
+              speaker(old.data) !== speaker(entry.data)) delete later.data.joinedTranslation;
+          rebuildJoin(later, revised);
+        }
         return;
       }
       this.pages = this.pages.filter((e) => e.data.original !== entry.data.original);

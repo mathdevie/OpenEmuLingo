@@ -176,7 +176,9 @@
   }
 
   // The lookup explains the word. Only the captured region supplies the example and its media.
-  function gameCard(word, region, entry, detail = {}) {
+  function gameCard(word, region, entry, detail = {}, history = []) {
+    const sourceAt = word.sourceAt ?? entry.at;
+    const source = sourceAt === entry.at ? entry : history.find((e) => e.at === sourceAt);
     const term = word.w || word.term;
     const tokens = region.words || [];
     const exampleReading = tokens.some((w) => w.r || w.k)
@@ -188,7 +190,7 @@
       example: region.original, exampleTr: region.translation, exampleReading,
       note: detail.note || region.note || "",
       lang: entry.src === "auto" ? entry.data.detectedLanguage : entry.src,
-      entryAt: entry.at, screenshot: entry.thumb || "",
+      entryAt: sourceAt, screenshot: source?.thumb || "",
       audioText: region.original || term, audioVoice: entry.audioVoice || "",
     };
   }

@@ -227,7 +227,7 @@ function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
     .filter((x) => !isJunk(x.original));
   // An exact repeat may itself be the current line. Only suppress a separate
   // echo when a different, readable dialogue region survived normalization.
-  const echoed = (r) => r.kind === "dialogue" && context.includes(r.original.replace(/\s+/g, " "));
+  const echoed = (r) => r.kind === "dialogue" && context.some((line) => (line.text || line) === r.original.replace(/\s+/g, " "));
   const hasNewDialogue = regions.some((r) => r.kind === "dialogue" && hasText(r.original) && !echoed(r));
   // small models sometimes loop and repeat a region: keep the first one
   const seen = new Set();

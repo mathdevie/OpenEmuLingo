@@ -155,3 +155,62 @@ test("M4 a second sentence stays on its page and out of the joined example and w
   assert.equal(normalize(answer, { context: ["下雨，"] }).joinedTranslation, "Go home if it rains.");
   assert.equal(normalize(answer).joinedTranslation, undefined);
 });
+
+test("joined words and vocabulary refer to their own page on the main screen and panel", () => {
+  const c = new Learning.Conversation();
+  const a = page(1, "下雨，", "If it rains,", "a");
+  const b = page(2, "回家。", "go home.", "b", true);
+  a.thumb = "first";
+  b.thumb = "second";
+  a.data.regions[0].vocab = [{ term: "雨" }];
+  for (const e of [a, b]) c.remember(e, c.snapshot());
+  const r = b.data.joined;
+  for (const word of [r.words[0], r.vocab[0]]) {
+    assert.equal(Anki.gameCard(word, r, b, {}, [a, b]).screenshot, "first");
+    const remote = Anki.gameCard(word, r, b);
+    assert.equal(remote.entryAt, a.at);
+    assert.equal(remote.screenshot, "");
+    assert.equal(remote.example, "下雨，回家。");
+  }
+  assert.equal(Anki.gameCard(r.words[1], r, b).screenshot, "second");
+});
+
+test("checking older pages restores a confirmed join and invalidates a corrected source", () => {
+  const c = new Learning.Conversation();
+  const a = page(1, "下雨，", "If it rains,", "a");
+  const b = page(2, "回家。", "go home.", "b", true);
+  const history = [a, b, ...[3, 4, 5].map((n) => page(n, String(n), "test"))];
+  for (const e of history) c.remember(e, c.snapshot());
+  const check = (e) => c.remember(e, c.snapshots.get(e), e, history);
+  delete b.data.joined;
+  b.data.joinedTranslation = "Return home if it rains.";
+  check(b);
+  assert.equal(b.data.joined.translation, b.data.joinedTranslation);
+  a.data = page(1, "下雪，", "If it snows,", "x").data;
+  check(a);
+  assert.equal(b.data.joined, undefined);
+  assert.equal(b.data.joinedTranslation, undefined);
+  assert.deepEqual(c.snapshots.get(b).lines, ["下雪，"]);
+  b.data.joinedTranslation = "Return home if it snows.";
+  check(b);
+  assert.equal(b.data.joined.original, "下雪，回家。");
+  assert.deepEqual(c.snapshot().lines, ["3", "4", "5"]);
+});
+
+test("speaker names share the original line budget and survive prompt normalization", async () => {
+  const c = new Learning.Conversation();
+  const a = page(1, "雨".repeat(120), "translation", "reading");
+  a.data.regions.unshift({ kind: "speaker", original: "空", translation: "Sky" });
+  c.remember(a, c.snapshot());
+  const context = c.snapshot().lines;
+  assert.deepEqual(context, [{ speaker: "空", text: "雨".repeat(95) }]);
+  const mock = fakeFetch(() => ({ json: { message: { content: JSON.stringify({ regions: [
+    { kind: "dialogue", original: "雨".repeat(95) }, { kind: "dialogue", original: "New" },
+  ] }) } } }));
+  const { base, close } = await startApp({ fetchImpl: mock });
+  try {
+    const { json } = await postJSON(base, "/api/translate", { imageBase64: "YWJj", context });
+    assert.equal(json.original, "New");
+    assert.ok(mock.calls[0].body.messages[0].content.endsWith(Learning.contextPrompt(context)));
+  } finally { await close(); }
+});
