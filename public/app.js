@@ -67,6 +67,8 @@ const I18N = {
     helpGeminiTitle: "Gemini API key needed", helpGeminiIntro: "The Gemini API is selected, but there is no valid key.",
     stepGeminiKey: "Get a free key in Google AI Studio.", stepGeminiKeyBtn: "Open AI Studio",
     stepGeminiPaste: "Paste it in Menu → AI & voice, or start the server with:", stepGeminiOllama: "Or switch the engine back to Ollama in Menu → AI & voice.",
+    helpBillingTitle: "Gemini credit is used up", helpBillingIntro: "Your Google AI Studio Gemini prepayment credit is depleted (HTTP 402).",
+    stepBillingOpen: "Add credit or check project billing in Google AI Studio.", stepBillingBtn: "Open AI Studio billing",
     lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
     roiTitle: "Textbox crop (ROI)", roiPreset: "Capture area", roiFull: "Full Screen", roiBottom: "Bottom Dialog", roiTop: "Top Dialog", roiCustom: "Custom", roiReset: "Reset",
     roiHint: "Crop the 240×160 GBA frame to the dialog box for faster, cleaner OCR. Invalid bounds fall back to Full Screen.",
@@ -142,6 +144,8 @@ const I18N = {
     helpGeminiTitle: "Falta la clave de la API de Gemini", helpGeminiIntro: "Está elegida la API de Gemini, pero no hay una clave válida.",
     stepGeminiKey: "Consigue una clave gratis en Google AI Studio.", stepGeminiKeyBtn: "Abrir AI Studio",
     stepGeminiPaste: "Pégala en Menú → IA y voz, o inicia el servidor con:", stepGeminiOllama: "O vuelve a elegir Ollama en Menú → IA y voz.",
+    helpBillingTitle: "Crédito de Gemini agotado", helpBillingIntro: "Se agotó tu crédito prepago de Gemini en Google AI Studio (HTTP 402).",
+    stepBillingOpen: "Añade crédito o revisa la facturación de tu proyecto en Google AI Studio.", stepBillingBtn: "Abrir facturación de AI Studio",
     lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
     roiTitle: "Recorte de diálogo (ROI)", roiPreset: "Zona de captura", roiFull: "Pantalla completa", roiBottom: "Diálogo inferior", roiTop: "Diálogo superior", roiCustom: "Personalizado", roiReset: "Restablecer",
     roiHint: "Recorta el cuadro GBA de 240×160 al cuadro de diálogo para un OCR más rápido y preciso. Si los límites no son válidos se usa pantalla completa.",
@@ -1142,6 +1146,7 @@ async function doTranslate() {
     setStatus(e.message, true);
     if (["server_down", "ollama_down", "model_missing"].includes(e.code)) showHelp(e.code, e.model);
     if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
+    if (e.code === "gemini_billing") showHelp("gemini_billing");
   } finally {
     busy = false;
     $("translate").disabled = false;
@@ -1178,6 +1183,13 @@ function showHelp(kind, model) {
     steps.append(
       helpStep(t("stepGeminiKey"), { link: { href: "https://aistudio.google.com/apikey", label: t("stepGeminiKeyBtn") } }),
       helpStep(t("stepGeminiPaste"), { cmd: "GEMINI_API_KEY=your_key PROVIDER=gemini node server.js" }),
+      helpStep(t("stepGeminiOllama")),
+    );
+  } else if (kind === "gemini_billing") {
+    $("helptitle").textContent = t("helpBillingTitle");
+    $("helpintro").textContent = t("helpBillingIntro");
+    steps.append(
+      helpStep(t("stepBillingOpen"), { link: { href: "https://aistudio.google.com/projects", label: t("stepBillingBtn") } }),
       helpStep(t("stepGeminiOllama")),
     );
   } else if (kind === "server_down") {

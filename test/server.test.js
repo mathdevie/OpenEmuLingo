@@ -423,3 +423,21 @@ test("SHA-256 translation cache distinguishes identical-length/same-tail images,
     assert.equal(f.calls.length, 9);
   } finally { await close(); }
 });
+
+test("Gemini HTTP 402 maps to gemini_billing with AI Studio billing link and never leaks the key", async () => {
+  const SECRET = "AIzaFAKE_billing402_00000000000000000";
+  const f = fakeFetch(() => ({
+    status: 402,
+    json: { error: { message: "Your prepayment credits are depleted for " + SECRET } },
+  }));
+  const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: SECRET }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/translate", { imageBase64: "QUJD" });
+    assert.equal(r.status, 402);
+    assert.equal(r.json.code, "gemini_billing");
+    assert.equal(r.json.billingUrl, "https://aistudio.google.com/projects");
+    assert.match(r.json.error, /credit is used up/i);
+    assert.match(r.json.error, /https:\/\/aistudio\.google\.com\/projects/);
+    assert.equal(JSON.stringify(r.json).includes(SECRET), false);
+  } finally { await close(); }
+});

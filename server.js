@@ -543,7 +543,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       if (res.headersSent) { try { res.end(); } catch {} return; }
       log.error && log.error(e.message);
       const status = e.status === 429 ? 429 : e.status && e.status < 500 ? e.status : e.status === 503 ? 503 : 502;
-      send(status, { error: e.message, code: e.code, model: e.model });
+      send(status, { error: e.message, code: e.code, model: e.model, ...(e.billingUrl ? { billingUrl: e.billingUrl } : {}) });
     }
   };
 

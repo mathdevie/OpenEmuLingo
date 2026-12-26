@@ -317,3 +317,17 @@ test("POST /api/tts with cacheOnly: true returns cached audio without calling Ge
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("POST /api/tts maps Gemini HTTP 402 to gemini_billing with AI Studio billing link and no key leak", async () => {
+  const SECRET = "AIzaFAKE_tts402_000000000000000000000";
+  const f = fakeFetch(() => ({ status: 402, json: { error: { message: "Prepayment credits depleted: " + SECRET } } }));
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: SECRET }, fetchImpl: f });
+  try {
+    const r = await postJSON(base, "/api/tts", { text: "こんにちは" });
+    assert.equal(r.status, 402);
+    assert.equal(r.json.code, "gemini_billing");
+    assert.equal(r.json.billingUrl, "https://aistudio.google.com/projects");
+    assert.match(r.json.error, /credit is used up/i);
+    assert.equal(JSON.stringify(r.json).includes(SECRET), false);
+  } finally { await close(); }
+});
