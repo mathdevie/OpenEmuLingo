@@ -130,6 +130,9 @@ details { margin-top: 12px; color: var(--soft); }
 /* indicador de turbo (Alt pulsado) */
 .boost { position: absolute; top: 8px; right: 8px; z-index: 2; padding: 3px 10px; border-radius: 999px; background: #000a; color: #ffd166; font-weight: 800; font-size: 13px; pointer-events: none; }
 .boost[hidden] { display: none; }
+/* aviso no intrusivo cuando el foco pasa a la pantalla inferior (/panel) */
+.focus-hint { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 4px 12px; border-radius: 999px; background: #000b; color: #fff; border: 1px solid rgba(255, 209, 102, 0.7); font-size: 12.5px; font-weight: 600; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.focus-hint[hidden] { display: none; }
 
 /* iconos solo en móvil */
 .btn .ic { display: none; }

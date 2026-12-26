@@ -18,13 +18,13 @@ async function postJSON(base, path, body, headers = {}) {
   return { status: r.status, json, text, headers: r.headers };
 }
 
-// Minimal SSE client: collects {event, data} and lets tests wait for a given event.
-function sse(url) {
+// Minimal SSE client: collects {event, data, id} and comment pings, letting tests wait for an event.
+function sse(url, headers = {}) {
   const events = [];
   const waiters = [];
   let req;
   const ready = new Promise((resolve, reject) => {
-    req = http.get(url, (res) => {
+    req = http.get(url, { headers }, (res) => {
       if (res.statusCode !== 200) {
         let body = "";
         res.on("data", (c) => (body += c));
@@ -42,12 +42,18 @@ function sse(url) {
           buf = buf.slice(i + 2);
           let event = "message";
           let data = "";
+          let id = null;
+          let comment = null;
           for (const line of block.split("\n")) {
-            if (line.startsWith("event: ")) event = line.slice(7);
+            if (line.startsWith(":")) comment = line.slice(1).trim();
+            else if (line.startsWith("id: ")) id = line.slice(4).trim();
+            else if (line.startsWith("event: ")) event = line.slice(7);
             else if (line.startsWith("data: ")) data += line.slice(6);
           }
-          if (!data) continue;
-          const ev = { event, data: JSON.parse(data) };
+          let ev = null;
+          if (data) ev = { event, data: JSON.parse(data), id };
+          else if (comment !== null) ev = { event: "comment", data: comment, id: null };
+          if (!ev) continue;
           events.push(ev);
           for (const w of [...waiters]) if (w.match(ev)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(ev); }
         }

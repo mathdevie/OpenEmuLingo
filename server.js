@@ -245,12 +245,13 @@ function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provide
 }
 
 // ---------------------------------------------------------------- app
-function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, ttsCache, translateCacheMax = 200, log = console } = {}) {
+function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), networkInterfaces = os.networkInterfaces, sessions, heartbeatMs, ttsCache, translateCacheMax = 200, log = console } = {}) {
   const tls = loadTlsOptions(env);
   const isHttps = !!tls;
   const scheme = isHttps ? "https" : "http";
   const config = createConfig(env);
-  sessions = sessions || new Sessions();
+  const hb = heartbeatMs !== undefined ? heartbeatMs : (env.SSE_HEARTBEAT_MS !== undefined ? Number(env.SSE_HEARTBEAT_MS) : 15000);
+  sessions = sessions || new Sessions({ heartbeatMs: hb });
   ttsCache = ttsCache || new TtsCache({
     dir: env.TTS_CACHE_DIR !== undefined ? env.TTS_CACHE_DIR : path.join(__dirname, ".cache", "tts"),
     maxEntries: Number(env.TTS_CACHE_MAX_ENTRIES) || 200,
@@ -444,7 +445,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     res.setHeader("Access-Control-Allow-Origin", o);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Last-Event-ID");
     res.setHeader("Access-Control-Allow-Private-Network", "true"); // Chrome: public page -> localhost
   }
   async function readJson(req, limit) {
@@ -469,8 +470,8 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     "/api/word": [64e3, handleWord],
     "/api/ask": [64e3, handleAsk],
     "/api/config": [16e3, async (b) => updateConfig(config, b)],
-    "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s) }; }],
-    "/api/publish": [3e6, async (b) => ({ delivered: sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}) })],
+    "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
+    "/api/publish": [3e6, async (b) => { const delivered = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}); const s = sessions.get(b.code); return { delivered, eventId: s ? s.stateId : 0 }; }],
     "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
   };
 
@@ -497,12 +498,25 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       if (req.method === "GET" && p === "/api/network-info") return send(200, networkInfo(server.boundHost || "0.0.0.0"));
       if (req.method === "GET" && p === "/api/session") {
         const code = normalizeCode(url.searchParams.get("code"));
-        const s = isValidCode(code) && sessions.get(code);
-        if (!s) return send(404, { error: "Unknown pairing code", code: "bad_code" });
-        return send(200, { code: s.code, presence: sessions.presence(s), hasState: !!s.state });
+        const snap = isValidCode(code) && sessions.snapshot(code);
+        if (!snap) return send(404, { error: "Unknown pairing code", code: "bad_code" });
+        return send(200, snap);
+      }
+      if (req.method === "GET" && p.startsWith("/api/session/")) {
+        const rest = p.slice("/api/session/".length).split("/").filter(Boolean);
+        const code = normalizeCode(rest[0]);
+        if (rest.length === 1) {
+          const snap = isValidCode(code) && sessions.snapshot(code);
+          if (!snap) return send(404, { error: "Unknown pairing code", code: "bad_code" });
+          return send(200, snap);
+        }
+        if (rest.length === 2 && rest[1] === "events") {
+          sessions.attach(code, url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined });
+          return;
+        }
       }
       if (req.method === "GET" && p === "/api/events") {
-        sessions.attach(url.searchParams.get("code"), url.searchParams.get("role") || "panel", req, res);
+        sessions.attach(url.searchParams.get("code"), url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined });
         return;
       }
       if (p.startsWith("/api/")) return send(404, { error: "not found" });

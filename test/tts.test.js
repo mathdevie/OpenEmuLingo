@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { startApp, postJSON, fakeFetch } = require("./helpers");
 const { pcmToWav, parsePcmMime, toPlayableAudio } = require("../lib/wav");
-const { TtsCache, ttsCacheKey } = require("../lib/tts-cache");
+const { TtsCache, ttsCacheKey, isValidCachedAudio } = require("../lib/tts-cache");
 const gemini = require("../lib/gemini");
 
 test("parsePcmMime reads rate/channels from Gemini's mime type and rejects zero", () => {
@@ -229,7 +229,43 @@ test("persistent disk TTS cache survives server restarts, evicts oldest, and rec
     assert.equal(files.includes(k1 + ".wav"), false); // oldest evicted
     assert.equal(files.includes(k2 + ".wav"), true);
     assert.equal(files.includes(k3 + ".wav"), true);
+
+    // 6) Nit #2: independent maxBytes eviction (high maxEntries, tight maxBytes allowing only 2 WAV files)
+    const byteDir = path.join(tmpDir, "evict-bytes");
+    const byteCache = new TtsCache({ dir: byteDir, maxEntries: 10, maxBytes: WAV_RIFF.length * 2 + 10 });
+    byteCache.set(k1, { body: WAV_RIFF, type: "audio/wav" });
+    fs.utimesSync(path.join(byteDir, k1 + ".wav"), new Date(1000), new Date(1000));
+    byteCache.set(k2, { body: WAV_RIFF, type: "audio/wav" });
+    fs.utimesSync(path.join(byteDir, k2 + ".wav"), new Date(2000), new Date(2000));
+    byteCache.set(k3, { body: WAV_RIFF, type: "audio/wav" });
+    const byteFiles = fs.readdirSync(byteDir).filter((n) => n.endsWith(".wav"));
+    assert.equal(byteFiles.length, 2);
+    assert.equal(byteFiles.includes(k1 + ".wav"), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("TTS cache nits: MP3 header validation and case-insensitive language key normalization", async () => {
+  // Nit #1: MP3 requires ID3 header or MPEG frame sync
+  assert.equal(isValidCachedAudio(Buffer.from([0x49, 0x44, 0x33, 0x03]), "audio/mpeg"), true); // ID3
+  assert.equal(isValidCachedAudio(Buffer.from([0xff, 0xfb, 0x90, 0x00]), "audio/mpeg"), true); // MPEG sync
+  assert.equal(isValidCachedAudio(Buffer.from("XYZ123"), "audio/mpeg"), false); // random bytes rejected
+
+  // Nit #3: language normalized case-insensitively in ttsCacheKey and /api/tts
+  assert.equal(
+    ttsCacheKey({ text: "你好", voice: "Kore", language: "Chinese (Simplified)", model: "m" }),
+    ttsCacheKey({ text: "你好", voice: "Kore", language: "  chinese (simplified)  ", model: "m" }),
+  );
+  const f = fakeFetch(() => ttsWavReply());
+  const { base, close } = await startApp({ env: { GEMINI_API_KEY: "AIzaFAKE_lang_norm_0000000000000000" }, fetchImpl: f });
+  try {
+    const r1 = await fetch(base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "你好", language: "Chinese (Simplified)" }) });
+    assert.equal(r1.headers.get("x-tts-cache"), "miss");
+    await r1.arrayBuffer();
+    const r2 = await fetch(base + "/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: "你好", language: "  CHINESE (SIMPLIFIED) " }) });
+    assert.equal(r2.headers.get("x-tts-cache"), "hit");
+    await r2.arrayBuffer();
+    assert.equal(f.calls.length, 1);
+  } finally { await close(); }
 });

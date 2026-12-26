@@ -123,3 +123,41 @@ test("GameBoyAdvanceKeypad merges keyboard, touch, and gamepad inputs without cl
   kp.clearSource("gamepad");
   assert.equal(kp.currentDown, 0x03FF);
 });
+
+test("L2/R2 axis trigger fallback supports 0..1 and resting-at--1 ranges without false triggers and debounces edges", () => {
+  const mkAndroidPad = (axes, buttons = Array.from({ length: 6 }, () => ({ pressed: false, value: 0 }))) => ({
+    id: "Android Gamepad",
+    mapping: "",
+    connected: true,
+    buttons,
+    axes,
+  });
+
+  // 1) 0..1 axis range (rest = 0): no trigger at rest, triggers above 0.5
+  assert.deepEqual(G.readHotkeys(mkAndroidPad([0, 0, 0, 0, 0, 0])), { translate: false, replay: false });
+  assert.deepEqual(G.readHotkeys(mkAndroidPad([0, 0, 0, 0, 0.75, 0.2])), { translate: true, replay: false });
+  assert.deepEqual(G.readHotkeys(mkAndroidPad([0, 0, 0, 0, 0.1, 0.85])), { translate: false, replay: true });
+
+  // 2) -1..1 axis range (rest = -1): no false triggers at rest, fires once per press, re-arms on release
+  let current = [mkAndroidPad([0, 0, 0, 0, -1, -1])];
+  const fired = [];
+  const mgr = new G.GamepadManager({ getPads: () => current, onHotkey: (a) => fired.push(a) });
+  mgr.poll(); // rest at -1 -> must NOT fire
+  assert.deepEqual(fired, []);
+  current = [mkAndroidPad([0, 0, 0, 0, 0.2, -1])]; // L2 pushed past halfway -> normalized (0.2+1)/2 = 0.6 > 0.5 -> fires once
+  mgr.poll();
+  assert.deepEqual(fired, ["translate"]);
+  current = [mkAndroidPad([0, 0, 0, 0, 0.95, -1])]; // still held -> debounced, no duplicate fire
+  mgr.poll();
+  assert.deepEqual(fired, ["translate"]);
+  current = [mkAndroidPad([0, 0, 0, 0, -1, 0.3])]; // L2 released, R2 pressed -> fires replay once
+  mgr.poll();
+  assert.deepEqual(fired, ["translate", "replay"]);
+  current = [mkAndroidPad([0, 0, 0, 0, 0.2, 0.3])]; // L2 pressed again, R2 still held -> fires translate only
+  mgr.poll();
+  assert.deepEqual(fired, ["translate", "replay", "translate"]);
+
+  // 3) Standard-mapped pad with buttons[6]/buttons[7] does NOT falsely trigger from axes[4]/axes[5]
+  const stdPad = pad([], [0, 0, 0, 0, 1, 1]);
+  assert.deepEqual(G.readHotkeys(stdPad), { translate: false, replay: false });
+});

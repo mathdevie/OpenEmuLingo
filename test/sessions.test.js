@@ -121,3 +121,66 @@ test("POST /api/session keeps the code the main tab remembers (bookmarked /panel
     assert.notEqual(junk.json.code, "K7QM");
   } finally { await close(); }
 });
+
+test("SSE heartbeat (: ping) clears timers cleanly on disconnect, monotonic id: + Last-Event-ID + GET /api/session/:code resync", async () => {
+  const { app, base, close } = await startApp({ heartbeatMs: 25 });
+  const streams = [];
+  try {
+    const { json: sess } = await postJSON(base, "/api/session", {});
+    const code = sess.code;
+
+    // 1) Publish two states -> monotonic integer eventIds 1 and 2
+    const p1 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s1" } } });
+    assert.equal(p1.json.eventId, 1);
+    const p2 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s2" } } });
+    assert.equal(p2.json.eventId, 2);
+
+    // 2) GET /api/session/:code returns latest state snapshot + eventId; 404 for unknown
+    const snapRes = await fetch(`${base}/api/session/${code}`);
+    assert.equal(snapRes.status, 200);
+    const snap = await snapRes.json();
+    assert.equal(snap.code, code);
+    assert.equal(snap.eventId, 2);
+    assert.equal(snap.state.status.msg, "s2");
+    const missing = await fetch(`${base}/api/session/ZZZZ`);
+    assert.equal(missing.status, 404);
+    await missing.text();
+
+    // 3) Connect via /api/session/:code/events with stale Last-Event-ID: 1 -> receives state with id: 2 and : ping heartbeat
+    const panel1 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": "1" });
+    streams.push(panel1);
+    await panel1.ready;
+    const evState = await panel1.next("state");
+    assert.equal(evState.id, "2");
+    assert.equal(evState.data.status.msg, "s2");
+    const ping = await panel1.next("comment", (c) => c === "ping");
+    assert.equal(ping.data, "ping");
+    assert.equal(app.sessions.activeTimerCount(), 1);
+
+    // 4) Reconnecting with up-to-date Last-Event-ID: 2 does NOT redundantly resend state
+    const panel2 = sse(`${base}/api/session/${code}/events?role=panel`, { "Last-Event-ID": "2" });
+    streams.push(panel2);
+    await panel2.ready;
+    await panel2.next("presence", (p) => p.panel === 2);
+    assert.equal(panel2.events.filter((e) => e.event === "state").length, 0);
+    assert.equal(app.sessions.activeTimerCount(), 2);
+
+    // 5) Publishing state 3 delivers id: 3 to connected panels
+    const p3 = await postJSON(base, "/api/publish", { code, state: { status: { msg: "s3" } } });
+    assert.equal(p3.json.eventId, 3);
+    const ev3 = await panel2.next("state");
+    assert.equal(ev3.id, "3");
+    assert.equal(ev3.data.status.msg, "s3");
+
+    // 6) Disconnect both -> all heartbeat timers cleared cleanly (zero dangling timers)
+    panel1.close();
+    panel2.close();
+    for (let i = 0; i < 20 && app.sessions.activeTimerCount() > 0; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assert.equal(app.sessions.activeTimerCount(), 0);
+  } finally {
+    streams.forEach((s) => s.close());
+    await close();
+  }
+});

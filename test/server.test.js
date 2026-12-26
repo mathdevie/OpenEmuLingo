@@ -25,7 +25,7 @@ test("serves the main page, the /panel route and static assets", async () => {
     r = await fetch(base + "/panel?code=ABCD");
     assert.equal(r.status, 200);
 
-    for (const f of ["/app.js", "/panel.js", "/gamepad.js", "/chinese.js", "/roi.js", "/lingo-common.js", "/panel.css"]) {
+    for (const f of ["/app.js", "/panel.js", "/gamepad.js", "/chinese.js", "/roi.js", "/pacer.js", "/lingo-common.js", "/panel.css"]) {
       r = await fetch(base + f);
       assert.equal(r.status, 200, f);
       await r.arrayBuffer();

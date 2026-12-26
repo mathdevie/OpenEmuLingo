@@ -70,6 +70,7 @@ const I18N = {
     lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
     roiTitle: "Textbox crop (ROI)", roiPreset: "Capture area", roiFull: "Full Screen", roiBottom: "Bottom Dialog", roiTop: "Top Dialog", roiCustom: "Custom", roiReset: "Reset",
     roiHint: "Crop the 240×160 GBA frame to the dialog box for faster, cleaner OCR. Invalid bounds fall back to Full Screen.",
+    focusHint: "Tap top screen for controls",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -131,6 +132,7 @@ const I18N = {
     lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
     roiTitle: "Recorte de diálogo (ROI)", roiPreset: "Zona de captura", roiFull: "Pantalla completa", roiBottom: "Diálogo inferior", roiTop: "Diálogo superior", roiCustom: "Personalizado", roiReset: "Restablecer",
     roiHint: "Recorta el cuadro GBA de 240×160 al cuadro de diálogo para un OCR más rápido y preciso. Si los límites no son válidos se usa pantalla completa.",
+    focusHint: "Toca la pantalla superior para usar los controles",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -152,22 +154,18 @@ let frameCanvas = null;
 let romBuffer = null; // ROM en memoria, para poder reiniciarla al cargar un save
 let romName = "";
 
-// ---------- Velocidad del juego ----------
-// Bucle propio, con el mismo enfoque que Emulingo: requestAnimationFrame + acumulador de tiempo.
-// A 2×/3× se ejecutan varios frames por tick (hasta 6) y a ½× se saltan ticks. El setTimeout de gbajs no sirve
-// para esto: tiene un mínimo de ~4 ms y va derivando.
-const FRAME_MS = 1000 / 60;
+// ---------- Velocidad del juego (59.73 fps reales, compatible con pantallas de 120 Hz como AYN Thor) ----------
+// Acumulador basado en performance.now() (ver public/pacer.js): evita acelerar a 2× en pantallas de 120 Hz
+// y acota saltos grandes tras suspender o pausar.
 let boost = false; // Alt pulsado: 2× mientras se mantenga. No toca prefs.speed, así al soltar vuelve a lo que tenías.
 const speedNow = () => (boost ? 2 : prefs.speed);
 function installFrameLoop() {
-  let acc = 0;
-  let last = null;
+  const pacer = LingoPacer.createFramePacer();
   let gen = 0; // cada pausa invalida los ticks que seguían esperando, para no duplicar el bucle al reanudar
   const origPause = gba.pause;
   gba.pause = function () {
     gen++;
-    acc = 0;
-    last = null;
+    pacer.reset();
     return origPause.apply(this, arguments);
   };
   window.queueFrame = (f) => {
@@ -181,17 +179,12 @@ function installFrameLoop() {
       cancelAnimationFrame(raf);
       clearTimeout(to);
       if (myGen !== gen) return;
-      const now = performance.now();
-      acc += (last === null ? FRAME_MS : Math.min(now - last, 250)) * speedNow();
-      last = now;
-      if (acc < FRAME_MS) return window.queueFrame(f); // ½×: todavía no toca un frame nuevo
-      let extra = Math.min(Math.floor(acc / FRAME_MS) - 1, 5);
-      while (extra-- > 0 && !gba.paused) {
+      const steps = pacer.tick(performance.now(), speedNow());
+      if (steps <= 0) return window.queueFrame(f); // 120 Hz (tick impar) o ½×: todavía no toca un frame GBA nuevo
+      for (let i = 1; i < steps && !gba.paused; i++) {
         gba.advanceFrame();
-        acc -= FRAME_MS;
       }
-      acc = Math.min(acc - FRAME_MS, FRAME_MS);
-      f(); // runFunc de gbajs: vuelve a encolarse y avanza un frame
+      f(); // runFunc de gbajs: vuelve a encolarse y avanza el frame final del tick
     };
     raf = requestAnimationFrame(tick);
     to = setTimeout(tick, 34); // por si rAF se retrasa
@@ -397,19 +390,48 @@ $("pad").addEventListener("touchstart", (e) => e.preventDefault(), { passive: fa
 window.addEventListener("blur", () => { dpadRelease(); releasePad(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) { dpadRelease(); releasePad(); } });
 
-// Una sola función decide si el juego corre: ni menú abierto ni ventana oculta/minimizada.
-// gba.pause() corta el audio (desconecta el ScriptProcessor) y detiene el bucle de frames.
+// Una sola función decide si el juego corre: ni menú abierto ni ventana oculta/congelada.
+// En multi-resume (AYN Thor) perder el foco al tocar /panel NO pausa el juego: solo muestra un aviso discreto.
 let menuOpen = false;
+let pageFrozen = false;
+let windowBlurred = false;
 function syncRun() {
+  const { shouldRun, showFocusHint } = LingoPacer.lifecycleState({
+    hasRom: Boolean(gba && romBuffer),
+    menuOpen,
+    visibilityState: document.visibilityState || (document.hidden ? "hidden" : "visible"),
+    frozen: pageFrozen,
+    blurred: windowBlurred,
+  });
+  $("focushint").hidden = !showFocusHint;
   if (!gba || !romBuffer) {
     $("menu").querySelector(".menu-head small").textContent = t("paused");
     return;
   }
-  const shouldRun = !menuOpen && !document.hidden;
   if (shouldRun && gba.paused) { unlockAudio(); gba.runStable(); }
   else if (!shouldRun && !gba.paused) gba.pause();
   $("menu").querySelector(".menu-head small").textContent = shouldRun ? t("playing") : t("paused");
 }
+function clearBlurHint() {
+  if (!windowBlurred) return;
+  windowBlurred = false;
+  syncRun();
+}
+window.addEventListener("blur", () => { windowBlurred = true; syncRun(); });
+window.addEventListener("focus", clearBlurHint);
+window.addEventListener("pointerdown", clearBlurHint, true);
+window.addEventListener("keydown", clearBlurHint, true);
+document.addEventListener("freeze", () => {
+  pageFrozen = true;
+  dpadRelease(); releasePad(); setBoost(false);
+  if (typeof gpad !== "undefined") gpad.releaseAll();
+  syncRun();
+});
+document.addEventListener("resume", () => {
+  pageFrozen = false;
+  syncRun();
+  if (typeof resyncMain === "function") resyncMain();
+});
 function openMenu() {
   menuOpen = true;
   if (typeof gpad !== "undefined") gpad.releaseAll();
@@ -430,6 +452,7 @@ $("menubtn").addEventListener("click", () => (menuOpen ? closeMenu() : openMenu(
 $("resume").addEventListener("click", closeMenu);
 document.addEventListener("visibilitychange", () => {
   syncRun();
+  if (document.visibilityState === "visible" && typeof resyncMain === "function") resyncMain();
 });
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) closeMenu(); });
 
@@ -1189,7 +1212,7 @@ function startPairing(fresh = false) {
 }
 function connectEvents() {
   if (events) events.close();
-  const es = (events = new EventSource(API + "/api/events?role=main&code=" + encodeURIComponent(pairCode)));
+  const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main"));
   es.addEventListener("open", () => { serverUp = true; renderScreenInfo(); publishState(true); });
   es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} renderScreenInfo(); });
   es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
@@ -1201,6 +1224,12 @@ function connectEvents() {
     if (es.readyState === EventSource.CLOSED && events === es) setTimeout(() => startPairing(), 2000);
   });
 }
+function resyncMain() {
+  if (!pairCode) return startPairing();
+  if (!events || events.readyState === EventSource.CLOSED) return startPairing();
+  publishState(true);
+}
+window.addEventListener("online", resyncMain);
 function onCommand(cmd) {
   const d = cmd.data || {};
   if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }

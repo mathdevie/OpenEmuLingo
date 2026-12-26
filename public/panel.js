@@ -69,6 +69,7 @@
   let code = norm(new URLSearchParams(location.search).get("code") || localStorage.getItem("gbat-panel-code") || "");
   let es = null;
   let mainOnline = false;
+  let lastEventId = 0;
   let joinTimer = 0;
   let joinSeq = 0;
   function cancelJoin() {
@@ -96,11 +97,13 @@
     cancelJoin();
     const seq = ++joinSeq;
     code = c;
+    let snap = null;
     try {
-      const r = await fetch(API + "/api/session?code=" + encodeURIComponent(c));
+      const r = await fetch(API + "/api/session/" + encodeURIComponent(c));
       if (seq !== joinSeq) return;
       if (r.status === 404) return showPair(t("badCode"));
       if (!r.ok) throw new Error();
+      snap = await r.json().catch(() => null);
     } catch {
       if (seq !== joinSeq) return;
       showPair(t("offline"));
@@ -114,6 +117,7 @@
     $("pair").hidden = true;
     $("app").hidden = false;
     $("pcode").textContent = c;
+    if (snap && snap.state) onState(snap.state, snap.eventId);
     loadConfig();
     connect();
   }
@@ -126,9 +130,11 @@
   function connect() {
     if (es) es.close();
     setConn("off", t("connecting"));
-    const src = (es = new EventSource(API + "/api/events?role=panel&code=" + encodeURIComponent(code)));
+    const src = (es = new EventSource(API + "/api/session/" + encodeURIComponent(code) + "/events?role=panel"));
     src.addEventListener("open", () => { loadConfig(); });
-    src.addEventListener("state", (ev) => { try { onState(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
+    src.addEventListener("state", (ev) => {
+      try { onState(JSON.parse(ev.data), Number(ev.lastEventId) || 0); } catch (e) { console.error(e); }
+    });
     src.addEventListener("presence", (ev) => {
       try { mainOnline = JSON.parse(ev.data).main > 0; } catch {}
       setConn(mainOnline ? "on" : "warn", t(mainOnline ? "connected" : "mainOffline", { code }));
@@ -144,6 +150,32 @@
       }
     });
   }
+
+  // Immediate state resync on Android multi-window visibility/resume/online without duplicate EventSources.
+  async function resync() {
+    if (!code || !$("pair").hidden) return;
+    cancelJoin();
+    const activeCode = code;
+    const seq = joinSeq;
+    try {
+      const r = await fetch(API + "/api/session/" + encodeURIComponent(activeCode));
+      if (seq !== joinSeq || code !== activeCode) return;
+      if (r.status === 404) { if (es) { es.close(); es = null; } return showPair(t("badCode")); }
+      if (r.ok) {
+        const snap = await r.json().catch(() => null);
+        if (snap) {
+          mainOnline = !!(snap.presence && snap.presence.main > 0);
+          setConn(mainOnline ? "on" : "warn", t(mainOnline ? "connected" : "mainOffline", { code: activeCode }));
+          if (snap.state && (!state || snap.eventId !== lastEventId)) onState(snap.state, snap.eventId);
+        }
+      }
+    } catch {}
+    if (seq !== joinSeq || code !== activeCode) return;
+    if (!es || es.readyState === EventSource.CLOSED) connect();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
+  document.addEventListener("resume", () => { resync(); });
+  window.addEventListener("online", () => { resync(); });
 
   // ---- commands to the main tab
   async function command(action, data) {
@@ -194,7 +226,8 @@
   const isSaved = (term) => !!state && (state.vocab || []).some((v) => vkey(v.term) === vkey(term));
 
   let lastCount = 0;
-  function onState(s) {
+  function onState(s, evId = 0) {
+    if (evId > 0) lastEventId = evId;
     const prevLen = entriesOf().length;
     const prevAt = prevLen ? entriesOf()[prevLen - 1].at : 0;
     state = s;
@@ -412,7 +445,7 @@
   $("settingsbtn").addEventListener("click", () => { $("psettings").hidden = false; });
   $("psetclose").addEventListener("click", () => { $("psettings").hidden = true; });
   $("psettings").addEventListener("click", (e) => { if (e.target === $("psettings")) $("psettings").hidden = true; });
-  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; localStorage.removeItem("gbat-panel-code"); showPair(""); });
+  $("punpair").addEventListener("click", () => { $("psettings").hidden = true; joinSeq++; cancelJoin(); if (es) { es.close(); es = null; } code = ""; lastEventId = 0; localStorage.removeItem("gbat-panel-code"); showPair(""); });
 
   const LAN_HINT_KEY = "gbat-lan-hint-dismissed";
   function updateLanHint() {
