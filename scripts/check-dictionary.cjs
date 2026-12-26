@@ -23,14 +23,16 @@ const samples = {
     [{ w: "箱子", r: "xiāng zǐ", n: "xiang1 zi3", g: "box" }, { w: "不", r: "bú", n: "bu2", g: "not" }, { w: "重", r: "zhòng", n: "zhong4", g: "heavy" }]),
   jaAgrees: line("Japanese", "山は高い。", "The mountain is high.",
     [{ w: "山", r: "yama", k: "やま", g: "mountain" }, { w: "は", r: "wa", g: "topic" }, { w: "高い", r: "takai", k: "たかい", g: "high" }]),
-  // Two lines, because the server keeps the answer of a lookup.
-  zhLocal0: line("Chinese (Simplified)", "仇很好。", "Qiu is well."),
-  zhLocal1: line("Chinese (Simplified)", "仇不好。", "Qiu is not well."),
   jaName: line("Japanese", "みずは、行きました。", "Mizuha went.",
     [{ w: "みずは", r: "mizuha", g: "Mizuha" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }]),
   jaDiffers: line("Japanese", "友達と行きました。", "I went with a friend.",
     [{ w: "友達", r: "yuutachi", k: "ゆうたち", g: "friend" }, { w: "と", r: "to", g: "with" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }]),
 };
+// Another sentence for each screen and layout, because the server keeps the answer for a sentence.
+const localLine = (i, layout) => `zhLocal${i}-${layout[1]}`;
+layouts.forEach((layout, n) => ["仇很好。", "仇不好。"].forEach((text, i) => {
+  samples[localLine(i, layout)] = line("Chinese (Simplified)", text + "好。".repeat(n), "A line about Qiu.");
+}));
 
 let sample = "";
 let waiting = Promise.resolve();
@@ -159,7 +161,7 @@ async function check(browser, withIndex, without, layout) {
   for (const [i, [p, out, card]] of screens(a).entries()) {
     waiting = new Promise((resolve) => { answer = resolve; });
     if (i) await a.main.evaluate(() => changeVocab((list) => list.filter((v) => v.term !== "仇")));
-    await a.translate("zhLocal" + i);
+    await a.translate(localLine(i, layout));
     assert.equal(await p.locator(out + " .w", { hasText: "仇" }).locator(".rd").count(), 0, "no guess for 仇, " + out);
     await p.locator(out + " .w", { hasText: "仇" }).tap();
     await p.locator(card + " .save").tap();

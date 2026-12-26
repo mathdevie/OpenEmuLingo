@@ -52,7 +52,7 @@ body:has(#app[hidden]) :is(.pactions, .ph-ico) { visibility: hidden; }
 #pword .wp-head { position: static; gap: 10px; }
 #pword .wp-word { flex: 0 1 auto; font-size: 1.5em; }
 #pword .wp-meta { font-size: 1.1em; color: var(--soft); margin: 0; }
-#pword .wp-meaning { flex: 1 1 30%; font-size: 1.1em; margin: 0; }
+#pword .wp-meaning { flex: 1 1 5em; font-size: 1.1em; margin: 0; }
 #pword button { flex: none; min-height: 40px; min-width: 38px; font-size: 16px; }
 #pword .more { text-align: left; }
 .phist { list-style: none; margin: 8px 0 0; padding: 0; max-height: 46vh; overflow: auto; }
