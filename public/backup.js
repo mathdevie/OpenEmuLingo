@@ -3,9 +3,9 @@
 // into a single versioned JSON file (schemaVersion: 1). Zero dependencies.
 // Shared by the browser (window.LingoBackup) and node --test (require).
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./anki.js"));
-  else root.LingoBackup = factory(root.LingoAnki);
-})(typeof self !== "undefined" ? self : this, function (Anki) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./anki.js"), require("./gamepad.js"));
+  else root.LingoBackup = factory(root.LingoAnki, root.LingoGamepad);
+})(typeof self !== "undefined" ? self : this, function (Anki, Gamepad) {
   "use strict";
 
   const SCHEMA_VERSION = 1;
@@ -32,7 +32,8 @@
     "provider", "geminiModel", "ttsModel", "ttsVoice",
   ];
   const SECRET_KEY_RE = /(api[_-]?key|secret|token|password|passwd|auth|credential|cookie|private[_-]?key|gemini[_-]?key)/i;
-  const PAIR_CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
+  const PAIR_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // matches lib/sessions.js CODE_ALPHABET (no 0/O, 1/I/L)
+  const PAIR_CODE_RE = new RegExp("^[" + PAIR_CODE_ALPHABET + "]{4}$");
   const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
   const TYPED_ARRAYS = {
@@ -160,6 +161,10 @@
     return val;
   }
 
+  const HOTKEY_LIST = (Gamepad && Array.isArray(Gamepad.HOTKEYS) && Gamepad.HOTKEYS.length)
+    ? Gamepad.HOTKEYS
+    : ["none", "L2", "R2", "L3", "R3", "X", "Y", "HOME"];
+
   const ENUM_SETS = {
     ui: new Set(["en", "es"]),
     src: new Set(["auto", "Japanese", "English", "Spanish", "French", "German", "Italian", "Portuguese", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"]),
@@ -167,8 +172,8 @@
     theme: new Set(["auto", "light", "dark"]),
     panel: new Set(["beside", "below"]),
     gpLayout: new Set(["nintendo", "xbox"]),
-    hkTranslate: new Set(["none", "L2", "R2", "X", "Y", "L3", "R3"]),
-    hkReplay: new Set(["none", "L2", "R2", "X", "Y", "L3", "R3"]),
+    hkTranslate: new Set(HOTKEY_LIST),
+    hkReplay: new Set(HOTKEY_LIST),
     tts: new Set(["auto", "gemini", "browser"]),
     zh: new Set(["pinyin", "zhuyin", "off"]),
     ja: new Set(["furigana", "romaji", "off"]),
@@ -843,6 +848,8 @@
     IDB_NAME,
     IDB_STORE,
     MAX_BUNDLE_CHARS,
+    PAIR_CODE_ALPHABET,
+    PAIR_CODE_RE,
     PREFS_ALLOWLIST,
     PANEL_PREFS_ALLOWLIST,
     SERVER_CFG_ALLOWLIST,

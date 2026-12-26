@@ -427,3 +427,58 @@ test("pickAllowed validates enums, numeric ranges, ROI bounds, and URL shapes on
   assert.equal(stored.dst, "English");
   assert.deepEqual(res.serverSettings, {});
 });
+
+test("backup import preserves hkTranslate/hkReplay HOME and enforces server CODE_ALPHABET on pairCode (bbf945b Low #1 & Nit #1)", async () => {
+  const { CODE_ALPHABET } = require("../lib/sessions.js");
+  const Gamepad = require("../public/gamepad.js");
+
+  // Low #1: "HOME" (and every LingoGamepad.HOTKEYS value) survives backup import for hkTranslate & hkReplay
+  assert.ok(Gamepad.HOTKEYS.includes("HOME"));
+  const homeStorage = makeStorage();
+  const homeRes = await Backup.importBundle({
+    schemaVersion: 1,
+    app: "OpenEmuLingo",
+    vocab: [],
+    history: [],
+    settings: { prefs: { hkTranslate: "HOME", hkReplay: "HOME" } },
+    saves: { sram: [], states: [] },
+  }, { mode: "merge", storage: homeStorage, statesStore: makeStatesStore() });
+  assert.equal(homeRes.ok, true);
+  const homePrefs = JSON.parse(homeStorage.getItem("gbat-prefs"));
+  assert.equal(homePrefs.hkTranslate, "HOME");
+  assert.equal(homePrefs.hkReplay, "HOME");
+
+  // Nit #1: PAIR_CODE_ALPHABET matches lib/sessions.js CODE_ALPHABET (no 0/O, 1/I/L)
+  assert.equal(Backup.PAIR_CODE_ALPHABET, CODE_ALPHABET);
+  for (const badCode of ["LLLL", "KL7M", "I234", "O234", "0234", "1234"]) {
+    assert.equal(Backup.PAIR_CODE_RE.test(badCode), false, `expected ${badCode} rejected`);
+    const st = makeStorage();
+    const res = await Backup.importBundle({
+      schemaVersion: 1,
+      app: "OpenEmuLingo",
+      vocab: [],
+      history: [],
+      settings: { prefs: {}, pairCode: badCode },
+      saves: { sram: [], states: [] },
+    }, { mode: "merge", storage: st, statesStore: makeStatesStore() });
+    assert.equal(res.ok, true);
+    assert.equal(res.pairCode, "");
+    assert.equal(st.getItem("gbat-pair"), null);
+    assert.equal(res.settingsRestored, 0);
+  }
+
+  // Valid code using only CODE_ALPHABET characters is accepted & persisted
+  const okStorage = makeStorage();
+  const okRes = await Backup.importBundle({
+    schemaVersion: 1,
+    app: "OpenEmuLingo",
+    vocab: [],
+    history: [],
+    settings: { prefs: {}, pairCode: "K7QM" },
+    saves: { sram: [], states: [] },
+  }, { mode: "merge", storage: okStorage, statesStore: makeStatesStore() });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.pairCode, "K7QM");
+  assert.equal(okStorage.getItem("gbat-pair"), "K7QM");
+  assert.equal(okRes.settingsRestored, 1);
+});
