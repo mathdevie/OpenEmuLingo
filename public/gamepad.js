@@ -20,6 +20,12 @@
   // Buttons that can be bound to app actions (none of them is used by the GBA itself).
   const HOTKEYS = ["none", "L2", "R2", "L3", "R3", "X", "Y", "HOME"];
   const DEFAULT_HOTKEYS = { translate: "L2", replay: "R2" };
+  // Reserve only an unused stick click. Never replace a game key or an existing shortcut.
+  function studyHotkeys(translate, replay) {
+    const reveal = ["R3", "L3"].find((key) => key !== translate && key !== replay) || "none";
+    return { translate, replay, reveal };
+  }
+
   // Non-standard Android controllers often map analog L2/R2 triggers to axes 4 and 5.
   const DEFAULT_TRIGGER_AXES = { L2: 4, R2: 5 };
 
@@ -202,5 +208,5 @@
     }
   }
 
-  return { STD, LAYOUTS, HOTKEYS, DEFAULT_HOTKEYS, DEFAULT_TRIGGER_AXES, hotkeyIndex, axisTriggerDown, readKeys, readHotkeys, pickPad, prettyName, GamepadManager };
+  return { studyHotkeys, STD, LAYOUTS, HOTKEYS, DEFAULT_HOTKEYS, DEFAULT_TRIGGER_AXES, hotkeyIndex, axisTriggerDown, readKeys, readHotkeys, pickPad, prettyName, GamepadManager };
 });

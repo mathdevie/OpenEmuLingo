@@ -21,7 +21,7 @@
 
   // Explicit allowlists for exported/imported preferences (secrets are NEVER included).
   const PREFS_ALLOWLIST = [
-    "ui", "src", "dst", "sound", "voice", "voiceDefault", "learn", "gloss", "keys", "touch",
+    "ui", "src", "dst", "sound", "voice", "voiceDefault", "learn", "waitText", "context", "originalFirst", "gloss", "keys", "touch",
     "speed", "text", "theme", "panel", "side", "gpLayout", "hkTranslate", "hkReplay",
     "tts", "zh", "ja", "tones", "roiPreset", "roiCustom", "acUrl", "acDeck", "acModel",
   ];
@@ -181,7 +181,7 @@
     voiceOn: new Set(["here", "main"]),
     provider: new Set(["ollama", "gemini"]),
   };
-  const BOOL_KEYS = new Set(["sound", "voice", "learn", "gloss", "keys", "touch", "side", "tones"]);
+  const BOOL_KEYS = new Set(["sound", "voice", "learn", "waitText", "context", "originalFirst", "gloss", "keys", "touch", "side", "tones"]);
   const SPEED_VALUES = new Set([0.5, 1, 2, 3]);
   const MODEL_ID_RE = /^[A-Za-z0-9._:/-]{1,80}$/;
   const VOICE_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;

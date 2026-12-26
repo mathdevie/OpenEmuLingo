@@ -195,6 +195,30 @@ the panel URL.
   game screen (a subtle focus hint appears until you tap the game again). On visibility/resume/online transitions,
   both tabs automatically resync via `GET /api/session/:code` + `Last-Event-ID`.
 
+### Reading while you play
+
+- **Wait for complete text** is on by default. Translate samples the dialogue area every 50 ms
+  until it stays quiet for 150 ms, with a 900 ms limit. Press Translate a second time to capture
+  immediately, or switch the wait off in **Menu**. Full Screen watches the usual bottom dialogue
+  box for changes. Choose Top Dialog or Custom if text prints elsewhere. A few animated pixels
+  are ignored. Very slow text can still reach the limit.
+- **Conversation context** is off by default. Enable it in **Menu** to send up to three prior
+  original dialogue lines (96 Unicode characters each) to the current translation provider.
+  This can help with names and omitted subjects. The active context resets on a ROM change,
+  restart, save/state load, language change, history clear or reload. Saved history never seeds
+  a new conversation.
+- With context enabled, a confirmed continuation can show a full sentence across two pages.
+  The app checks the speaker, page contents and punctuation, then combines the original text
+  and translated fragments locally. A word saved from this view keeps the complete sentence.
+  **This page only** shows the second page separately. Both pages remain in history.
+- **Original first** is optional in **Menu** or the paired panel settings. Tap the original to
+  reveal readings, then tap again for meanings and word lookup. The stages sync across screens.
+  Auto voice waits for the first reveal. The standard view still shows everything immediately.
+  Press **R3** to reveal with a controller. If R3 already has a shortcut, use **L3**.
+  If both are assigned, tap the card instead. Neither stick click maps to a GBA button.
+
+See the [dictionary design note](docs/dictionary-check.md) for a proposed local reading check.
+
 ### Captures and second checks
 
 **Menu → Textbox crop (ROI)** defaults to **Full Screen**. **Bottom Dialog** and **Top Dialog** tell the model
@@ -408,7 +432,7 @@ On Windows PowerShell: `$env:OLLAMA_MODEL="gemma4:e2b"; node server.js`
 - **The same text appears several times, or drawings are read as text** (for example a sign showing `T-T`):
   small models sometimes loop. The server already removes repeated regions and one-letter "emoticons", so
   just press Translate again if you still see it.
-- **Text is cut off**: wait for the game to finish drawing the dialog before pressing Space.
+- **Text is cut off**: check the dialogue position in the crop menu. If text is still printing after the wait limit, press Space once the line is complete.
 
 ## How to try it
 
@@ -463,7 +487,8 @@ public/app.js        UI, translation client, learning mode, save states, speed l
 public/panel.*       Second-screen companion panel (/panel)
 public/gamepad.js    Gamepad API mapping (Nintendo/Xbox layouts, stick, L2/R2 axis fallback, hotkeys)
 public/chinese.js    Pinyin tone marks/numbers, tone colors, Zhuyin
-public/roi.js        Textbox ROI crop presets & clamping (240x160 GBA frame)
+public/roi.js        Textbox sampling, wait and crop presets (240x160 GBA frame)
+public/learning.js   Bounded dialogue context and two-page sentence checks
 public/pacer.js      120 Hz-safe GBA frame pacer (59.73 fps) & multi-resume lifecycle state
 public/anki.js       Rich Anki TSV/ZIP bundle builder, storage-bounded persistence, optional AnkiConnect
 public/backup.js     Full JSON backup/restore bundle (vocab, history, validated settings, SRAM & IndexedDB saves)

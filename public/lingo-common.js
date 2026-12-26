@@ -302,6 +302,55 @@
     if (tail) row.append(el("span", "separator", tail));
   }
 
+  // Keep the original pages in history. A confirmed continuation changes only
+  // the displayed dialogue (and hence the sentence used by word lookups).
+  function displayRegions(data) {
+    const pages = data.regions?.length ? data.regions : [{ kind: "dialogue", original: data.original, translation: data.translation }];
+    return data.joined ? pages.map((r) => r.kind === "dialogue" ? data.joined : r) : pages;
+  }
+
+  function renderDialogue(out, data, { stage, reveal, aids, t, card }) {
+    const regions = displayRegions(data);
+    if (stage < 2) {
+      // Render only the visible material. No hidden translations or tappable definition chips.
+      const button = el("button", "region study");
+      button.type = "button";
+      for (const r of regions) {
+        const row = el("span", r.kind === "speaker" ? "speaker" : "o");
+        if (stage === 1 && r.words?.length) {
+          appendWords(row, r.original, r.words, (w) => {
+            const block = el("span", "w");
+            const reading = readingFor(w, aids) || w.k || w.r;
+            if (reading) block.append(toneReading(reading, w.n, aids.tones, aids.zh === "zhuyin"));
+            block.append(toneText(w.w, w.n, aids.tones));
+            return block;
+          });
+        } else row.textContent = stripSymbols(r.original);
+        button.append(row);
+      }
+      button.append(el("span", "step-label", t(stage ? "showMeaning" : "showReading")));
+      button.addEventListener("click", reveal);
+      out.append(button);
+      return;
+    }
+    let speaker = null;
+    for (const region of regions) {
+      if (region.kind === "speaker") {
+        if (speaker) out.append(card(speaker, null));
+        speaker = region;
+      } else {
+        out.append(card(region, speaker));
+        speaker = null;
+      }
+    }
+    if (speaker) out.append(card(speaker, null));
+    if (data.joined) {
+      const page = el("details", "page-only");
+      page.append(el("summary", null, t("pageOnly")), el("div", null, data.original), el("div", null, data.translation));
+      out.append(page);
+    }
+  }
+
   // ---- Anki export: rich ZIP bundle (TSV + media), text-only TSV, and optional AnkiConnect push.
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -399,5 +448,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, displayRegions, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

@@ -535,3 +535,9 @@ test("duplicate lines keep the latest complete capture and remain separate acros
   assert.equal(history.length, 4);
   assert.equal(history.at(-1).data.translation, "new");
 });
+
+test("learning settings accept booleans only and never restore a conversation from preferences", () => {
+  const settings = { context: true, waitText: false, originalFirst: true };
+  assert.deepEqual(Backup.pickAllowed({ ...settings, conversation: ["older"] }, Backup.PREFS_ALLOWLIST), settings);
+  assert.deepEqual(Backup.pickAllowed({ context: "false", waitText: 0, originalFirst: {} }, Backup.PREFS_ALLOWLIST), {});
+});

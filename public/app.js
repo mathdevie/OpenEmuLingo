@@ -12,6 +12,9 @@ const canvas = $("screen");
 // {nombre} se sustituye por los parámetros de t(). Para añadir un idioma basta otra entrada aquí.
 const I18N = {
   en: {
+    originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning", pageOnly: "This page only",
+    waitText: "Wait for complete text", context: "Conversation context", settling: "Waiting for text… Press Translate again to capture now.",
+    studyHint: "Context sends up to three prior lines to your translation provider and enables sentence joining. Original first reveals readings, then meaning, by tap or an unused stick click (R3 or L3).",
     hold2x: "hold = 2× speed", empty1: "Load a .gba ROM to start", empty2: "(click here)", hide: "Hide",
     saveTitle: "Save game state", loadTitle: "Load saved state", save: "Save", load: "Load",
     translate: "Translate", space: "Space", sound: "Sound", menu: "Menu", resume: "Resume",
@@ -90,6 +93,9 @@ const I18N = {
     backupErr: "Backup import failed: {err}",
   },
   es: {
+    originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado", pageOnly: "Solo esta página",
+    waitText: "Esperar al texto completo", context: "Contexto de conversación", settling: "Esperando el texto… Pulsa Traducir otra vez para capturar ahora.",
+    studyHint: "El contexto envía hasta tres líneas anteriores al proveedor y permite unir frases. En Original primero, toca o pulsa un stick libre (R3 o L3) para ver las lecturas y luego el significado.",
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
     saveTitle: "Guardar estado de la partida", loadTitle: "Cargar el estado guardado", save: "Guardar", load: "Cargar",
     translate: "Traducir", space: "Espacio", sound: "Sonido", menu: "Menú", resume: "Reanudar",
@@ -267,7 +273,7 @@ window.addEventListener("resize", fitScreen);
 // ---------- Preferencias + menú ----------
 const DEFAULTS = {
   ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto", panel: "beside",
-  side: null, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
+  side: null, waitText: true, context: false, originalFirst: false, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
   roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
   acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic",
 };
@@ -326,7 +332,14 @@ function applyPrefs() {
   });
 }
 function setPref(k, v) {
+  if (["context", "src", "dst"].includes(k) && prefs[k] !== v) resetConversation();
+  if (k === "waitText" && !v) waiting?.finish();
   prefs[k] = v;
+  if (k === "originalFirst") {
+    stages = new WeakMap();
+    speaker.stop();
+    renderEntry();
+  }
   savePrefs();
   if (k === "ui") { // cambiar de idioma: repintar todo lo que tiene texto
     applyI18n();
@@ -344,7 +357,7 @@ function setPref(k, v) {
   }
   applyPrefs();
   if (k === "gloss" || k === "zh" || k === "ja" || k === "tones") renderEntry(); // cambian el aspecto de la tarjeta actual
-  if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay } });
+  if (k === "gpLayout" || k === "hkTranslate" || k === "hkReplay") gpad.setOptions({ layout: prefs.gpLayout, hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay) });
   if (k === "roiPreset" || k === "roiCustom") renderRoi();
   publishState();
 }
@@ -514,6 +527,7 @@ $("rom").addEventListener("change", (e) => {
   if (!file) return;
   unlockAudio();
   file.arrayBuffer().then((buf) => {
+    resetConversation();
     romBuffer = buf;
     romName = file.name;
     gba.pause();
@@ -538,6 +552,7 @@ $("sav").addEventListener("change", async (e) => {
   if (!file) return;
   if (!romBuffer) return setStatus(t("needRomThenSave"), true);
   const data = await file.arrayBuffer();
+  resetConversation();
   gba.pause();
   if (!gba.setRom(romBuffer.slice(0))) return setStatus(t("badRom"), true);
   gba.setSavedata(data);
@@ -589,6 +604,7 @@ const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minut
 
 // Reinicia la ROM y vuelca el estado encima (lo que no se guarda, como los canales de audio, se reconstruye).
 function applyState(s) {
+  resetConversation();
   gba.pause();
   gba.setRom(romBuffer.slice(0));
   try {
@@ -620,6 +636,7 @@ async function loadManual() {
 
 async function restartGame() {
   if (!romBuffer) return;
+  resetConversation();
   gba.pause();
   gba.setRom(romBuffer.slice(0));
   setStatus(t("restarted", { name: romName }));
@@ -735,14 +752,14 @@ $("backupimport").addEventListener("change", async (e) => {
     vocab = res.vocab;
     vocabVer++;
     entries = res.history;
-    clearRetry();
+    resetConversation();
     cur = entries.length - 1;
     prefs = { ...DEFAULTS, ...res.prefs };
     for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === prefs[k])) $(k).value = prefs[k];
     for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "acModel"]]) {
       $(id).value = prefs[key] || DEFAULTS[key];
     }
-    gpad.setOptions({ layout: prefs.gpLayout, hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay } });
+    gpad.setOptions({ layout: prefs.gpLayout, hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay) });
     applyI18n();
     applyPrefs();
     renderVocab();
@@ -839,6 +856,27 @@ const loadJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ??
 // Raw frames live only as long as their in-memory history entries, never in backups or SSE.
 const captures = new WeakMap();
 let pendingRetry = null;
+let waiting = null;
+let session = 0;
+let conversation = new LingoLearning.Conversation();
+let stages = new WeakMap();
+function resetConversation() {
+  session++;
+  conversation = new LingoLearning.Conversation();
+  waiting?.finish();
+  waiting = null;
+  clearRetry();
+}
+function stageFor(entry) {
+  return prefs.originalFirst ? stages.get(entry) || 0 : 2;
+}
+function reveal(entry, expected) {
+  if (!entry || expected >= 2 || stageFor(entry) !== expected) return;
+  stages.set(entry, expected + 1);
+  if (!expected) speakEntry(entry);
+  if (entry === entries[cur]) renderEntry();
+  publishState(true);
+}
 let entries = LingoBackup.dedupeHistory(loadJSON("gbat-entries", [])); // { at, src, dst, data }
 let cur = entries.length - 1;
 let vocab = LingoAnki.capVocab(loadJSON("gbat-vocab", [])); // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
@@ -1122,26 +1160,16 @@ function renderEntry() {
   $("pfirst").disabled = $("pprev").disabled = cur === 0;
   $("pnext").disabled = $("plast").disabled = cur === entries.length - 1;
   const e = entries[cur];
-  const d = e.data;
-  const regions = d.regions && d.regions.length ? d.regions : [{ kind: "dialogue", original: d.original, translation: d.translation }];
-  let speaker = null;
-  for (const r of regions) {
-    if (r.kind === "speaker") {
-      if (speaker) out.append(card(speaker, null, e)); // dos nombres seguidos: el primero va solo
-      speaker = r;
-      continue;
-    }
-    out.append(card(r, speaker, e));
-    speaker = null;
-  }
-  if (speaker) out.append(card(speaker, null, e));
+  const stage = stageFor(e);
+  Lingo.renderDialogue(out, e.data, { stage, reveal: () => reveal(e, stage), aids: aids(), t,
+    card: (r, speaker) => card(r, speaker, e) });
   const row = el("div", "actions");
   const rep = el("button", "ico", "🗣");
   rep.title = t("replay");
   rep.addEventListener("click", replayVoice);
   const del = el("button", "ico", "🗑");
   del.title = t("delTitle");
-  del.addEventListener("click", () => { entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
+  del.addEventListener("click", () => { resetConversation(); entries.splice(cur, 1); cur = Math.min(cur, entries.length - 1); persist(); renderEntry(); });
   if (captures.has(e)) {
     const check = el("button", "btn sm recheck", t("checkAgain"));
     check.addEventListener("click", () => checkEntry(e));
@@ -1151,9 +1179,13 @@ function renderEntry() {
   out.append(row);
   publishState();
 }
-function addEntry(data, shot, previous) {
+function addEntry(data, shot, { previous, snapshot, frame }) {
   const { src, dst, thumb, audioVoice, romId } = shot;
   const entry = { at: Date.now(), src, dst, data, thumb, audioVoice, romId };
+  if (prefs.context && shot.session === session) {
+    conversation.remember(entry, snapshot, previous);
+    if (!previous) conversation.frame = frame;
+  }
   captures.set(entry, shot);
   entries = LingoBackup.dedupeHistory([...entries.filter((e) => e !== previous), entry]);
   cur = entries.length - 1;
@@ -1165,7 +1197,7 @@ $("pprev").addEventListener("click", () => { cur--; renderEntry(); });
 $("pnext").addEventListener("click", () => { cur++; renderEntry(); });
 $("plast").addEventListener("click", () => { cur = entries.length - 1; renderEntry(); });
 $("pclear").addEventListener("click", () => {
-  if (entries.length && confirm(t("confirmDeleteAll", { n: entries.length }))) { entries = []; cur = -1; persist(); renderEntry(); setStatus(t("ready")); }
+  if (entries.length && confirm(t("confirmDeleteAll", { n: entries.length }))) { resetConversation(); entries = []; cur = -1; persist(); renderEntry(); setStatus(t("ready")); }
 });
 
 let busy = false;
@@ -1173,44 +1205,66 @@ function clearRetry() {
   pendingRetry = null;
   $("retry").hidden = true;
 }
-function doTranslate() {
+async function doTranslate() {
   if (busy) return;
+  if (waiting) return waiting.finish();
   if (!gba || !gba.hasRom()) return setStatus(t("needRom"), true);
-  const shot = LingoRoi.capture(frameCanvas, { preset: prefs.roiPreset, custom: prefs.roiCustom });
-  return runCapture({ ...shot, src: $("src").value, dst: $("dst").value, learn: prefs.learn,
-    thumb: captureThumbnail(), romId, audioVoice: serverCfg?.ttsVoice || "" });
+  const area = { preset: prefs.roiPreset, custom: prefs.roiCustom };
+  if (prefs.waitText) {
+    const task = waiting = LingoRoi.waitForText(frameCanvas, area);
+    setStatus(t("settling"));
+    publishState(true);
+    await task.done;
+    if (waiting !== task) return; // the player changed game or loaded a different state
+    waiting = null;
+  }
+  const shot = LingoRoi.capture(frameCanvas, area);
+  const last = conversation.pages.at(-1);
+  // A blinking arrow can change PNG bytes on an otherwise identical repeat.
+  const frame = prefs.context ? new Uint32Array(frameCanvas.getContext("2d").getImageData(0, 0, 240, 160).data.buffer) : null;
+  const repeat = last && conversation.frame && !LingoRoi.textChanged(conversation.frame, frame, 240);
+  const snapshot = repeat ? conversation.snapshots.get(last) : conversation.snapshot();
+  return runCapture({ ...shot, src: $("src").value, dst: $("dst").value, learn: prefs.learn || prefs.originalFirst,
+    thumb: captureThumbnail(), romId, audioVoice: serverCfg?.ttsVoice || "", session }, { snapshot, frame });
 }
 function checkEntry(entry) {
   const shot = captures.get(entry);
-  if (shot) return runCapture(shot, true, entry);
+  if (shot) return runCapture(shot, { check: true, previous: entry, snapshot: conversation.snapshots.get(entry) });
 }
 function retryCapture(check) {
-  if (pendingRetry) return runCapture(pendingRetry.shot, check, pendingRetry.previous);
+  if (pendingRetry) return runCapture(pendingRetry.shot, { ...pendingRetry.options, check });
 }
 $("tryagain").addEventListener("click", () => retryCapture(false));
 $("trystrong").addEventListener("click", () => retryCapture(true));
 
-async function runCapture(shot, check = false, previous = null) {
-  if (busy) return;
+async function runCapture(shot, options) {
+  if (busy || waiting) return;
+  const { previous, check = false, snapshot } = options;
+  const started = session;
+  const context = snapshot?.lines || [];
   busy = true;
   clearRetry();
   $("translate").disabled = true;
   setStatus(t(check ? "checking" : "translating"));
   try {
-    const result = await LingoRoi.translateCapture(shot, (image, focus) =>
-      translateImage(image, shot.src, shot.dst, { check, focus, learn: shot.learn }));
+    const result = await LingoRoi.translateCapture(shot, (image, focus) => {
+      if (started !== session) throw new Error("Session changed");
+      return translateImage(image, shot.src, shot.dst, { check, focus, learn: shot.learn, context });
+    });
+    if (started !== session) return;
     const { data } = result;
     if (previous && !entries.includes(previous)) return setStatus(t("ready"));
     if (!data.original && !data.translation) {
-      pendingRetry = { shot: result.shot, previous, id: uid() };
+      pendingRetry = { shot: result.shot, options, id: uid() };
       $("retry").hidden = false;
       setStatus(t("noText"), true);
       return;
     }
-    addEntry(data, result.shot, previous);
-    speakEntry(entries[cur]);
+    addEntry(data, result.shot, options);
+    if (!prefs.originalFirst) speakEntry(entries[cur]);
     setStatus(t("done", { lang: data.detectedLanguage || "?", pct: Math.round(data.confidence * 100) }));
   } catch (e) {
+    if (started !== session) return;
     setStatus(e.message, true);
     if (["server_down", "ollama_down", "model_missing"].includes(e.code)) showHelp(e.code, e.model);
     if (["gemini_key_missing", "gemini_bad_key"].includes(e.code)) showHelp("gemini");
@@ -1299,7 +1353,7 @@ $("help").addEventListener("click", (e) => { if (e.target === $("help")) closeHe
 function speakEntry(e, force = false) {
   if (!e || (!force && !prefs.voice)) return;
   const d = e.data;
-  const regions = d.regions && d.regions.length ? d.regions : [d];
+  const regions = Lingo.displayRegions(d);
   const text = regions.filter((r) => r.kind !== "speaker").map((r) => r.original).filter(Boolean).join(". ");
   if (!text) return;
   say(text, e.src === "auto" ? d.detectedLanguage : e.src);
@@ -1314,7 +1368,7 @@ window.addEventListener("keydown", (e) => {
   if (!$("help").hidden) { if (e.key === "Escape") closeHelp(); return; } // con el modal abierto no se juega ni se traduce
   if (e.code === "Space" && !typing && !menuOpen) {
     e.preventDefault();
-    doTranslate();
+    if (!e.repeat) doTranslate();
   } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyS") {
     e.preventDefault(); // evita el "Guardar página" del navegador
     saveManual();
@@ -1338,13 +1392,14 @@ function gpKey(name, down) {
 }
 const gpad = new LingoGamepad.GamepadManager({
   layout: prefs.gpLayout,
-  hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay },
+  hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay),
   onKey: gpKey,
   onHotkey: (action) => {
     if (!$("help").hidden || menuOpen) return;
     unlockAudio();
     if (action === "translate") doTranslate();
     else if (action === "replay") replayVoice();
+    else if (action === "reveal") reveal(entries[cur], stageFor(entries[cur]));
   },
   onStatus: (s) => {
     gpStatus = s;
@@ -1518,6 +1573,8 @@ function onCommand(cmd) {
   const d = cmd.data || {};
   if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
   else if (cmd.action === "replay") replayVoice();
+  else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage);
+  else if (cmd.action === "originalFirst" && typeof d.enabled === "boolean") setPref("originalFirst", d.enabled);
   else if (cmd.action === "check" && d.entryAt) checkEntry(entries.find((e) => e.at === d.entryAt));
   else if (["retry", "check"].includes(cmd.action) && pendingRetry && d.retryId === pendingRetry.id) retryCapture(cmd.action === "check");
   else if (cmd.action === "saveWord" && d.term && !isSaved(d)) {
@@ -1539,9 +1596,9 @@ function publishState(now = false) {
     const state = {
       entries: entries.slice(start).map((entry) => {
         const { thumb, ...rest } = entry;
-        return { ...rest, canCheck: captures.has(entry) };
+        return { ...rest, canCheck: captures.has(entry), stage: stageFor(entry) };
       }), cur: cur - start, total: entries.length,
-      status: lastStatus, retryId: pendingRetry?.id, busy, vocabVer: sendVocabVer,
+      originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, busy, vocabVer: sendVocabVer,
       ...(includeVocab ? { vocab } : {}),
       src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",

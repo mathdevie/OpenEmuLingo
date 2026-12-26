@@ -22,6 +22,7 @@ const { Sessions, isValidCode, normalizeCode, parseHeartbeatMs } = require("./li
 const gemini = require("./lib/gemini");
 const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
+const Learning = require("./public/learning.js");
 
 const PUBLIC = path.join(__dirname, "public");
 const MIME = {
@@ -192,10 +193,17 @@ function normWord(p, { chinese = false } = {}) {
   return w;
 }
 
-function normalize(raw, { sourceLanguage = "auto" } = {}) {
+function normalize(raw, { sourceLanguage = "auto", context = [] } = {}) {
   const data = parseJSON(raw);
   const detected = normalizeLanguageName(data.detectedLanguage);
+  // Discard context echoed as extra regions or as a prefix to the current page.
   const regions = list(data.regions)
+    .filter((r) => {
+      if (!context.length || r?.kind === "speaker") return true;
+      const line = stripSymbols(r?.original).replace(/\s+/g, " ");
+      return !context.some((old) => line === old || line.startsWith(old + " ") ||
+        (/[。！？、，]$/u.test(old) && line.startsWith(old)));
+    })
     .map((x) => {
       const kind = ["speaker", "dialogue", "choice"].includes(x?.kind) ? x.kind : "other";
       const r = { kind, original: stripSymbols(x?.original), translation: stripSymbols(x?.translation) };
@@ -237,6 +245,7 @@ function normalize(raw, { sourceLanguage = "auto" } = {}) {
     detectedLanguage: detected,
     confidence: Math.max(0, Math.min(1, Number(data.confidence) || 0)),
     regions: unique,
+    ...(context.length && data.continuesPrevious === true ? { continuesPrevious: true } : {}),
   };
 }
 
@@ -257,9 +266,9 @@ function loadTlsOptions(env = process.env) {
   return { key, cert };
 }
 
-function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provider, model, focus = "" }) {
+function translateCacheKey({ b64, sourceLanguage, targetLanguage, learn, provider, model, focus = "", context = [] }) {
   return crypto.createHash("sha256")
-    .update(JSON.stringify({ v: 1, provider, model, focus, sourceLanguage, targetLanguage, learn: !!learn }))
+    .update(JSON.stringify({ v: 1, provider, model, focus, context, sourceLanguage, targetLanguage, learn: !!learn }))
     .update("\0")
     .update(b64)
     .digest("hex");
@@ -323,7 +332,8 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     // A check applies to this request only. Never switch providers or change the session default.
     const model = body.check === true ? config[config.provider + "CheckModel"] : config[config.provider + "Model"];
     const focus = ["top", "bottom"].includes(body.focus) ? body.focus : "";
-    const key = translateCacheKey({ b64, focus, sourceLanguage: src, targetLanguage: dst, learn, provider: config.provider, model });
+    const context = Learning.limitLines(body.context);
+    const key = translateCacheKey({ b64, focus, context, sourceLanguage: src, targetLanguage: dst, learn, provider: config.provider, model });
     if (byImage.has(key)) {
       const hit = byImage.get(key);
       byImage.delete(key);
@@ -331,7 +341,8 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
       return hit;
     }
     const hint = focus ? "\nFocus on the " + focus + " dialogue box. Include choices, yes/no menus and status text anywhere on the full frame." : "";
-    const out = normalize(await callModel(b64, buildPrompt(src, dst, learn) + hint, model), { sourceLanguage: src });
+    const prompt = buildPrompt(src, dst, learn) + hint + Learning.contextPrompt(context);
+    const out = normalize(await callModel(b64, prompt, model), { sourceLanguage: src, context });
     if (out.regions.length > 0) {
       byImage.set(key, out);
       while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);

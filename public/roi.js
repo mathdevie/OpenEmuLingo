@@ -60,6 +60,41 @@
     return { canvas: out, roi, width, height };
   }
 
+  // Compare native pixels in the dialogue area only. A single flickering cursor
+  // (up to 10×9 with at most 52 changed pixels) must not restart the quiet period.
+  function textChanged(a, b, width) {
+    let left = width, right = -1, first = -1, count = 0;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      const x = i % width, y = Math.floor(i / width);
+      if (first < 0) first = y;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      if (++count > 52 || right - left >= 10 || y - first >= 9) return true;
+    }
+    return false;
+  }
+
+  function waitForText(frame, cfg, { now = () => performance.now(), schedule = setTimeout, cancel = clearTimeout } = {}) {
+    // Full-screen OCR still watches the usual bottom box, keeping sprites out of the comparison.
+    const { x, y, w, h } = resolveRoi(cfg.preset === "full" ? { preset: "bottom" } : cfg);
+    const ctx = frame.getContext("2d");
+    const sample = () => new Uint32Array(ctx.getImageData(x, y, w, h).data.buffer);
+    const start = now(), deadline = start + 900;
+    let last = sample(), changed = start, timer, resolve;
+    const done = new Promise((accept) => { resolve = accept; });
+    function finish() { cancel(timer); resolve(); }
+    function poll() {
+      const time = now();
+      const next = sample();
+      if (textChanged(last, next, w)) { changed = time; last = next; }
+      if (time >= deadline || time - changed >= 150) return finish();
+      timer = schedule(poll, Math.min(50, deadline - time));
+    }
+    timer = schedule(poll, 50);
+    return { done, finish };
+  }
+
   // Top/bottom are focus hints. Keep the opposite edge for choices and status text.
   // Freeze both versions before the first request so a fallback never captures a later frame.
   function capture(frame, cfg, options) {
@@ -77,5 +112,5 @@
     return { data: await send(full.image, ""), shot: full };
   }
 
-  return { capture, translateCapture, GBA_W, GBA_H, MIN_W, MIN_H, PRESETS, clampRoi, resolveRoi, isFull, cropCanvas };
+  return { textChanged, waitForText, capture, translateCapture, GBA_W, GBA_H, MIN_W, MIN_H, PRESETS, clampRoi, resolveRoi, isFull, cropCanvas };
 });

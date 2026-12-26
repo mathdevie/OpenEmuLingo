@@ -193,3 +193,14 @@ test("centered stick drift after a transient negative push never falsely trigger
   mgr2.poll();
   assert.deepEqual(fired2, ["translate"]);
 });
+
+test("study reveal uses a spare stick click and never presses a GBA button or existing shortcut", () => {
+  for (const [translate, replay, reveal] of [["L2", "R2", "R3"], ["R3", "R2", "L3"], ["R3", "L3", "none"]]) {
+    const keys = G.studyHotkeys(translate, replay);
+    assert.equal(keys.reveal, reveal);
+    if (reveal === "none") continue;
+    const p = pad([G.STD[reveal]]);
+    assert.equal(G.readKeys(p).size, 0);
+    assert.deepEqual(G.readHotkeys(p, keys), { translate: false, replay: false, reveal: true });
+  }
+});

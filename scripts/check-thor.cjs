@@ -9,18 +9,26 @@ const roms = process.argv.slice(2);
 const errors = [];
 const requests = [];
 let empty = false;
+let studying = false;
 let releaseCheck;
 const mock = fakeFetch(async ({ url, body }) => {
   const [prompt, image] = body.contents[0].parts;
   const check = url.includes("gemini-3.8-flash:");
   let result;
   if (image) {
-    requests.push({ check, image: image.inline_data.data });
+    requests.push({ check, image: image.inline_data.data, prompt: prompt.text });
     if (check && releaseCheck) await releaseCheck.promise;
     result = { detectedLanguage: "Japanese", regions: empty ? [] : [{
       kind: "dialogue", original: "空へ！", translation: check ? "Towards the sky!" : "To the sky!",
       words: [{ w: "空", r: "sora", k: "そら" }, { w: "へ", r: "he" }],
     }] };
+    if (studying) {
+      const next = prompt.text.includes("Prior dialogue");
+      const [original, translation, w, r] = next
+        ? ["回家。", "go home.", "回家", "huí jiā"] : ["下雨，", "If it rains,", "下雨", "xià yǔ"];
+      result = { detectedLanguage: "Chinese (Simplified)", continuesPrevious: next,
+        regions: [{ kind: "dialogue", original, translation, words: [{ w, r, g: "hint" }] }] };
+    }
   } else {
     assert.match(prompt.text, /Explain the word/);
     result = { meaning: "sky", reading: "sora", examples: [
@@ -106,6 +114,7 @@ async function billing(p, prefix) {
   const link = "https://aistudio.google.com/projects?project=test";
   await p.evaluate((billingUrl) => {
     const original = window.fetch;
+    window.restoreFetch = () => { window.fetch = original; };
     window.fetch = (url, opts) => /\/api\/(ask|tts|word)$/.test(url)
       ? Promise.resolve(Response.json({ code: "gemini_billing", billingUrl }, { status: 402 }))
       : original(url, opts);
@@ -127,6 +136,87 @@ async function billing(p, prefix) {
   await p.fill(input, "Why?");
   await p.press(input, "Enter");
   await dismiss();
+  await p.evaluate(() => window.restoreFetch());
+}
+
+async function study(main, panel, rom) {
+  studying = true;
+  requests.length = 0;
+  await main.click("#menubtn");
+  await main.click('[data-toggle="context"]');
+  await main.click("#resume");
+  await panel.click("#settingsbtn");
+  await panel.check("#pfirstmode");
+  await panel.click("#psetclose");
+  await main.waitForFunction(() => prefs.originalFirst);
+  await main.selectOption("#dst", "English");
+  await main.evaluate(() => {
+    setPref("roiPreset", "full");
+    $("translate").click();
+    if (!waiting || busy) throw Error("Translate skipped the quiet interval");
+    $("translate").click();
+  });
+  await main.waitForFunction(() => !waiting && !busy);
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(requests[0].prompt, /Prior dialogue/);
+  await panel.waitForFunction(() => document.querySelector("#pout .study")?.textContent.includes("下雨"));
+  for (const [p, out] of [[panel, "#pout"], [main, "#out"]]) {
+    assert.equal(await p.locator(out + " .rd, " + out + " .t").count(), 0);
+    assert.doesNotMatch(await p.textContent(out), /If it rains|hint|xià/);
+  }
+  assert.equal(await panel.locator("#phist .pht").count(), 0);
+  await main.evaluate(() => {
+    window.held = 11; gpad.poll(); gpad.poll();
+    window.held = -1; gpad.poll();
+  });
+  await panel.waitForSelector("#pout .study .rd");
+  assert.doesNotMatch(await panel.textContent("#pout"), /If it rains|hint/);
+  await main.click("#out .study");
+  await panel.waitForSelector("#pout .t");
+  assert.equal(await panel.textContent("#pout .t"), "If it rains,");
+
+  await main.evaluate((real) => {
+    if (real) {
+      window.held = 1; gpad.poll();
+      for (let i = 0; i < 10; i++) gba.advanceFrame();
+      window.held = -1; gpad.poll();
+    } else frameCanvas.getContext("2d").fillRect(5, 120, 55, 10);
+  }, !!rom);
+  await panel.click("#ptranslate");
+  await panel.waitForFunction(() => document.querySelector("#pout .study")?.textContent.includes("回家"));
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].prompt, /\["下雨，"\]/);
+  assert.doesNotMatch(requests[1].prompt, /If it rains/);
+  await panel.click("#pout .study");
+  await main.waitForSelector("#out .study .rd");
+  await panel.waitForSelector("#pout .study .rd");
+  await panel.click("#pout .study");
+  await main.waitForSelector("#out .page-only");
+  await panel.waitForSelector("#pout .page-only");
+  assert.equal(await panel.textContent("#pout .t"), "If it rains, go home.");
+  assert.deepEqual(await main.evaluate(() => entries.slice(-2).map((e) => e.data.original)), ["下雨，", "回家。"]);
+  await panel.locator("#pout button.w").last().click();
+  await panel.waitForSelector("#pword .wp-ex");
+  await panel.click("#pword .save");
+  await main.waitForFunction(() => vocab[0]?.example === "下雨，回家。");
+  assert.equal(await main.evaluate(() => vocab[0].exampleTr), "If it rains, go home.");
+
+  if (rom) {
+    await main.evaluate(async () => { await putState("manual"); await loadManual(); });
+    assert.equal(await main.evaluate(() => conversation.snapshot().lines.length), 0);
+    await main.evaluate(() => doTranslate());
+    assert.equal(await main.evaluate(() => conversation.snapshot().lines.length), 1);
+    // Reloading a ROM starts a fresh conversation, even with the same game code.
+    const before = await main.evaluate(() => session);
+    await main.setInputFiles("#rom", rom);
+    await main.waitForFunction((id) => session !== id && gba.hasRom(), before);
+    assert.equal(await main.evaluate(() => conversation.snapshot().lines.length), 0);
+    await main.evaluate(() => doTranslate());
+  }
+  main.once("dialog", (d) => d.accept());
+  await main.click("#pclear");
+  await main.waitForFunction(() => !entries.length && !conversation.snapshot().lines.length);
+  studying = false;
 }
 
 async function scenario(browser, base, width, scale, rom) {
@@ -169,9 +259,9 @@ async function scenario(browser, base, width, scale, rom) {
     await card(main, "#wordpanel", "#out .w");
     await main.waitForFunction(() => !vocab.length);
     // Keep an identical line in just one history slot on an ordinary recapture, too.
-    const oldButton = await panel.waitForSelector("#pout .recheck");
     await main.evaluate(() => doTranslate());
-    await oldButton.waitForElementState("hidden");
+    await panel.waitForFunction((at) => Number(document.querySelector("#pout").dataset.entryAt) === at,
+      await main.evaluate(() => entries[cur].at));
     assert.equal(await main.evaluate(() => entries.length), 1);
     // Either an image cache hit or a fresh frame is valid.
     const beforeCheck = requests.length;
@@ -218,6 +308,7 @@ async function scenario(browser, base, width, scale, rom) {
       await billing(main, "");
       await billing(panel, "p");
     }
+    await study(main, panel, rom);
     assert.deepEqual(errors, []);
     console.log("Passed", width, "x 1080 at scale", scale);
   } finally {

@@ -7,6 +7,7 @@
 
   const T = {
     en: {
+      originalFirst: "Original first", showReading: "Show readings", showMeaning: "Show meaning", pageOnly: "This page only",
       pairTitle: "Connect to OpenEmuLingo", pairIntro: "Enter the pairing code shown in the main screen: Menu → Second screen.", connect: "Connect",
       badCode: "That code is not active. Check the code on the main screen (Menu → Second screen).", offline: "Can't reach the server.",
       checkAgain: "Check again (slower)", tryAgain: "Try again", tryStrong: "Check with the stronger model (slower)",
@@ -29,6 +30,7 @@
       lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
     },
     es: {
+      originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado", pageOnly: "Solo esta página",
       pairTitle: "Conectar con OpenEmuLingo", pairIntro: "Escribe el código que aparece en la pantalla principal: Menú → Segunda pantalla.", connect: "Conectar",
       badCode: "Ese código no está activo. Revisa el código en la pantalla principal (Menú → Segunda pantalla).", offline: "No se puede conectar con el servidor.",
       checkAgain: "Revisar (más lento)", tryAgain: "Reintentar", tryStrong: "Revisar con el modelo avanzado (más lento)",
@@ -237,7 +239,7 @@
     if (pp.voiceOn === "main") return command("replay");
     const e = viewed();
     if (!e) return;
-    const regions = e.data.regions && e.data.regions.length ? e.data.regions : [e.data];
+    const regions = Lingo.displayRegions(e.data);
     const text = regions.filter((r) => r.kind !== "speaker").map((r) => r.original).filter(Boolean).join(". ");
     speaker.say(text, entryLang(e));
   }
@@ -264,6 +266,8 @@
     state = s;
     const list = entriesOf();
     const newest = list.length ? list[list.length - 1].at : 0;
+    if (s.originalFirst && selected && viewed()?.stage < 2) closeWord();
+    $("pfirstmode").checked = !!s.originalFirst;
     if (newest !== prevAt || list.length !== lastCount) { view = -1; closeWord(); }
     lastCount = list.length;
     applyT();
@@ -340,22 +344,18 @@
     $("pnext").disabled = idx === list.length - 1;
     $("plive").disabled = view < 0;
     out.replaceChildren();
-    const d = e.data;
-    const regions = d.regions && d.regions.length ? d.regions : [{ kind: "dialogue", original: d.original, translation: d.translation }];
-    let speaker = null;
-    for (const r of regions) {
-      if (r.kind === "speaker") { if (speaker) out.append(card(speaker, null, e)); speaker = r; continue; }
-      out.append(card(r, speaker, e));
-      speaker = null;
-    }
-    if (speaker) out.append(card(speaker, null, e));
+    out.dataset.entryAt = e.at;
+    const stage = e.stage ?? 2;
+    Lingo.renderDialogue(out, e.data, { stage, aids: aids(), t,
+      reveal: () => command("reveal", { entryAt: e.at, stage }),
+      card: (r, speaker) => card(r, speaker, e) });
     if (e.canCheck) {
       const check = el("button", "btn sm recheck", t("checkAgain"));
       check.disabled = state.busy;
       check.addEventListener("click", () => command("check", { entryAt: e.at }));
       out.append(check);
     }
-    out.append(el("p", "hint", t("tapWord")));
+    if (stage === 2) out.append(el("p", "hint", t("tapWord")));
   }
   $("pprev").addEventListener("click", () => { const n = entriesOf().length; view = Math.max(0, (view < 0 ? n - 1 : view) - 1); closeWord(); renderCurrent(); });
   $("pnext").addEventListener("click", () => { const n = entriesOf().length; const v = (view < 0 ? n - 1 : view) + 1; view = v >= n - 1 ? -1 : v; closeWord(); renderCurrent(); });
@@ -369,7 +369,8 @@
     list.map((e, i) => [e, i]).reverse().forEach(([e, i]) => {
       const li = el("li");
       const b = el("button", "phitem" + ((view < 0 ? list.length - 1 : view) === i ? " sel" : ""));
-      b.append(el("span", "pht", stripSymbols(e.data.translation || "").slice(0, 120) || "…"), el("span", "pho", stripSymbols(e.data.original || "").slice(0, 80)));
+      if ((e.stage ?? 2) === 2) b.append(el("span", "pht", stripSymbols(e.data.translation || "").slice(0, 120) || "…"));
+      b.append(el("span", "pho", stripSymbols(e.data.original || "").slice(0, 80)));
       b.addEventListener("click", () => { view = i === list.length - 1 ? -1 : i; closeWord(); renderCurrent(); renderHistory(); window.scrollTo({ top: 0, behavior: "smooth" }); });
       li.append(b);
       ol.append(li);
@@ -547,6 +548,7 @@
 
   // ---- buttons
   $("ptranslate").addEventListener("click", async () => { if (await command("translate")) setStatus(t("sent")); });
+  $("pfirstmode").addEventListener("change", (ev) => command("originalFirst", { enabled: ev.target.checked }));
   $("preplay").addEventListener("click", replay);
   function toggleSelected() {
     if (selected) command(isSaved(selected) ? "removeWord" : "saveWord", selected);

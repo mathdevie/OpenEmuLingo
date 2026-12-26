@@ -9,6 +9,7 @@ const Chinese = require("../public/chinese.js");
 function loadLingo(extraGlobals = {}) {
   const mkNode = (tag) => ({
     tagName: tag, className: "", textContent: "", children: [],
+    addEventListener(event, callback) { this[event] = callback; },
     append(...nodes) { this.children.push(...nodes); },
   });
   const sandbox = {
@@ -251,4 +252,28 @@ test("billing errors retain the server link and TTS still falls back to browser 
   assert.equal(await speaker.say("Hi", "eng"), "browser");
   assert.equal(spoken, "en-US");
   assert.equal(Lingo.billingUrl(info), billingUrl);
+});
+
+test("original-first stages keep readings, speaker translations, glosses and meanings out until revealed", () => {
+  const Lingo = loadLingo();
+  const data = { regions: [
+    { kind: "speaker", original: "A", translation: "speaker meaning" },
+    { kind: "dialogue", original: "水！", translation: "water", words: [{ w: "水", r: "shuǐ", n: "shui3", g: "hint" }] },
+  ] };
+  let stage = 0;
+  const render = () => {
+    const out = Lingo.el("div");
+    Lingo.renderDialogue(out, data, { stage, aids: { zh: "pinyin" }, t: (key) => key,
+      reveal: () => { stage++; },
+      card: (r, speaker) => Lingo.el("div", "", r.translation + " " + speaker.translation) });
+    return out.children[0];
+  };
+  const text = (node) => node.textContent + (node.children || []).map(text).join("");
+  const first = render();
+  assert.equal(text(first), "A水！showReading");
+  first.click();
+  const second = render();
+  assert.equal(text(second), "Ashuǐ水！showMeaning");
+  second.click();
+  assert.equal(text(render()), "water speaker meaning");
 });

@@ -90,3 +90,44 @@ test("an empty crop retries the same full frame once, a full or successful resul
   assert.equal(hit.data.original, "crop");
   assert.equal(hit.shot, shot);
 });
+
+test("wait samples only the dialogue area, ignores cursor motion and waits through advancing glyphs", async () => {
+  // Use a deterministic clock so animation sampling is independent of CI scheduling.
+  for (const [mode, expected] of [["arrow", 150], ["printing", 350], ["continuous", 900], ["second press", 50]]) {
+    let time = 0, pending;
+    const frame = { getContext: () => ({ getImageData(x, y, w, h) {
+      assert.deepEqual([x, y, w, h], [0, 99, 240, 61]);
+      const pixels = new Uint32Array(w * h);
+      if (mode === "continuous" || mode === "printing") {
+        pixels.fill(1, 0, (mode === "printing" ? Math.min(time, 200) : time));
+      }
+      if (time % 100) {
+        for (let i = 0; i < 9; i++) pixels.fill(1, w * (40 + i), w * (40 + i) + 5);
+      }
+      return { data: pixels };
+    } }) };
+    const task = Roi.waitForText(frame, { preset: "full" }, {
+      now: () => time, schedule: (callback, ms) => { pending = () => { time += ms; callback(); }; },
+      cancel: () => { pending = null; },
+    });
+    while (pending && time < 1000) {
+      pending();
+      if (mode === "second press") task.finish();
+    }
+    await task.done;
+    assert.equal(time, expected, mode);
+  }
+});
+
+test("wait respects top and custom text areas", async () => {
+  for (const preset of ["top", "custom"]) {
+    const cfg = { preset, custom: { x: 4, y: 58, w: 230, h: 48 } };
+    const frame = { getContext: () => ({ getImageData(x, y, w, h) {
+      assert.deepEqual({ x, y, w, h }, Roi.resolveRoi(cfg));
+      return { data: new Uint32Array(w * h) };
+    } }) };
+    const task = Roi.waitForText(frame, cfg);
+    task.finish();
+    await task.done;
+  }
+});
