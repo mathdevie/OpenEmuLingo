@@ -31,7 +31,7 @@ No accounts, no subscriptions, no cloud required.
 
 ## Screenshots
 
-Screenshots use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, an open source
+The three screenshots below use [Skyland](https://github.com/evanbowman/skyland) by evanbowman, an open source
 (MPL-2.0) homebrew GBA game, translated from English to Spanish.
 
 **Translate the screen** (press `Space`): original text, word-by-word glosses, translation and a language note.
@@ -170,12 +170,40 @@ Notes:
 The AYN Thor has two screens and built-in controls. You can play on either screen and use the other
 for translations, glosses and vocabulary. The game fits the available height as the controls change.
 
-1. Run `node server.js` on your computer (it listens on `0.0.0.0:3000`, so other devices on your Wi-Fi can reach it).
-   The console prints the LAN address, e.g. `http://192.168.1.20:3000`.
-2. On the **game screen**, open that address in Chrome and load your ROM.
-3. On the **other screen** (or any phone/tablet), open the address shown in **Menu → Second screen**, for example
-   `http://192.168.1.20:3000/panel?code=K7QM`, or open `/panel` and type the 4-letter pairing code.
-4. Play with the Thor's controls. Press **L2** to capture + translate and **R2** to hear the line again (configurable).
+1. On a computer on the same trusted Wi-Fi, start Ollama with the vision model installed (steps 1–2).
+   Run `node server.js` from the project directory and find the LAN address in the console.
+2. On the Thor, open that address in Chrome on the screen you want for play. Load your own `.gba`
+   file from the device. Set **From** to the language on screen and **To** to your preferred translation.
+   Press **◧** if those selectors are hidden.
+3. On the other screen, open the URL in **Menu → Second screen**. You can also append `/panel`
+   to the server address and enter the four-character pairing code. Keep both windows open.
+4. Press a controller button and check **Menu → Gamepad**. If the controller is missing, see
+   [LAN HTTPS setup](#lan-https-setup-ayn-thor). Tap **Translate** on either screen or press **L2**.
+   Press **R2** to hear the original line again.
+
+### Choose reading aids
+
+Enable **Learning mode**. Use **Menu → Reading aids** on the game screen and the gear on the
+other screen. Each screen keeps its own reading preferences.
+
+| Game text | From | Reading aid |
+| --- | --- | --- |
+| Simplified Chinese | Chinese (Simplified) | Start with Pinyin and tone colors. |
+| Traditional Chinese | Chinese (Traditional) | Choose Zhuyin for Bopomofo or Pinyin for Latin letters. |
+| Japanese | Japanese | Furigana adds kana to kanji. Choose Romaji for Latin readings, including kana-only lines. |
+
+Start with **Full Screen**, especially for menus. If the script is ambiguous, set **From** explicitly.
+A game’s file name or region code can differ from its dialogue language.
+
+### Both Thor layouts
+
+These browser screenshots use original mock scenes, dialogue and model answers. Open an image
+to see it at full resolution.
+
+| 1920 × 1080 | 1240 × 1080 |
+| --- | --- |
+| ![Chinese game screen with a lighthouse](docs/thor-game-1920.png) | ![Chinese panel with tone-colored Pinyin and a saved word](docs/thor-panel-1240.png) |
+| ![Japanese panel with furigana and a word lookup](docs/thor-panel-1920.png) | ![Japanese game screen with a moonlit lake](docs/thor-game-1240.png) |
 
 In **Automatic** mode, the side panel hides when `/panel` connects, and the touch pad hides when Chrome detects a
 controller. Press **◧** to override the side panel setting or use the touch controls toggle in **Menu**.
@@ -198,25 +226,45 @@ the panel URL.
 
 ### Reading while you play
 
-- **Wait for complete text** is on by default. Translate samples the dialogue area every 50 ms
-  until it stays quiet for 150 ms, with a 900 ms limit. Press Translate a second time to capture
-  immediately, or switch the wait off in **Menu**. Full Screen watches the usual bottom dialogue
-  box for changes. Choose Top Dialog or Custom if text prints elsewhere. A few animated pixels
-  are ignored. Very slow text can still reach the limit.
-- **Conversation context** is off by default. Enable it in **Menu** to send up to three prior
-  original dialogue lines (96 Unicode characters each) to the current translation provider.
-  This can help with names and omitted subjects. The active context resets on a ROM change,
-  restart, save/state load, language change, history clear or reload. Saved history never seeds
-  a new conversation.
-- With context enabled, a confirmed continuation can show a full sentence across two pages.
-  The app checks the speaker, page contents and punctuation, then combines the original text
-  and translated fragments locally. A word saved from this view keeps the complete sentence.
-  **This page only** shows the second page separately. Both pages remain in history.
-- **Original first** is optional in **Menu** or the paired panel settings. Tap the original to
-  reveal readings, then tap again for meanings and word lookup. The stages sync across screens.
-  Auto voice waits for the first reveal. The standard view still shows everything immediately.
+- **Wait for complete text** is on by default. Full Screen watches for new pixels in horizontal
+  bands across the frame. Top, Bottom and Custom watch their selected area. The app samples every
+  50 ms and captures after 250 ms of quiet. Printing that advances along a row can extend the
+  900 ms deadline up to 2.5 seconds. Press Translate again for an immediate capture or turn off
+  the wait in **Menu**.
+- **Conversation context** is off by default. Enabling it sends the current provider up to three
+  prior original dialogue lines with speaker names when available. Each line allows 96 Unicode
+  characters including up to 24 for the name. The context resets on a game change, restart,
+  save/state load, language change, history deletion or reload. Saved history never seeds a new
+  conversation. A language change or single deletion lets an active request finish in its original
+  language pair.
+- When context is on, a confirmed continuation can span two or three pages. The app checks
+  the speaker and sentence boundaries and requires a single translation of the full sentence
+  in the same model response. Uncertain pages stay separate. **This page only** preserves the
+  current page, including any later sentences. Saved words use the joined example and their
+  own page’s screenshot when available. After correcting an earlier fragment, check the last
+  page again to refresh the whole translation.
+- **Original first** is optional in **Menu** or the panel settings. Tap to show readings.
+  Tap a word to look it up while the sentence translation stays hidden. Tap **Show meaning**
+  to reveal the sentence. When the selected aids have no readings to display, the first tap
+  goes straight to the meaning. Both screens share the reveal stage. Auto voice waits for
+  the first reveal. The standard view still shows everything immediately.
   Press **R3** to reveal with a controller. If R3 already has a shortcut, use **L3**.
   If both are assigned, tap the card instead. Neither stick click maps to a GBA button.
+
+### Measured overhead and known limits
+
+- In desktop Chrome with four games and a mock provider, the time from Translate to capture
+  was **308–675 ms** on settled dialogue (median **310 ms**, 12 samples) and **906–1,337 ms**
+  while text was printing (four samples). With waiting off, all four measured under 1 ms.
+  These times exclude inference. Animations can delay capture, and long pauses between
+  letters, scrolling text or printing beyond the cap can still leave an incomplete line.
+- Empty or disabled context adds **zero** prompt bytes. One three-character Chinese line
+  added **368 UTF-8 bytes** (362 characters). Three full lines with speaker names, each using
+  96 three-byte characters in total, added **1,295 bytes** (719 characters including instructions
+  and JSON). Actual size depends on the characters and escaping.
+- Small fonts, names, word boundaries and readings can be misread. The [accuracy report](docs/accuracy/)
+  describes the earlier sample. Browser tests with mock answers verify UI behavior. They cannot
+  establish live recognition accuracy or physical Thor performance.
 
 See the [dictionary design note](docs/dictionary-check.md) for a proposed local reading check.
 
@@ -467,7 +515,7 @@ the browser executable if needed. This test skips when the browser is unavailabl
 
 For the optional dual-screen regression check, make Playwright available to Node and install Chrome.
 Run `node scripts/check-thor.cjs` for a synthetic frame, or pass paths to private copies of your own GBA
-games as arguments. The script runs both screen assignments at scales 1, 1.5, 2 and 2.5 using a mock
+games as arguments. Each supplied game runs in both screen assignments at scales 1, 1.5, 2 and 2.5 using a mock
 provider and a virtual gamepad. It runs locally and does not save captures.
 
 ### Verified vs. Untested
