@@ -46,6 +46,35 @@ const CEDICT = `# test
 得 得 [de5] /particle/
 得 得 [dei3] /must/
 票 票 [piao4] /ticket/
+子 子 [zi3] /child/
+聽 听 [ting1] /to listen/
+想 想 [xiang3] /to think/
+肯 肯 [ken3] /to be willing/
+會 会 [hui4] /can/
+會 会 [kuai4] /to balance an account/
+會計 会计 [kuai4 ji4] /accountant/
+計算 计算 [ji4 suan4] /to calculate/
+很 很 [hen3] /very/
+我 我 [wo3] /I/
+還 还 [hai2] /still/
+還 还 [huan2] /to return/
+中 中 [zhong1] /within/
+中 中 [zhong4] /to hit/
+和 和 [he2] /and/
+和 和 [huo4] /to mix/
+着 着 [zhe5] /particle/
+着 着 [zhao2] /to touch/
+看 看 [kan1] /to look after/
+區 区 [qu1] /area/
+區 区 [Ou1] /surname Ou/
+仇 仇 [chou2] /hatred/
+仇 仇 [Qiu2] /surname Qiu/
+都 都 [dou1] /all/
+都 都 [du1] /capital/
+都會 都会 [du1 hui4] /city/
+貨車 货车 [huo4 che1] /truck/
+沒有 没有 [mei2 you3] /not have/
+還有 还有 [hai2 you3] /there is still/
 `;
 
 // kanji spelling (or -), kana, word class, common or rare, meaning
@@ -55,12 +84,33 @@ const JMDICT = `
 行く いく v5k-s c to go
 言う いう v5u c to say
 入る いる v5r c to enter; to go in
+入る はいる v5r c to enter; to come in
 来る くる vk c to come
 勉強 べんきょう n,vs c study
 見る みる v1 c to see; to watch
 買う かう v5u c to buy
 勝つ かつ v5t c to win
 刈る かる v5r c to mow; to cut
+割る わる v5r c to divide; to cut; to break
+割れる われる v1 c to break; to be smashed
+折れる おれる v1 c to break; to be folded
+切る きる v5r c to cut
+切れる きれる v1 c to break; to snap; to expire
+枯れる かれる v1 c to wither
+立つ たつ v5t c to stand
+立てる たてる v1 c to stand up; to raise
+建てる たてる v1 c to build
+借りる かりる v1 c to borrow
+結婚 けっこん n,vs c marriage
+要る いる v5r c to need
+水 みず n c water
+音 おと n c sound
+明 めい n c brightness
+一 いち n c one
+歩 ふ n c pawn
+時計 とけい n c clock
+名前 なまえ n c name
+世界 せかい n c world
 待つ まつ v5t c to wait
 泳ぐ およぐ v5g c to swim
 書く かく v5k c to write

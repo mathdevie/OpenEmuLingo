@@ -12,7 +12,10 @@ const { startApp, postJSON, fakeFetch } = require("./helpers");
 const Anki = require("../public/anki.js");
 const forms = require("./japanese-forms.json");
 
-const load = (file) => JapaneseDictionary.create(new IndexFile(fs.readFileSync(file)));
+const load = async (file) => {
+  const d = await JapaneseDictionary.create(new IndexFile(fs.readFileSync(file)));
+  return { check: (word, language = "English") => d.check(word, language) };
+};
 const dictionary = (t) => load(buildJapanese(tempDir(t)));
 
 function checkForms(d) {
@@ -48,52 +51,57 @@ test("words that sound the same need the meaning, and stay silent without it", a
   assert.equal(d.check({ w: "した" }).dict, undefined);
   assert.equal(d.check({ w: "いった", g: "said" }).dict.form, "いう");
   assert.equal(d.check({ w: "いった", g: "went" }).dict.form, "いく");
-  assert.equal(d.check({ w: "いった", g: "fue" }).dict, undefined, "a meaning in another language decides nothing");
-  assert.deepEqual(englishWords(["was sitting", "(polite) to be tired", "to be"]), ["sit", "tir", "be"]);
+  assert.equal(d.check({ w: "いった", g: "fue" }, "Spanish").dict, undefined, "a meaning in another language decides nothing");
+  assert.equal(d.check({ w: "いった", g: "went" }, "Spanish").dict, undefined);
+  assert.deepEqual(englishWords(["was sitting", "(polite) to be tired", "to be", "called", "to call"]), ["sit", "tir", "be", "cal"]);
 });
 
-test("attached particles are divided off for the lookup only", async (t) => {
+test("a particle is divided off only if the meaning fits the word before it", async (t) => {
   const d = await dictionary(t);
-  for (const [w, form] of [["山は", "山"], ["そらへ", "そら"], ["あには", "あに"], ["やまからは", "やま"], ["しずかな", "しずか"]]) {
-    const out = d.check({ w });
+  for (const [w, form, g] of [["山は", "山", "mountain"], ["そらへ", "そら", "to the sky"], ["あには", "あに", "older brother"], ["やまからは", "やま", "from the mountain"], ["しずかな", "しずか", "quiet"]]) {
+    const out = d.check({ w, g });
     assert.deepEqual([out.w, out.dict.form], [w, form]);
+    assert.equal(d.check({ w }).dict, undefined, w + " without a meaning");
+    assert.equal(d.check({ w, g: "Misty" }).dict, undefined, w + " as a name");
   }
   for (const w of ["には", "こんにちは", "から", "ABC", "ぬぬぬぬ", "山".repeat(30), ""]) assert.equal(d.check({ w }).dict, undefined, w);
 });
 
-test("particles are read as spoken, nouns keep their sound", async (t) => {
+test("the model's romaji never changes; a spoken particle is shown beside it", async (t) => {
   const d = await dictionary(t);
-  for (const [w, r, expected] of [["そらへ", "sora he", "sora e"], ["やまは", "yama ha", "yama wa"], ["あには", "aniha", "aniwa"], ["やまを", "yama wo", "yama o"],
-    ["には", "niha", "niwa"], ["からは", "karaha", "karawa"], ["こんにちは", "konnichiha", "konnichiwa"],
-    ["はは", "haha", "haha"], ["きのは", "ki no ha", "ki no ha"], ["ぬぬは", "nunuha", "nunuha"], ["やまは", "yama wa", "yama wa"]]) {
-    assert.equal(d.check({ w, r }).r, expected, w);
+  for (const [w, r, g, shown] of [["せかいへ", "sekai he", "to the world", "sekai e"], ["やまは", "yama ha", "mountain", "yama wa"], ["やまは", "yama wa", "mountain"],
+    ["やまを", "yama wo", "mountain"], ["やまは", "yama ha", ""], ["はは", "haha", "mother"], ["きのは", "ki no ha", "leaf"], ["ぬぬは", "nunuha", ""]]) {
+    const out = d.check({ w, r, g });
+    assert.deepEqual([out.r, out.dict?.readings], [r, shown && [shown]], `${w} ${r}`);
   }
 });
 
 test("kanji readings: only a real disagreement is shown", async (t) => {
   const d = await dictionary(t);
-  for (const [w, k] of [["食べました", "たべました"], ["今日", "こんにち"], ["来ない", "こない"], ["来た", "きた"], ["来れば", "くれば"], ["本", "ぼん"], ["本", "ほん"],
-    ["山は", "やまは"], ["勉強した", "べんきょうした"], ["友達", "トモダチ"]]) assert.equal(d.check({ w, k }).dict?.readings, undefined, `${w} ${k}`);
-  for (const [w, k, shown] of [["食べました", "のべました", "たべました"], ["来ない", "きない", "こない"], ["村", "もり", "むら"], ["山は", "かわは", "やま"], ["勉強した", "べんきゅうした", "べんきょうした"]]) {
-    const out = d.check({ w, k });
-    assert.deepEqual([out.k, out.dict.readings], [k, [shown]], w);
+  for (const [w, k, g] of [["食べました", "たべました", "ate"], ["今日", "こんにち", "today"], ["来ない", "こない"], ["来た", "きた"], ["来れば", "くれば"], ["本", "ぼん", "book"], ["本", "ほん", "book"],
+    ["山は", "やまは", "mountain"], ["勉強した", "べんきょうした"], ["友達", "トモダチ", "friend"]]) assert.equal(d.check({ w, k, g }).dict?.readings, undefined, `${w} ${k}`);
+  for (const [w, k, shown, g] of [["食べました", "のべました", "たべました"], ["来ない", "きない", "こない"], ["友達", "ゆうたち", "ともだち", "friend"], ["勉強した", "べんきゅうした", "べんきょうした"]]) {
+    const out = d.check({ w, k, g });
+    assert.deepEqual([out.k, out.dict.readings, out.dict.field], [k, [shown], "k"], w);
   }
-  assert.deepEqual(d.check({ w: "村", r: "mori" }).dict.readings, ["むら"], "romaji alone is enough");
-  assert.equal(d.check({ w: "村", r: "mura" }).dict, undefined);
-  assert.equal(d.check({ w: "光", r: "Hikaru", g: "Hikaru" }).dict, undefined, "a name is not the common word");
+  assert.deepEqual(d.check({ w: "友達", r: "yuutachi", g: "friend" }).dict, { readings: ["ともだち"] }, "romaji alone is enough");
+  for (const r of ["tomodachi", "tomodati", "Tomodachi"]) assert.equal(d.check({ w: "友達", r, g: "friend" }).dict, undefined, r);
+  for (const word of [{ w: "友達", k: "ゆうたち" }, { w: "友達", k: "ゆうたち", g: "amigo" }, { w: "村", k: "もり", g: "village" }, { w: "光", r: "Hikaru", g: "Hikaru" }]) {
+    assert.equal(d.check(word).dict, undefined, "a name or a bound reading is possible: " + JSON.stringify(word));
+  }
 });
 
 test("reading restrictions and irregular spellings of JMdict are respected", async (t) => {
   const entries = new Map();
   addJmdictEntry(entries, { id: "9", kanji: [{ text: "甲乙", common: true, tags: [] }, { text: "甲己", common: false, tags: ["iK"] }],
     kana: [{ text: "かう", common: true, tags: [], appliesToKanji: ["甲乙"] }, { text: "かき", common: false, tags: ["ik"], appliesToKanji: ["*"] }],
-    sense: [{ partOfSpeech: ["n"], misc: [], gloss: [{ text: "x" }] }] });
+    sense: [{ partOfSpeech: ["n"], misc: [], gloss: [{ text: "gem" }] }] });
   const index = joinEntries(entries);
-  assert.equal(index.get("甲乙"), "9,c,,かう/~かき,");
-  assert.equal(index.get("甲己"), "9,x,,~かき,");
+  assert.equal(index.get("甲乙"), "9,c,,かう/~かき,gem");
+  assert.equal(index.get("甲己"), "9,x,,~かき,gem");
   const d = await JapaneseDictionary.create({ get: (k) => index.get(k) ?? null });
-  assert.equal(d.check({ w: "甲乙", k: "かき" }).dict, undefined);
-  assert.deepEqual(d.check({ w: "甲乙", k: "くく" }).dict.readings, ["かう"]);
+  assert.equal(d.check({ w: "甲乙", k: "かき", g: "gem" }, "English").dict, undefined);
+  assert.deepEqual(d.check({ w: "甲乙", k: "くく", g: "gem" }, "English").dict.readings, ["かう"]);
 });
 
 const reply = (value) => fakeFetch(() => ({ json: { message: { content: JSON.stringify(value) } } }));

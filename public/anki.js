@@ -191,21 +191,44 @@
     return JSON.stringify([term, readingKey(card.reading || card.r || card.k)]);
   }
 
+  // One view of a word for the game page, the panel and Anki. "answer" is the reply of the word lookup.
+  // The reading of the line comes first. The lookup replaces only a missing one or local pinyin.
+  function wordView(word, answer) {
+    const w = word.w || word.term || "";
+    const own = !word.local && (word.r || word.reading || word.k);
+    const about = answer && (!answer.word || answer.word === w) && answer.reading;
+    const from = !own && about ? answer : word;
+    const dict = from.dict && typeof from.dict === "object" ? from.dict : {};
+    const text = (v) => (typeof v === "string" ? v : "");
+    const formed = [word.dict, answer?.dict].find((d) => text(d?.form)) || {};
+    const view = { w, r: text(from.r) || text(from.reading), k: text(from.k), n: text(from.n) || text(from.readingNumbered),
+      local: from === word && !!word.local, form: text(formed.form), grammar: Array.isArray(formed.grammar) ? formed.grammar : [],
+      readings: Array.isArray(dict.readings) ? dict.readings.filter((r) => typeof r === "string" && r) : [] };
+    // The field that the dictionary disputes: marked pinyin or romaji (r), numbers (n) or kana (k).
+    view.field = ["r", "n", "k"].includes(dict.field) && view[dict.field] ? dict.field : view.r ? "r" : "k";
+    return view;
+  }
+
+  // If the disputed field is not the one on the card, show both sides of it.
+  function disputed(view) {
+    const listed = view.readings.join(" / ");
+    return listed && view.field !== (view.r ? "r" : "k") ? `${view[view.field]} ≠ ${listed}` : listed;
+  }
+
   // The lookup explains the word. Only the captured region supplies the example and its media.
   function gameCard(word, region, entry, detail = {}, history = []) {
     const sourceAt = word.sourceAt ?? entry.at;
     const source = sourceAt === entry.at ? entry : history.find((e) => e.at === sourceAt);
     const term = word.w || word.term;
     const tokens = region.words || [];
-    const listed = (w) => (Array.isArray(w?.dict?.readings) ? w.dict.readings.join(" / ") : "");
-    const exampleReading = tokens.some((w) => w.r || w.k)
-      ? tokens.map((w) => (w.r || w.k || w.w) + (listed(w) && ` (≠ ${listed(w)})`)).join(" ") : "";
-    const ownReading = word.r || word.reading || word.k;
+    const view = wordView(word, detail);
+    const views = tokens.map((w) => (w === word ? view : wordView(w)));
+    const exampleReading = views.some((v) => v.r || v.k)
+      ? views.map((v) => (v.r || v.k || v.w) + (disputed(v) && ` (≠ ${disputed(v)})`)).join(" ") : "";
     return {
       term, meaning: detail.meaning || word.g || word.meaning || "",
-      reading: ownReading || detail.reading || "",
-      dictReading: listed(ownReading ? word : detail),
-      dictForm: (word.dict || detail.dict)?.form || "",
+      reading: view.r || view.k, localReading: view.local,
+      dictReading: disputed(view), dictForm: view.form,
       partOfSpeech: detail.partOfSpeech || word.partOfSpeech || "",
       example: region.original, exampleTr: region.translation, exampleReading,
       note: detail.note || region.note || "",
@@ -231,11 +254,23 @@
     if (v.exampleReading) card.exampleReading = cleanStr(v.exampleReading, 1200);
     if (v.dictReading) card.dictReading = cleanStr(v.dictReading, 120);
     if (v.dictForm) card.dictForm = cleanStr(v.dictForm, 120);
+    if (v.localReading === true && card.reading) card.localReading = true;
     const thumb = validThumb(v.screenshot);
     if (thumb) card.screenshot = thumb;
     if (v.audioText) card.audioText = cleanStr(v.audioText, 600);
     if (v.audioVoice) card.audioVoice = cleanStr(v.audioVoice, 60);
     return card;
+  }
+
+  // A later lookup corrects the saved card of the same line if its pinyin was missing or local.
+  // Returns the new list, or null when there is nothing to correct.
+  function correctCard(cards, item) {
+    if (!item?.reading || item.localReading) return null;
+    const at = cards.findIndex((v) => v.term === item.term && v.example === item.example && (v.localReading || !v.reading));
+    if (at < 0 || cards.some((v, i) => i !== at && cardKey(v) === cardKey(item))) return null;
+    const { localReading, dictReading, ...card } = cards[at];
+    return cards.map((v, i) => (i === at ? normalizeCard({ ...card, reading: item.reading, dictReading: item.dictReading,
+      dictForm: item.dictForm || card.dictForm, exampleReading: item.exampleReading || card.exampleReading }) : v));
   }
 
   // A disputed reading always travels with the dictionary's one.
@@ -556,7 +591,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, readingKey, gameCard, normalizeCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, readingKey, wordView, disputed, gameCard, normalizeCard, correctCard, fullReading, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

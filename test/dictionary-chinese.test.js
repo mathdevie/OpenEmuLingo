@@ -34,7 +34,7 @@ test("correct readings, spoken tone changes and spelling variants raise no flag"
     ["一个", "yí gè"], ["一个", "yī gè"], ["一个", "yí ge"], ["一", "yì", "zhāng"], ["看一看", "kàn yi kàn"], ["好不好", "hǎo bu hǎo"],
     ["看看", "kàn kan"], ["西安", "Xī'ān"], ["方案", "fāngàn"], ["绿色", "lǜsè"], ["绿色", "lǜ sè"],
     ["花儿", "huār"], ["花儿", "huā r"], ["女儿", "nǚ ér"], ["走下去", "zǒu xià qu"], ["走下去", "zǒu xià qù"], ["起来", "qǐ lái"],
-    ["行", "háng"], ["重", "chóng"], ["箱子票", "xiāng zi piào"], ["雨傘", "yǔ sǎn"], ["雨伞", "yú sǎn"],
+    ["行", "háng"], ["重", "chóng"], ["箱子票", "xiāng zi piào"], ["箱子票", "xiāng zǐ piào"], ["雨傘", "yǔ sǎn"], ["雨伞", "yú sǎn"],
   ]) assert.equal(d.disagreement({ w, r }, { next }), null, `${w} ${r}`);
   assert.equal(d.disagreement({ w: "绿", r: "lǜ", n: "lu4" }), null, "numbered pinyin without the dots");
 });
@@ -44,10 +44,10 @@ test("wrong tones and wrong syllables show the closest listed reading", (t) => {
   for (const [w, r, expected, next] of [
     ["箱子", "xiāng zǐ", "xiāng zi"], ["雨伞", "yǔ sàn", "yǔ sǎn"], ["嘴", "a", "zuǐ"], ["天气", "tiān qī", "tiān qì"],
     ["不好", "bú hǎo", "bù hǎo"], ["一", "yì", "yī", "gè"], ["重量", "chóng liàng", "zhòng liàng"],
-    ["箱子票", "xiāng zǐ piào", "xiāng zi piào"], ["你好", "nǐ", "nǐ hǎo"], ["绿", "lù", "lǜ"],
-  ]) assert.deepEqual(d.disagreement({ w, r }, { next }), [expected], `${w} ${r}`);
-  assert.deepEqual(d.disagreement({ w: "重", r: "zhōng" }), ["zhòng", "chóng"], "one character can have two readings");
-  assert.deepEqual(d.disagreement({ w: "天气", r: "tiān qì", n: "tian1 qi1" }), ["tiān qì"], "Zhuyin and tone colours use the numbers");
+    ["箱子票", "xiàng zǐ piào", "xiāng zi piào"], ["你好", "nǐ", "nǐ hǎo"], ["绿", "lù", "lǜ"],
+  ]) assert.deepEqual(d.disagreement({ w, r }, { next }), { readings: [expected] }, `${w} ${r}`);
+  assert.deepEqual(d.disagreement({ w: "重", r: "zhōng" }).readings, ["zhòng", "chóng"], "one character can have two readings");
+  assert.deepEqual(d.disagreement({ w: "天气", r: "tiān qì", n: "tian1 qi1" }), { readings: ["tian1 qi4"], field: "n" }, "Zhuyin and tone colours use the numbers");
 });
 
 test("unknown text, missing readings and mixed scripts stay silent", (t) => {
@@ -60,14 +60,14 @@ test("unknown text, missing readings and mixed scripts stay silent", (t) => {
 test("a Taiwan pronunciation is accepted unless the text is Simplified", (t) => {
   const d = dictionary(t);
   assert.equal(d.disagreement({ w: "研究", r: "yán jiù" }, { taiwan: true }), null);
-  assert.deepEqual(d.disagreement({ w: "研究", r: "yán jiù" }), ["yán jiū"]);
+  assert.deepEqual(d.disagreement({ w: "研究", r: "yán jiù" }), { readings: ["yán jiū"] });
 });
 
 test("local pinyin is supplied only when the dictionary can decide", (t) => {
   const d = dictionary(t);
   assert.deepEqual(d.words("天气 3 箱子！").map((w) => [w.w, w.r, w.n, w.local]), [["天气", "tiān qì", "tian1 qi4", true], ["箱子", "xiāng zi", "xiang1 zi5", true]]);
   assert.deepEqual(d.words("重 得").map((w) => [w.w, w.r, w.n]), [["重", "", undefined], ["得", "", undefined]]);
-  assert.deepEqual(d.words("成为了").map((w) => w.w), ["成为", "了"], "an overlap keeps the longer first word");
+  assert.deepEqual(d.words("成为了").map((w) => [w.w, w.r]), [["成为", ""], ["了", ""]], "成为 and 为了 overlap");
 });
 
 const reply = (value) => fakeFetch(() => ({ json: { message: { content: JSON.stringify(value) } } }));

@@ -272,7 +272,7 @@ the panel URL.
   describes the earlier sample. Browser tests with mock answers verify UI behavior. They cannot
   establish live recognition accuracy or physical Thor performance.
 
-Optional: `node scripts/build-dictionaries.cjs` installs an [offline dictionary check](docs/dictionary-check.md). A word gets `≠` only when the dictionary disagrees with the reading. For Japanese, the word card also shows the dictionary form.
+Optional: you can install an [offline dictionary check](docs/dictionary-check.md#install-and-update). A word gets `≠` only when the dictionary disagrees with the reading. For Japanese, the word card also shows the dictionary form.
 
 ### Captures and second checks
 

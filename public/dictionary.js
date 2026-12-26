@@ -10,17 +10,17 @@
     es: { ai: "IA", dictionary: "Diccionario", sources: "Fuentes", missing: "no instalado",
       zh: "Lecturas del chino", ja: "Formas y lecturas del japonés", rules: "Formas de palabras japonesas", changes: "Abreviado y reindexado.", modified: "Modificado." },
   };
-  // Short names for the Yomitan rules. A rule without a name here is left out.
+  // Only negation, tense and a few certain names are translated. Other forms have several meanings:
+  // 行かれた can be passive or honorific, 結婚している is a state. They keep their Japanese name.
   const GRAMMAR = {
-    en: { "-ます": "polite", "-た": "past", "-て": "te-form", negative: "negative", "-ん": "negative", "-ぬ": "negative", "-ず": "without doing", passive: "passive",
-      causative: "make or let", "short causative": "make or let", potential: "can", "potential or passive": "can or passive", imperative: "command", "-なさい": "command",
-      volitional: "let's", "-ば": "if", "-たら": "if, when", "-ゃ": "if", "-たり": "doing things like", "-いる": "ongoing", "-たい": "want to", "-すぎる": "too much", "-過ぎる": "too much",
-      "-そう": "looks like", "-しまう": "completely", "-ちゃう": "completely", "-ちまう": "completely", "-く": "adverb", "-さ": "noun", "-おく": "in advance", "-がる": "seems to feel" },
-    es: { "-ます": "cortés", "-た": "pasado", "-て": "forma te", negative: "negativo", "-ん": "negativo", "-ぬ": "negativo", "-ず": "sin hacer", passive: "pasiva",
-      causative: "hacer que", "short causative": "hacer que", potential: "poder", "potential or passive": "poder o pasiva", imperative: "orden", "-なさい": "orden",
-      volitional: "vamos a", "-ば": "si", "-たら": "si, cuando", "-ゃ": "si", "-たり": "cosas como", "-いる": "en curso", "-たい": "querer", "-すぎる": "demasiado", "-過ぎる": "demasiado",
-      "-そう": "parece", "-しまう": "por completo", "-ちゃう": "por completo", "-ちまう": "por completo", "-く": "adverbio", "-さ": "sustantivo", "-おく": "de antemano", "-がる": "parece sentir" },
+    en: { "-ます": "polite", negative: "negative", "-ん": "negative", "-ず": "negative", "-た": "past", "-て": "te-form", imperative: "command", "-なさい": "command", "-ば": "if" },
+    es: { "-ます": "cortés", negative: "negativo", "-ん": "negativo", "-ず": "negativo", "-た": "pasado", "-て": "forma te", imperative: "orden", "-なさい": "orden", "-ば": "si" },
   };
+  const FORMS = { passive: "れる・られる", potential: "potential", "potential or passive": "られる", causative: "せる・させる", "short causative": "す・さす", volitional: "う・よう",
+    "-たら": "たら", "-たり": "たり", "-いる": "ている", "-たい": "たい", "-すぎる": "すぎる", "-過ぎる": "過ぎる", "-そう": "そう", "-しまう": "てしまう", "-ちゃう": "ちゃう",
+    "-ちまう": "ちまう", "-く": "く", "-さ": "さ", "-おく": "ておく", "-がる": "がる" };
+  const ORDER = ["-ます", "negative", "-ん", "-ず", "-た"];
+  const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
   const t = (k) => (T[document.documentElement.lang] || T.en)[k];
 
   function el(tag, cls, text) {
@@ -30,46 +30,59 @@
     return e;
   }
 
-  // Saved history and imported backups are untrusted, so check the shape.
-  const readingsOf = (word) => (Array.isArray(word?.dict?.readings) ? word.dict.readings.filter((r) => typeof r === "string" && r) : []);
-
+  // Politeness, negation and tense come first. If a step has no name here, the line has no grammar.
   function grammarLine(rules) {
     const names = GRAMMAR[document.documentElement.lang] || GRAMMAR.en;
-    return (Array.isArray(rules) ? rules : []).filter((rule, i) => Object.hasOwn(names, rule) && (rule !== "-て" || i === rules.length - 1))
-      .map((rule) => names[rule]).slice(0, 3).join(names === GRAMMAR.en ? " " : ", ");
+    // て in the middle only joins the next part.
+    const steps = rules.filter((rule, i) => rule !== "-て" || i === rules.length - 1);
+    const known = (rule) => typeof rule === "string" && (Object.hasOwn(names, rule) || Object.hasOwn(FORMS, rule));
+    if (!steps.every(known) || steps.filter((rule) => names[rule] === names.negative).length > 1) return "";
+    const first = ORDER.filter((rule) => steps.includes(rule));
+    const rest = steps.filter((rule) => !first.includes(rule));
+    return [first.map((rule) => names[rule]).join(names === GRAMMAR.en ? " " : ", "),
+      ...rest.map((rule) => names[rule] || FORMS[rule])].filter(Boolean).join(", ");
   }
 
-  const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-  function shown(reading, numbered, aids) {
-    if (KANA.test(reading)) return aids?.ja === "romaji" ? root.LingoAnki.readingKey(reading) : reading;
-    return aids?.zh === "zhuyin" && C.markedToNumbered(reading) ? C.toZhuyin(numbered || C.markedToNumbered(reading)) : reading;
+  // Both sides of a dispute, in the same script.
+  function sides(view, aids) {
+    const given = view[view.field];
+    const latin = /[a-z]/i.test(given);
+    const write = (reading) => {
+      if (KANA.test(reading)) return latin || aids?.ja === "romaji" ? root.LingoAnki.readingKey(reading) : reading;
+      if (aids?.zh !== "zhuyin" || KANA.test(view.w) || !C.markedToNumbered(reading)) return reading;
+      return C.toZhuyin(view.field === "n" ? reading : C.markedToNumbered(reading));
+    };
+    const pair = [write(given), view.readings.map(write).join(" / ")];
+    return pair[0] === pair[1] ? [given, view.readings.join(" / ")] : pair;
   }
 
   function mark(button, word) {
-    const readings = readingsOf(word);
-    if (!readings.length) return;
+    const view = root.LingoAnki.wordView(word);
+    if (!view.readings.length) return;
     button.classList.add("differs");
-    button.setAttribute("aria-description", `${t("dictionary")}: ${readings.join(" / ")}`);
+    button.setAttribute("aria-description", `${t("dictionary")}: ${view.readings.join(" / ")}`);
   }
 
-  // Under the word: its dictionary form if the line has another one, and
-  // both readings if they disagree. "answer" is the reply of the word lookup.
+  // Under the word: its dictionary form if the line has another one, and both readings if they disagree.
   function show(head, word, aids, answer) {
     for (const old of head.parentElement.querySelectorAll(".wp-dict")) old.remove();
-    const own = word.dict || !answer ? word : answer;
+    const view = root.LingoAnki.wordView(word, answer);
     const lines = [];
-    const form = own.dict?.form;
-    if (typeof form === "string" && form) {
-      const grammar = grammarLine(own.dict.grammar);
-      lines.push(`${word.w} → ${form}${grammar && " · " + grammar}`);
+    if (view.form) {
+      const grammar = grammarLine(view.grammar);
+      lines.push(`${view.w} → ${view.form}${grammar && " · " + grammar}`);
     }
-    const readings = readingsOf(own);
-    if (readings.length) {
-      const reading = (aids?.ja !== "romaji" && own.k) || own.r || own.reading || own.k || "";
-      lines.push(`${t("ai")}: ${shown(reading, own.n || own.readingNumbered, aids)} · ` +
-        `${t("dictionary")}: ${readings.map((r) => shown(r, "", aids)).join(" / ")}`);
+    if (view.readings.length) {
+      const [given, listed] = sides(view, aids);
+      lines.push(`${t("ai")}: ${given} · ${t("dictionary")}: ${listed}`);
     }
     head.after(...lines.map((line) => el("div", "wp-dict", line)));
+  }
+
+  // The reading in the word card, the same on both screens.
+  function reading(word, aids, answer) {
+    const view = root.LingoAnki.wordView(word, answer);
+    return (view.n && root.Lingo.readingFor(view, aids)) || view.r || view.k;
   }
 
   const savedReading = (card) => root.LingoAnki.fullReading(card, t("dictionary").toLowerCase()) + (card.dictForm ? ` → ${card.dictForm}` : "");
@@ -115,5 +128,5 @@
     box.addEventListener("toggle", () => { if (box.open) renderSources(box); });
   }
 
-  root.LingoDictionary = { mark, show, savedReading };
+  root.LingoDictionary = { mark, show, reading, savedReading, grammarLine };
 })(window);

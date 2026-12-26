@@ -490,7 +490,7 @@
     document.querySelectorAll(".w.sel").forEach((b) => b.classList.remove("sel"));
     if (btn) btn.classList.add("sel");
     const wl = entryLang(e);
-    selected = LingoAnki.gameCard(w, r, e);
+    const first = selected = LingoAnki.gameCard(w, r, e);
     updateSaveBtn();
     const panel = $("pword");
     panel.hidden = false;
@@ -504,7 +504,7 @@
     close.addEventListener("click", closeWord);
     const save = el("button", "btn save");
     save.addEventListener("click", toggleSelected);
-    const meta = el("span", "wp-meta", selected.reading || w.k || "");
+    const meta = el("span", "wp-meta", LingoDictionary.reading(w, aids()));
     const meaning = el("span", "wp-meaning", selected.meaning || "");
     head.append(el("b", "wp-word", w.w), meta, meaning, save, listen, close);
     const body = el("div", "wp-body", t("lookingUp"));
@@ -525,8 +525,9 @@
       selected = LingoAnki.gameCard(w, r, e, d);
       updateSaveBtn();
       LingoDictionary.show(head, w, aids(), d);
-      const reading = d.readingNumbered ? Lingo.readingFor({ w: d.word, r: d.reading, n: d.readingNumbered }, aids()) : selected.reading;
-      meta.textContent = reading || selected.reading || w.k || "";
+      // The main tab has the saved cards, and decides. No message if it is away: nothing was asked.
+      if (!first.reading || first.localReading) postJSON("/api/command", { code, action: "correctWord", data: selected }).catch(() => {});
+      meta.textContent = LingoDictionary.reading(w, aids(), d);
       meaning.textContent = selected.meaning || "";
       // Keep Save and the short contextual gloss visible even for paragraph-length answers.
       if (meaning.scrollHeight > meaning.clientHeight && w.g && w.g !== selected.meaning) {

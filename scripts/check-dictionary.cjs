@@ -11,7 +11,8 @@ const { tempDir, ...fixtures } = require("../test/dictionary-fixtures");
 const shots = process.argv[2];
 const errors = [];
 const SCALE = 2;
-const layouts = [[1920, 1240], [1240, 1920]]; // game width, panel width
+// Game width, panel width. PANEL=1240 or PANEL=1920 checks only one, so that two processes can share the work.
+const layouts = [[1920, 1240], [1240, 1920]].filter(([, panel]) => !process.env.PANEL || panel === Number(process.env.PANEL));
 
 const line = (lang, original, translation, words, vocab) => ({ detectedLanguage: lang,
   regions: [{ kind: "dialogue", original, translation, words, vocab }] });
@@ -23,15 +24,25 @@ const samples = {
     [{ term: "箱子", reading: "xiāng zǐ", meaning: "box" }]),
   jaAgrees: line("Japanese", "山は高い。", "The mountain is high.",
     [{ w: "山", r: "yama", k: "やま", g: "mountain" }, { w: "は", r: "wa", g: "topic" }, { w: "高い", r: "takai", k: "たかい", g: "high" }], [{ term: "山", reading: "yama", meaning: "mountain" }]),
-  jaDiffers: line("Japanese", "村へ行きました。", "I went to the village.",
-    [{ w: "村", r: "mori", k: "もり", g: "village" }, { w: "へ", r: "e", g: "to" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }], []),
+  zhNumbers: line("Chinese (Simplified)", "天气不好。", "The weather is bad.",
+    [{ w: "天气", r: "tiān qì", n: "tian1 qi1", g: "weather" }, { w: "不好", r: "bù hǎo", n: "bu4 hao3", g: "bad" }], []),
+  // Two lines, because the server keeps the answer of a lookup.
+  zhLocal0: line("Chinese (Simplified)", "仇很好。", "Qiu is well."),
+  zhLocal1: line("Chinese (Simplified)", "仇不好。", "Qiu is not well."),
+  jaName: line("Japanese", "みずは、行きました。", "Mizuha went.",
+    [{ w: "みずは", r: "mizuha", g: "Mizuha" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }], [{ term: "みずは", reading: "mizuha", meaning: "Mizuha" }]),
+  jaDiffers: line("Japanese", "友達と行きました。", "I went with a friend.",
+    [{ w: "友達", r: "yuutachi", k: "ゆうたち", g: "friend" }, { w: "と", r: "to", g: "with" }, { w: "行きました", r: "ikimashita", k: "いきました", g: "went" }], []),
 };
 
 let sample = "";
-const model = fakeFetch(({ body }) => {
+let waiting = Promise.resolve();
+const model = fakeFetch(async ({ body }) => {
   const text = body.contents[0].parts[0].text;
   const word = /word or expression "([^"]+)"/.exec(text)?.[1];
-  const known = word && samples[sample].regions[0].words.find((w) => w.w === word);
+  if (word) await waiting;
+  // The lookup can give another reading than the line. Both screens must still show the same.
+  const known = word && ((samples[sample].regions[0].words || []).find((w) => w.w === word) || { r: "Qiú", n: "qiu2", g: "a surname" });
   const value = word ? { word, reading: known.r, readingNumbered: known.n || "", meaning: known.g, partOfSpeech: "word",
     examples: [{ text: "Example. ".repeat(12), translation: "Example. ".repeat(12) }] } : samples[sample];
   return { json: { candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] } };
@@ -147,14 +158,53 @@ async function check(browser, withIndex, without, layout) {
   assert.match(await a.main.textContent("#wordpanel .wp-dict"), /AI: ㄒㄧㄤ ㄗˇ · Dictionary: ㄒㄧㄤ ˙ㄗ/);
   await a.main.evaluate(() => { setPref("zh", "pinyin"); });
 
+  // Only the tone numbers are wrong: the card shows the numbers, not the same pinyin twice.
+  await a.translate("zhNumbers");
+  for (const [p, out, card] of screens(a)) {
+    await p.locator(out + " .w.differs").tap();
+    await p.waitForSelector(card + " .wp-ex");
+    assert.equal(await p.textContent(card + " .wp-dict"), "AI: tian1 qi1 · Dictionary: tian1 qi4", out);
+  }
+
+  // No pinyin for a word that can be a name. The card is saved first, and the lookup then completes it.
+  let answer;
+  for (const [i, [p, out, card]] of screens(a).entries()) {
+    waiting = new Promise((resolve) => { answer = resolve; });
+    if (i) await a.main.evaluate(() => { vocab.splice(vocab.findIndex((v) => v.term === "仇"), 1); vocabVer++; persist(); });
+    await a.translate("zhLocal" + i);
+    assert.equal(await p.locator(out + " .w", { hasText: "仇" }).locator(".rd").count(), 0, "no guess for 仇, " + out);
+    await p.locator(out + " .w", { hasText: "仇" }).tap();
+    await p.locator(card + " .save").tap();
+    await a.main.waitForFunction(() => vocab.some((v) => v.term === "仇"));
+    assert.equal(await a.main.evaluate(() => vocab.find((v) => v.term === "仇").reading), "");
+    answer();
+    await p.waitForSelector(card + " .wp-ex");
+    await a.main.waitForFunction(() => vocab.find((v) => v.term === "仇").reading === "Qiú");
+    assert.equal(await a.main.evaluate(() => vocab.filter((v) => v.term === "仇").length), 1);
+    assert.match(await p.textContent(card + " .wp-meta"), /Qiú/);
+    await p.waitForFunction((save) => /Saved/.test(document.querySelector(save).textContent), card + " .save");
+  }
+
+  // A name stays as the model gave it, on the word, on the chip and in the card.
+  await a.translate("jaName");
+  for (const [p, out, card] of screens(a)) {
+    assert.equal(await p.locator(out + " .differs").count(), 0);
+    await p.locator(out + " .w", { hasText: "みずは" }).tap();
+    await p.waitForSelector(card + " .wp-ex");
+    await settle(p);
+    assert.equal(await p.locator(card + " .wp-dict").count(), 0, "no dictionary line for a name, " + out);
+    assert.match(await p.textContent(card + " .wp-meta"), /mizuha/);
+    if (out === "#pout") await shot(p, `${tag}-name`);
+  }
+
   // Japanese: the dictionary form is only in the card, never a mark on the word.
   await a.translate("jaDiffers");
   for (const [p, out, card] of screens(a)) {
     const where = out + " " + tag;
-    assert.deepEqual(await p.locator(out + " .w.differs .wt").allTextContents(), ["村"], where);
-    await p.locator(out + " .w", { hasText: "村" }).tap();
+    assert.deepEqual(await p.locator(out + " .w.differs .wt").allTextContents(), ["友達"], where);
+    await p.locator(out + " .w", { hasText: "友達" }).tap();
     await p.waitForSelector(card + " .wp-ex");
-    assert.deepEqual(await p.locator(card + " .wp-dict").allTextContents(), ["AI: もり · Dictionary: むら"]);
+    assert.deepEqual(await p.locator(card + " .wp-dict").allTextContents(), ["AI: ゆうたち · Dictionary: ともだち"]);
     await p.locator(out + " .w", { hasText: "行きました" }).tap();
     await p.waitForSelector(card + " .wp-ex");
     await settle(p);
@@ -165,12 +215,12 @@ async function check(browser, withIndex, without, layout) {
     await shot(p, `${tag}-${out.slice(1)}-japanese`);
   }
   await a.panel.locator("#pword .save").tap();
-  await a.main.waitForFunction(() => vocab.length === 2);
+  await a.main.waitForFunction(() => vocab.some((v) => v.term === "行きました"));
   assert.deepEqual(await a.main.evaluate(() => [vocab[0].term, vocab[0].dictForm]), ["行きました", "行く"]);
   assert.match(await a.main.textContent("#vocablist"), /行きました ikimashita → 行く/);
   await a.main.evaluate(() => { setPref("ja", "romaji"); });
   await a.main.locator("#out .w.differs").click();
-  assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "AI: mori · Dictionary: mura");
+  assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "AI: yūtachi · Dictionary: tomodachi");
   await a.main.evaluate(() => { setPref("ja", "furigana"); setPref("ui", "es"); });
   await a.main.locator("#out .w", { hasText: "行きました" }).click();
   assert.equal(await a.main.textContent("#wordpanel .wp-dict"), "行きました → 行く · cortés, pasado");

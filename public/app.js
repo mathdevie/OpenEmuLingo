@@ -943,6 +943,14 @@ function toggleVocab(item) {
     } else b.textContent = i < 0 ? t("saved") : t("saveVocab");
   }
 }
+function correctSaved(item) {
+  const next = LingoAnki.correctCard(vocab, item);
+  if (!next) return;
+  vocab.splice(0, vocab.length, ...next);
+  vocabVer++;
+  persist();
+  renderVocab();
+}
 function renderVocab() {
   $("vocabn").textContent = vocab.length;
   const list = $("vocablist");
@@ -1086,10 +1094,10 @@ async function openWord(token, r, e, btn) {
     if (id !== wordReq) return; // el usuario ya tocó otra palabra
     body.replaceChildren();
     item = LingoAnki.gameCard(token, r, e, d, entries);
+    correctSaved(item);
     refresh();
-    // This page shows the token's own reading, so take only the form from the lookup.
-    LingoDictionary.show(head, token, aids(), token.r && d.dict ? { ...d, dict: { ...d.dict, readings: undefined } } : d);
-    const meta = [item.reading, d.partOfSpeech].filter(Boolean).join(" · ");
+    LingoDictionary.show(head, token, aids(), d);
+    const meta = [LingoDictionary.reading(token, aids(), d), d.partOfSpeech].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
     if (d.meaning) body.append(el("div", "wp-meaning", d.meaning));
     if (d.otherMeanings) body.append(el("div", "wp-other", t("also") + d.otherMeanings));
@@ -1703,6 +1711,8 @@ function onCommand(cmd) {
     const match = entries.find((x) => x.at === d.entryAt);
     toggleVocab({ ...d, screenshot: match?.thumb || "", audioText: d.example || d.term, audioVoice: match?.audioVoice || "" });
     renderEntry();
+  } else if (cmd.action === "correctWord" && d.term) {
+    correctSaved(d);
   } else if (cmd.action === "removeWord" && d.term && isSaved(d)) {
     toggleVocab(d);
     renderEntry();
