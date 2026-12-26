@@ -158,7 +158,7 @@
     "しぇ": "she", "ちぇ": "che", "じぇ": "je",
     "つぁ": "tsa", "つぃ": "tsi", "つぇ": "tse", "つぉ": "tso",
   };
-  const longVowels = { aa: "ā", ii: "ī", uu: "ū", ee: "ē", oo: "ō", ou: "ō" };
+  const longVowels = { aa: "ā", uu: "ū", ee: "ē", oo: "ō", ou: "ō" };
   function readingKey(value) {
     const chars = [...String(value || "").normalize("NFKC").toLowerCase()
       .replace(/[\s'’ʼ·-]/gu, "").replace(/[ァ-ヶ]/gu, (ch) => String.fromCharCode(ch.charCodeAt(0) - 96))];
@@ -181,14 +181,41 @@
       }
       result += sound;
     }
-    // Hepburn commonly shortens long vowels in kana (きょう → kyō).
+    // Hepburn commonly shortens long vowels in kana (きょう → kyō) but writes ii in full (おおきい → ōkii),
+    // and some writers use m before b, m and p (しんぶん → shimbun).
     // Keep accented pinyin intact, including every tone mark.
-    return /^[a-z]+$/.test(result) ? result.replace(/aa|ii|uu|ee|oo|ou/g, (v) => longVowels[v]) : result;
+    if (/^[a-z]+$/.test(result)) result = result.replace(/aa|uu|ee|oo|ou/g, (v) => longVowels[v]);
+    return result.replace(/ī/g, "ii").replace(/m(?=[bmp])/g, "n");
   }
 
   function cardKey(card) {
     const term = String(card.term || card.w || "").normalize("NFC").trim().toLowerCase();
-    return JSON.stringify([term, readingKey(card.reading || card.r || card.k)]);
+    let reading = readingKey(card.reading || card.r || card.k);
+    // こんにちは: kana spells the sound "wa" with は.
+    if (/.[はへを]$/u.test(term)) reading = reading.replace(/ha$|he$|wo$/, (v) => ({ ha: "wa", he: "e", wo: "o" })[v]);
+    return JSON.stringify([term, reading]);
+  }
+
+  // Changes from one word list to the next, or null when the full list is safer.
+  function vocabDelta(before, after) {
+    const index = (list) => new Map(list.map((c) => [cardKey(c), JSON.stringify(c)]));
+    const a = index(before), b = index(after);
+    if (a.size !== before.length || b.size !== after.length) return null; // two cards with one key
+    const set = after.filter((c) => a.get(cardKey(c)) !== JSON.stringify(c));
+    if (set.length > 20) return null;
+    const delta = { set, del: [...a.keys()].filter((key) => !b.has(key)) };
+    // A word that returns to its old place (undo) needs the full list to keep the order.
+    return applyVocabDelta(before, delta).every((c, i) => cardKey(c) === cardKey(after[i])) ? delta : null;
+  }
+
+  function applyVocabDelta(list, { set = [], del = [] }) {
+    const gone = new Set(del), changed = new Map((Array.isArray(set) ? set : []).map((c) => [cardKey(c), c]));
+    const out = list.filter((c) => !gone.has(cardKey(c))).map((c) => {
+      const next = changed.get(cardKey(c));
+      if (next) changed.delete(cardKey(c));
+      return next || c;
+    });
+    return [...changed.values(), ...out];
   }
 
   // The lookup explains the word. Only the captured region supplies the example and its media.
@@ -348,7 +375,7 @@
   function formatPlainTsv(cards) {
     const f = (s) => String(s || "").replace(/[\t\r\n]+/g, " ").trim();
     return (Array.isArray(cards) ? cards : []).map((v) => {
-      let front = f((v.term || "") + (v.reading ? " (" + v.reading + ")" : ""));
+      let front = f((v.term || "") + (v.reading && v.reading !== v.term ? " (" + v.reading + ")" : ""));
       if (front.startsWith("#")) front = '"' + front.replace(/"/g, '""') + '"';
       const back = f((v.meaning || "") + (v.partOfSpeech ? " [" + v.partOfSpeech + "]" : "") + (v.example ? " — " + v.example + (v.exampleReading ? " (" + v.exampleReading + ")" : "") + (v.exampleTr ? " = " + v.exampleTr : "") : ""));
       return [front, back].join("\t");
@@ -436,7 +463,7 @@
   function buildAnkiConnectNote(raw, { deck = DEFAULT_DECK, model = DEFAULT_MODEL, image = "", audio = "" } = {}) {
     const v = normalizeCard(raw);
     const frontParts = [`<b>${escapeHtml(v.term)}</b>`];
-    if (v.reading) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
+    if (v.reading && v.reading !== v.term) frontParts.push(`<div class="reading">${escapeHtml(v.reading)}</div>`);
     if (v.example) frontParts.push(`<div class="sentence">${escapeHtml(v.example)}</div>`);
     if (v.exampleReading) frontParts.push(`<div class="reading">${escapeHtml(v.exampleReading)}</div>`);
     if (image) frontParts.push(`<div><img src="${escapeHtml(image)}"></div>`);
@@ -544,7 +571,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, cardKey, gameCard, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, cardKey, vocabDelta, applyVocabDelta, gameCard, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

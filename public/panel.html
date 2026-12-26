@@ -37,7 +37,7 @@
   <h1 data-t="pairTitle"></h1>
   <p data-t="pairIntro"></p>
   <form id="pairform" class="pairform" autocomplete="off">
-    <input id="pairinput" name="pairCode" maxlength="6" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM" aria-label="Pairing code">
+    <input id="pairinput" name="pairCode" maxlength="8" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="K7QM2P" aria-label="Pairing code">
     <button class="btn primary" type="submit" data-t="connect"></button>
   </form>
   <p id="pairerr" class="pairerr" hidden></p>
@@ -45,6 +45,7 @@
 
 <main id="app" class="pmain" hidden>
   <div id="pstatus" class="pstatus" role="status"></div>
+  <button id="pundo" class="btn sm" data-t="undo" hidden></button>
   <div id="pretry" class="retry" hidden>
     <button id="ptryagain" class="btn sm" data-t="tryAgain"></button>
     <button id="ptrystrong" class="btn sm" data-t="tryStrong"></button>

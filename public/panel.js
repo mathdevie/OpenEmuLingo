@@ -27,6 +27,7 @@
       voiceOn: "Voice plays on", thisScreen: "This screen", mainScreen: "Main screen", textSize: "Text size", pairCode: "Code", changeCode: "Change code",
       close: "Close", on: "On", off: "Off", connected: "Connected · {code}", mainOffline: "Main screen offline · {code}", connecting: "Connecting…",
       lookingUp: "Looking it up…", also: "Also: ", examples: "Examples", remove: "Remove", noMain: "The main screen is not connected.", sent: "Sent to the main screen",
+      undo: "Undo", tooMany: "Too many wrong codes. Wait one minute.",
       listen: "Listen", tapWord: "Tap a word for its meaning",
       lanHttpsHint: "Plain HTTP on LAN: enable HTTPS (Tailscale Serve or mkcert) or Chrome's #unsafely-treat-insecure-origin-as-secure flag for full Gamepad API, Wake Lock, and PWA install on AYN Thor. Storage (localStorage/IndexedDB) is per-origin when switching http:// to https://.",
     },
@@ -51,6 +52,7 @@
       voiceOn: "La voz suena en", thisScreen: "Esta pantalla", mainScreen: "Pantalla principal", textSize: "Tamaño de texto", pairCode: "Código", changeCode: "Cambiar código",
       close: "Cerrar", on: "Sí", off: "No", connected: "Conectado · {code}", mainOffline: "Pantalla principal desconectada · {code}", connecting: "Conectando…",
       lookingUp: "Buscando información…", also: "También: ", examples: "Ejemplos", remove: "Quitar", noMain: "La pantalla principal no está conectada.", sent: "Enviado a la pantalla principal",
+      undo: "Deshacer", tooMany: "Demasiados códigos incorrectos. Espera un minuto.",
       listen: "Escuchar", tapWord: "Toca una palabra para ver su significado",
       lanHttpsHint: "HTTP sin cifrar en LAN: activa HTTPS (Tailscale Serve o mkcert) o la opción #unsafely-treat-insecure-origin-as-secure de Chrome para Gamepad API, Wake Lock e instalación PWA completos en AYN Thor. El almacenamiento (localStorage/IndexedDB) es por origen al pasar de http:// a https://.",
     },
@@ -123,6 +125,7 @@
       const r = await fetch(API + "/api/session/" + encodeURIComponent(c));
       if (seq !== joinSeq) return;
       if (r.status === 404) return showPair(t("badCode"));
+      if (r.status === 429) return showPair(t("tooMany"));
       if (!r.ok) throw new Error();
       snap = await r.json().catch(() => null);
     } catch {
@@ -131,7 +134,7 @@
       joinTimer = setTimeout(() => { joinTimer = 0; if (seq === joinSeq && code === c) join(c); }, 4000);
       return;
     }
-    localStorage.setItem("gbat-panel-code", c);
+    try { localStorage.setItem("gbat-panel-code", c); } catch {}
     const u = new URL(location.href);
     u.searchParams.set("code", c);
     history.replaceState(null, "", u);
@@ -158,7 +161,8 @@
       try {
         const evId = String(ev.lastEventId || "");
         if (evId && evId === lastEventId && state) return; // skip redundant immediate re-render after join()
-        onState(JSON.parse(ev.data), evId);
+        const next = withVocab(JSON.parse(ev.data));
+        if (next) onState(next, evId); else resync(); // a change to a word list this panel does not have
       } catch (e) { console.error(e); }
     });
     src.addEventListener("presence", (ev) => {
@@ -259,12 +263,18 @@
   };
   const isSaved = (item) => (state?.vocab || []).some((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
 
+  // The main screen sends only the words that changed.
+  function withVocab(s) {
+    if (s.vocab !== undefined) return s;
+    const { vocabDelta, ...rest } = s;
+    if (!vocabDelta && s.vocabVer === undefined) return { ...rest, vocab: state?.vocab };
+    if (!Array.isArray(state?.vocab) || state.vocabVer !== (vocabDelta ? vocabDelta.base : s.vocabVer)) return null;
+    return { ...rest, vocab: vocabDelta ? LingoAnki.applyVocabDelta(state.vocab, vocabDelta) : state.vocab };
+  }
+
   let lastCount = 0;
   function onState(s, evId = "") {
     if (evId) lastEventId = String(evId);
-    if (s.vocab === undefined && state && Array.isArray(state.vocab)) {
-      s = { ...s, vocab: state.vocab };
-    }
     const prevLen = entriesOf().length;
     const prevAt = prevLen ? entriesOf()[prevLen - 1].at : 0;
     state = s;
@@ -279,6 +289,7 @@
     const st = s.status || {};
     setStatus(st.done ? "" : st.msg, st.err);
     $("ptranslate").disabled = !!s.busy;
+    $("pundo").hidden = !st.undo;
     $("pretry").hidden = !s.retryId;
     $("ptryagain").disabled = !!(s.busy || s.waiting);
     $("ptrystrong").hidden = !!s.retryCheck;
@@ -292,7 +303,7 @@
     const button = Lingo.wordButton(w, { aids: aids(), gloss: pp.gloss, layout: "stack",
       onClick: (_, b) => openWord(w, r, e, b) });
     // Preserve the selected reading across state updates, even for homographs.
-    if (selected?.example === r.original && LingoAnki.cardKey(w) === LingoAnki.cardKey(selected)) {
+    if (selected?.example === r.original && LingoAnki.cardKey({ term: w.w, reading: Lingo.cardReading(w, aids()) }) === LingoAnki.cardKey(selected)) {
       button.classList.add("sel");
     }
     return button;
@@ -327,7 +338,7 @@
         const b = el("button", "chip" + (on ? " on" : ""), (on ? "✓ " : "+ ") + v.term);
         b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
         b.addEventListener("click", () => {
-          const item = LingoAnki.gameCard(v, r, e);
+          const item = Lingo.gameCard(v, r, e, {}, { aids: aids() });
           command(isSaved(v) ? "removeWord" : "saveWord", item);
         });
         chips.append(b);
@@ -407,7 +418,7 @@
       }
       const main = el("div", "vmain");
       main.append(el("b", null, v.term));
-      if (v.reading) main.append(el("span", "rd", " " + v.reading));
+      if (v.reading && v.reading !== v.term) main.append(el("span", "rd", " " + v.reading));
       main.append(el("div", "vm", v.meaning || ""));
       if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
       if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -466,7 +477,11 @@
 
   // ---- word detail
   let wordReq = 0;
-  const wordCache = new Map();
+  // The reading of the tapped word, in the chosen script. The lookup only fills a gap.
+  function shownReading(w, d) {
+    const own = w.n || !d?.readingNumbered ? w : { w: d.word, r: d.reading, n: d.readingNumbered };
+    return (own.n && Lingo.readingFor(own, aids())) || (selected.reading !== w.w ? selected.reading : "");
+  }
   function closeWord() {
     wordReq++;
     selected = null;
@@ -488,7 +503,7 @@
     document.querySelectorAll(".w.sel").forEach((b) => b.classList.remove("sel"));
     if (btn) btn.classList.add("sel");
     const wl = entryLang(e);
-    selected = LingoAnki.gameCard(w, r, e);
+    selected = Lingo.gameCard(w, r, e, {}, { aids: aids() });
     updateSaveBtn();
     const panel = $("pword");
     panel.hidden = false;
@@ -502,7 +517,7 @@
     close.addEventListener("click", closeWord);
     const save = el("button", "btn save");
     save.addEventListener("click", toggleSelected);
-    const meta = el("span", "wp-meta", selected.reading || w.k || "");
+    const meta = el("span", "wp-meta", shownReading(w));
     const meaning = el("span", "wp-meaning", selected.meaning || "");
     head.append(el("b", "wp-word", w.w), meta, meaning, save, listen, close);
     const body = el("div", "wp-body", t("lookingUp"));
@@ -511,18 +526,12 @@
     panel.scrollTop = 0;
     btn?.scrollIntoView({ block: "nearest" });
     try {
-      const key = [w.w, r.original, wl, e.dst].join("|");
-      let d = wordCache.get(key);
-      if (!d) {
-        d = await postJSON("/api/word", { word: w.w, sentence: r.original, translation: r.translation, sourceLanguage: wl || "auto", targetLanguage: e.dst });
-        wordCache.set(key, d);
-      }
+      const d = await Lingo.lookupWord(w, r, wl, e.dst);
       if (id !== wordReq) return;
       body.replaceChildren();
-      selected = LingoAnki.gameCard(w, r, e, d);
+      selected = Lingo.gameCard(w, r, e, d, { aids: aids() });
       updateSaveBtn();
-      const reading = d.readingNumbered ? Lingo.readingFor({ w: d.word, r: d.reading, n: d.readingNumbered }, aids()) : selected.reading;
-      meta.textContent = reading || selected.reading || w.k || "";
+      meta.textContent = shownReading(w, d);
       meaning.textContent = selected.meaning || "";
       // Keep Save and the short contextual gloss visible even for paragraph-length answers.
       if (meaning.scrollHeight > meaning.clientHeight && w.g && w.g !== selected.meaning) {
@@ -575,6 +584,7 @@
     if (selected) command(isSaved(selected) ? "removeWord" : "saveWord", selected);
   }
   $("psave").addEventListener("click", toggleSelected);
+  $("pundo").addEventListener("click", () => command("undo"));
   $("ptryagain").addEventListener("click", () => command("retry", { retryId: state.retryId }));
   $("ptrystrong").addEventListener("click", () => command("check", { retryId: state.retryId }));
   $("settingsbtn").addEventListener("click", () => { $("psettings").hidden = false; });

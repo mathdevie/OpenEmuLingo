@@ -25,6 +25,11 @@
     return Object.hasOwn(LANG_ALIASES, key) ? LANG_ALIASES[key] : s;
   }
 
+  // Icons that aren't text (▼ "continue", ♥, ♪, arrows, ★): the voice would read them aloud.
+  // Units and signs such as ℃, ° or ™ are text.
+  const SYMBOLS = /(?![©®°™℃℉№℡\u3200-\u33FF])[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
+  const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
+
   // Standalone particles are much more common than their lexical homophones.
   // Don't require a particular translation of a grammatical gloss.
   const lexicalGloss = {
@@ -50,7 +55,8 @@
     const stem = text.slice(0, -1);
     const pronoun = /^(ぼく|僕|わたし|私|あなた|かれ|彼|これ|それ|あれ|ここ|そこ|どこ|きみ|君|おれ|俺)$/.test(stem);
     const topic = ending === "は" && /^(に|で|と|へ|から|まで|の)$/.test(stem);
-    const destination = ending === "へ" && /^(そら|空|むら|村)$/.test(stem);
+    // Hardly any word ends in へ, so after a longer stem it is "to" (まちへ, いえへ).
+    const destination = ending === "へ" && ([...stem].length > 1 || /\p{Script=Han}/u.test(stem)) && !/^へ|^(?:いにし|とこし)$/u.test(stem);
     if (!marked && !pronoun && !topic && !destination) return word.r;
     const literal = { "は": /ha$/i, "へ": /he$/i, "を": /wo$/i }[ending];
     return (word.r || "").replace(literal, sound);
@@ -210,12 +216,23 @@
 
   const toZhuyin = (numbered) => numberedSyllables(numbered).map(zhuyinSyllable).join(" ");
 
+  // Tone changes in speech (bú yào, yí ge) are written with the dictionary tone (bù yào, yī ge),
+  // so a word has the same pinyin and colour in every sentence. Neutral tones stay.
+  function dictionaryTones(word, syllables) {
+    const han = hanChars(word);
+    const erhua = /[儿兒]$/.test(word) && han.length === syllables.length + 1;
+    if (han.length !== syllables.length && !erhua) return syllables;
+    return syllables.map((s, i) => han[i] === "不" ? s.replace(/^bu2$/, "bu4") : han[i] === "一" ? s.replace(/^yi[24]$/, "yi1") : s);
+  }
+
   // Completes a word {w, r (pinyin with marks), n (numbered)} so both forms exist and agree.
+  // The marked pinyin is what the learner sees, so its tones win over the numbered ones.
   function completeReading(word) {
     const w = { ...word };
     const r = String(w.r || "").trim();
     let n = String(w.n || "").trim();
     if (n && !numberedSyllables(n).length) n = "";
+    let changed = false;
     // some models put tone numbers into r
     if (!n && /[a-zü]\d/i.test(r)) n = numberedSyllables(r).join(" ");
     if (!n && r) n = markedToNumbered(r);
@@ -235,10 +252,14 @@
           syllables[last] = syllables[last].replace(/([0-5])$/, "r$1");
         }
       }
-      n = syllables.join(" ");
+      const shown = /\d/.test(r) || r === stripToneMarks(r) ? [] : splitMarked(r).map(unmarkSyllable).filter(Boolean);
+      if (shown.length === syllables.length) syllables = shown;
+      const dictionary = dictionaryTones(w.w, syllables);
+      changed = dictionary.some((s, i) => s !== syllables[i]) || r === stripToneMarks(r);
+      n = dictionary.join(" ");
     }
     w.n = n;
-    if (n && (!r || /\d/.test(r))) {
+    if (n && (!r || changed || /\d/.test(r))) {
       w.r = numberedToMarked(n);
     } else if (n && r && !/\s/.test(r) && numberedSyllables(n).length > 1) {
       const parts = splitMarked(r);
@@ -250,7 +271,7 @@
   }
 
   return {
-    normalizeLanguageName, particleReading,
+    normalizeLanguageName, particleReading, stripSymbols,
     isHan, hanChars, looksChinese, isChineseLang, isTraditional, isJapaneseLang, isKoreanLang,
     markSyllable, unmarkSyllable, numberedSyllables, numberedToMarked, markedToNumbered, splitMarked,
     toneOf, tonesOf, zhuyinSyllable, toZhuyin, completeReading,

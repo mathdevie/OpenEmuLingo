@@ -6,15 +6,59 @@
 
   // ---- API base: same origin when served by server.js; localhost:3000 when hosted on GitHub Pages.
   // Override with ?api=http://host:port (saved in localStorage); ?api= (empty) clears it.
-  const API = (() => {
+  // An address on another computer needs a confirmation.
+  const HOME = location.hostname.endsWith(".github.io") ? "http://localhost:3000" : "";
+  const read = (key) => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
+  const write = (key, value) => { try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); return true; } catch { return false; } };
+
+  // Only the parts that name a server. "" for anything that is not http(s).
+  function serverAddress(raw) {
     try {
-      const q = new URLSearchParams(location.search).get("api");
-      if (q !== null) { q ? localStorage.setItem("gbat-api", q) : localStorage.removeItem("gbat-api"); }
-      const saved = localStorage.getItem("gbat-api");
-      if (saved) return saved.replace(/\/+$/, "");
-    } catch {}
-    return location.hostname.endsWith(".github.io") ? "http://localhost:3000" : "";
+      const u = new URL(raw);
+      return /^https?:$/.test(u.protocol) && u.hostname ? (u.origin + u.pathname).replace(/\/+$/, "") : "";
+    } catch { return ""; }
+  }
+  function approved(address) {
+    const u = new URL(address);
+    if (isLocalHost(u.hostname) || u.origin === location.origin || read("gbat-api-ok") === address) return true;
+    let es = false;
+    try { es = JSON.parse(read("gbat-prefs") || "{}").ui === "es"; } catch {}
+    const yes = typeof root.confirm === "function" && root.confirm(es
+      ? "¿Usar el servidor " + u.host + "?\n\nRecibirá las imágenes y los textos de tus juegos. Acepta solo si es tuyo."
+      : "Use the server " + u.host + "?\n\nIt will receive the images and text of your games. Accept only if it is yours.");
+    if (yes) write("gbat-api-ok", address);
+    return yes;
+  }
+  const API = (() => {
+    const q = new URLSearchParams(location.search).get("api");
+    if (q !== null) {
+      const address = serverAddress(q);
+      if (!q) write("gbat-api", "");
+      else if (address && approved(address)) { write("gbat-api", address); return address; }
+      try { // do not ask again on reload
+        const u = new URL(location.href);
+        u.searchParams.delete("api");
+        history.replaceState(null, "", u);
+      } catch {}
+    }
+    const saved = serverAddress(read("gbat-api"));
+    if (saved && approved(saved)) return saved;
+    write("gbat-api", "");
+    return HOME;
   })();
+
+  // ---- "Remember on this device": stored together with the server it was typed for.
+  const KEY_STORE = "gbat-gemini-key";
+  const SERVER = API || location.origin;
+  function rememberedKey() {
+    const server = read(KEY_STORE + "-server");
+    // Keys saved by older releases have no server. They were typed for the normal address.
+    return (server ? server === SERVER : API === HOME) ? read(KEY_STORE) : "";
+  }
+  function rememberKey(key) {
+    // Remove the old key first, so it can never be left beside the new address.
+    return write(KEY_STORE, "") && write(KEY_STORE + "-server", key && SERVER) && write(KEY_STORE, key);
+  }
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -23,8 +67,7 @@
     return e;
   }
 
-  const SYMBOLS = /[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
-  const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
+  const { stripSymbols } = C;
   const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
 
   // ---- Secure-context safe helpers (plain http:// LAN origins have isSecureContext === false)
@@ -215,8 +258,12 @@
   // ---- Reading aids
   // aids = { zh: "pinyin"|"zhuyin"|"off", ja: "furigana"|"romaji"|"off", tones: true|false }
   const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+  // Saved lines can hold pinyin and tone numbers that disagree. The shown pinyin decides (see chinese.js).
+  const pinyin = (w) => (w && w.n && C ? C.completeReading(w) : w);
+
   function readingFor(w, aids = {}) {
     if (!w) return "";
+    w = pinyin(w);
     if (w.n && C) {
       if (aids.zh === "off") return "";
       return aids.zh === "zhuyin" ? C.toZhuyin(w.n) : w.r || C.numberedToMarked(w.n);
@@ -227,6 +274,42 @@
       return w.k || ""; // furigana only when there is kanji
     }
     return w.r || "";
+  }
+
+  // The reading a card keeps: pinyin, or kana while Furigana is selected.
+  function cardReading(w, aids = {}) {
+    if (w.n) return pinyin(w).r;
+    if (aids.ja !== "furigana") return w.r || w.k || "";
+    if (w.k) return w.k;
+    if (!KANA.test(w.w || "") || C.hanChars(w.w).length) return w.r || "";
+    const spoken = { "は": "わ", "へ": "え", "を": "お" }[w.w];
+    return spoken && /^(?:wa|e|o)$/.test(C.particleReading(w) || "") ? spoken : w.w;
+  }
+  function gameCard(w, region, entry, detail = {}, { aids, history } = {}) {
+    const furigana = aids?.ja === "furigana";
+    // A sentence keeps its spelling (は), a single particle shows its sound (わ).
+    const token = (x) => ({ ...x, r: furigana && !x.n && (x.k || KANA.test(x.w || "")) ? x.k || x.w : cardReading(x, aids) });
+    const words = region.words || [];
+    const plain = furigana && !words.some((x) => C.hanChars(x.w).length) && words.some((x) => KANA.test(x.w || ""));
+    // Kanji without furigana in the line: the lookup may know its kana.
+    const kana = furigana && !w.k && C.hanChars(w.w || w.term).length && detail.kana;
+    return root.LingoAnki.gameCard({ ...w, r: kana || cardReading(w, aids) },
+      { ...region, words: plain ? [] : words.map(token) }, entry, detail, history);
+  }
+
+  // One request for each word in its line, also when it is tapped twice.
+  const lookups = new Map();
+  function lookupWord(w, region, language, target) {
+    const body = { word: w.w, reading: pinyin(w).r || w.k || "", meaning: w.g || "", sentence: region.original,
+      translation: region.translation, sourceLanguage: language || "auto", targetLanguage: target };
+    const key = JSON.stringify(body);
+    if (!lookups.has(key)) {
+      const answer = postJSON("/api/word", body);
+      lookups.set(key, answer);
+      answer.catch(() => lookups.delete(key)); // a failed lookup can be tried again
+      if (lookups.size > 300) lookups.delete(lookups.keys().next().value);
+    }
+    return lookups.get(key);
   }
 
   // Word text with one span per Han character colored by tone (t1..t5), when pinyin lines up.
@@ -271,7 +354,8 @@
   }
 
   // A clickable word block. layout "stack" (panel): reading / word / gloss. layout "classic" (main): gloss / word / reading.
-  function wordButton(w, { aids = {}, gloss = true, layout = "classic", onClick } = {}) {
+  function wordButton(word, { aids = {}, gloss = true, layout = "classic", onClick } = {}) {
+    const w = pinyin(word);
     const b = el("button", "w" + (w.n ? " zh" : ""));
     b.type = "button";
     const reading = readingFor(w, aids);
@@ -280,7 +364,7 @@
     const g = gloss ? el("span", "g", w.g || "\u00a0") : null;
     if (layout === "stack") { if (rd) b.append(rd); b.append(face); if (g) b.append(g); }
     else { if (g) b.append(g); b.append(face); if (rd) b.append(rd); }
-    if (onClick) b.addEventListener("click", () => onClick(w, b));
+    if (onClick) b.addEventListener("click", () => onClick(word, b));
     return b;
   }
 
@@ -459,5 +543,5 @@
     return box;
   }
 
-  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, readingFor, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
+  root.Lingo = { API, el, stripSymbols, hasText, uuid, copyText, isLocalHost, isInsecureLan, capabilities, billingUrl, postJSON, VOICE_LANG, voiceLang, browserSay, createSpeaker, savedSentence, rememberedKey, rememberKey, readingFor, cardReading, gameCard, lookupWord, toneText, toneReading, wordButton, appendWords, displayRegions, nextStage, renderDialogue, downloadBlob, fetchTtsAudio, exportAnki, exportAnkiZip, pushAnkiConnect, askBox };
 })(window);

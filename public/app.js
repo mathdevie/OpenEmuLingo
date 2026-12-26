@@ -6,6 +6,7 @@
 //   5) mostrar cada región (speaker / dialogue / choice) en el panel
 
 const $ = (id) => document.getElementById(id);
+const { el, stripSymbols, hasText } = Lingo;
 const canvas = $("screen");
 
 // ---------- Idioma de la interfaz (inglés por defecto) ----------
@@ -92,6 +93,14 @@ const I18N = {
     backupExported: "Exported backup: {v} vocab, {h} history, {s} save(s). API keys excluded.",
     backupImported: "Imported ({mode}): +{va} vocab ({vu} updated), +{h} history, {st} setting(s), {sv} save(s).",
     backupErr: "Backup import failed: {err}",
+    undo: "Undo", cancel: "Cancel", replace: "Replace", copyIt: "Copy it", no: "No", keepMine: "Keep mine", useBackup: "Use backup", exportFirst: "Export first",
+    storageFull: "Browser storage is full. The last change was not kept.",
+    saveFull: "Storage is full. The game save was not kept. Use Download .sav.",
+    askRestart: "Start over? Unsaved progress is lost.", askSav: "Replace the current save with {name}?", badSav: "This is not a .sav file.",
+    askOther: "Another version of this game has a save{time}. Copy it to this version?",
+    askConflict: "{name}: two different saves.\nThis device: {here}\nBackup: {there}", noDate: "no date", stateWord: "save state",
+    askReplace: "Replace everything on this device? {s} saves and {w} words are deleted.", savesKept: "{n} newer save(s) kept.",
+    gameRestarted: "The game restarted with its new save.", lineDeleted: "Line deleted", wordRemoved: "{term} removed", undone: "Restored",
   },
   es: {
     originalFirst: "Original primero", showReading: "Ver lecturas", showMeaning: "Ver significado", pageOnly: "Solo esta página",
@@ -175,6 +184,14 @@ const I18N = {
     backupExported: "Copia exportada: {v} palabras, {h} diálogos, {s} partida(s). Claves API excluidas.",
     backupImported: "Importado ({mode}): +{va} palabras ({vu} act.), +{h} diálogos, {st} ajuste(s), {sv} partida(s).",
     backupErr: "Error al importar la copia: {err}",
+    undo: "Deshacer", cancel: "Cancelar", replace: "Reemplazar", copyIt: "Copiar", no: "No", keepMine: "Conservar la mía", useBackup: "Usar la copia", exportFirst: "Exportar antes",
+    storageFull: "El navegador no tiene espacio. El último cambio no se guardó.",
+    saveFull: "No hay espacio. La partida no se guardó. Usa Bajar .sav.",
+    askRestart: "¿Empezar de cero? Se pierde lo no guardado.", askSav: "¿Reemplazar la partida actual por {name}?", badSav: "No es un archivo .sav.",
+    askOther: "Otra versión de este juego tiene una partida{time}. ¿Copiarla a esta versión?",
+    askConflict: "{name}: dos partidas distintas.\nEste dispositivo: {here}\nCopia: {there}", noDate: "sin fecha", stateWord: "estado guardado",
+    askReplace: "¿Reemplazar todo en este dispositivo? Se borran {s} partidas y {w} palabras.", savesKept: "{n} partida(s) más reciente(s) conservada(s).",
+    gameRestarted: "El juego se reinició con su nueva partida.", lineDeleted: "Línea borrada", wordRemoved: "{term}: quitada", undone: "Restaurado",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -248,6 +265,20 @@ function startEmulator() {
   const view = canvas.getContext("2d");
   gba.video.drawCallback = () => view.drawImage(frameCanvas, 0, 0);
   gba.logLevel = gba.LOG_ERROR;
+  // One save for each version of a game (see saves.js).
+  gba.retrieveSavedata = () => {
+    try {
+      const { data } = LingoSaves.find(localStorage, gba.mmu.cart.code, romId);
+      if (data) gba.decodeSavedata(data);
+      return !!data;
+    } catch (e) { console.error(e); return false; }
+  };
+  gba.storeSavedata = () => {
+    let ok = false;
+    try { ok = LingoSaves.store(localStorage, gba.mmu.cart.code, romId, gba.encodeBase64(gba.mmu.save.view)); } catch (e) { console.error(e); }
+    if (!ok) setStatus(t("saveFull"), true);
+    return ok;
+  };
   fetch("resources/bios.bin")
     .then((r) => r.arrayBuffer())
     .then((bios) => gba.setBios(bios));
@@ -274,7 +305,7 @@ window.addEventListener("resize", fitScreen);
 
 // ---------- Preferencias + menú ----------
 const DEFAULTS = {
-  ui: "en", src: "auto", dst: "Spanish", sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto", panel: "beside",
+  ui: "en", src: "auto", dst: null, sound: true, voice: true, learn: true, gloss: true, keys: true, touch: null, speed: 1, text: 1, theme: "auto", panel: "beside",
   side: null, waitText: true, context: false, originalFirst: false, gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2", tts: "auto", zh: "pinyin", ja: "furigana", tones: true,
   roiPreset: "full", roiCustom: { x: 0, y: 99, w: 240, h: 61 },
   acUrl: "http://127.0.0.1:8765", acDeck: "OpenEmuLingo", acModel: "Basic",
@@ -289,7 +320,16 @@ if (storedPrefs.voiceDefault !== 2) prefs.voice = true;
 prefs.voiceDefault = 2;
 // "Chinese" became two languages: Simplified and Traditional.
 for (const k of ["src", "dst"]) if (prefs[k] === "Chinese") prefs[k] = "Chinese (Simplified)";
-const savePrefs = () => localStorage.setItem("gbat-prefs", JSON.stringify(prefs));
+const savePrefs = () => {
+  try { localStorage.setItem("gbat-prefs", JSON.stringify(prefs)); }
+  catch { setStatus(t("storageFull"), true); }
+};
+// Null follows the interface language until the player picks one.
+const targetLanguage = () => prefs.dst || (prefs.ui === "es" ? "Spanish" : "English");
+function fillLanguages() {
+  const values = { src: prefs.src, dst: targetLanguage() };
+  for (const [k, v] of Object.entries(values)) if ([...$(k).options].some((o) => o.value === v)) $(k).value = v;
+}
 const parseVal = (v) => { try { return JSON.parse(v); } catch { return v; } };
 
 // Null means automatic. Versioned explicit choices always win.
@@ -304,6 +344,7 @@ function applyPrefs() {
   root.style.setProperty("--ts", prefs.text);
   document.querySelector("main").classList.toggle("below", prefs.panel === "below");
   document.querySelector("main").classList.toggle("noside", !visiblePref("side"));
+  placeShared();
   $("sidebtn").setAttribute("aria-pressed", String(!!visiblePref("side")));
   $("sidebtn").classList.toggle("on", !visiblePref("side"));
   document.querySelectorAll("[data-pref-select]").forEach((s) => { s.value = prefs[s.dataset.prefSelect]; });
@@ -334,6 +375,7 @@ function applyPrefs() {
   });
 }
 function setPref(k, v) {
+  const target = targetLanguage();
   if (["context", "src", "dst"].includes(k) && prefs[k] !== v) clearContext();
   if (k === "waitText" && !v) waiting?.finish();
   prefs[k] = v;
@@ -345,6 +387,8 @@ function setPref(k, v) {
   savePrefs();
   if (k === "ui") { // cambiar de idioma: repintar todo lo que tiene texto
     applyI18n();
+    fillLanguages();
+    if (target !== targetLanguage()) clearContext();
     renderEntry();
     renderVocab();
     syncRun();
@@ -380,6 +424,39 @@ $("fs").addEventListener("click", () => {
   else document.querySelector(".screen-wrap").requestFullscreen().catch(() => {});
 });
 document.addEventListener("fullscreenchange", applyPrefs);
+
+// The languages and the status exist once. They go where the player can see them:
+// the open menu, the side panel, or on top of the game when the side panel is not beside it.
+function placeShared() {
+  const aside = document.querySelector("aside");
+  const beside = !document.fullscreenElement && aside.offsetWidth > 0 && aside.offsetLeft >= $("screen").offsetWidth;
+  const move = (id, place) => { if ($(id).parentElement !== $(place)) $(place).append($(id)); };
+  move("langs", menuOpen ? "menulangs" : "sidelangs");
+  move("notice", menuOpen ? "menunotice" : beside ? "sidenotice" : "gamenotice");
+}
+window.addEventListener("resize", () => placeShared());
+
+// A short question with named buttons. Closing it without a button gives null.
+let asked = Promise.resolve();
+function ask(text, actions) {
+  const next = asked.then(() => new Promise((resolve) => {
+    const box = $("ask");
+    let answer = null;
+    $("asktext").textContent = text;
+    $("askactions").replaceChildren(...actions.map(([label, value], i) => {
+      const b = el("button", "btn" + (i ? "" : " primary"), label);
+      b.addEventListener("click", () => { answer = value; box.close(); });
+      return b;
+    }));
+    box.addEventListener("close", () => { syncRun(); resolve(answer); }, { once: true });
+    if (typeof gpad !== "undefined") gpad.releaseAll();
+    box.showModal();
+    syncRun(); // the game waits for the answer
+  }));
+  asked = next;
+  return next;
+}
+const sure = (text, label) => ask(text, [[label, true], [t("cancel"), null]]);
 
 // Mantener Alt = juego a 2×; al soltarlo vuelve a la velocidad elegida (1× por defecto).
 function setBoost(on) {
@@ -466,7 +543,7 @@ let windowBlurred = false;
 function syncRun() {
   const { shouldRun, showFocusHint } = LingoPacer.lifecycleState({
     hasRom: Boolean(gba && romBuffer),
-    menuOpen,
+    menuOpen: menuOpen || $("ask").open,
     visibilityState: document.visibilityState || (document.hidden ? "hidden" : "visible"),
     frozen: pageFrozen,
     blurred: windowBlurred,
@@ -504,7 +581,9 @@ function openMenu() {
   menuOpen = true;
   if (typeof gpad !== "undefined") gpad.releaseAll();
   $("menu").hidden = false;
+  $("menu").scrollTop = 0;
   $("menutitle").textContent = romName || "OpenEmuLingo";
+  placeShared();
   syncRun();
   refreshStateInfo();
   if (typeof renderRoi === "function") renderRoi();
@@ -512,6 +591,7 @@ function openMenu() {
 function closeMenu() {
   menuOpen = false;
   $("menu").hidden = true;
+  placeShared();
   syncRun();
   if (typeof renderRoi === "function") renderRoi();
   canvas.focus();
@@ -522,47 +602,62 @@ document.addEventListener("visibilitychange", () => {
   syncRun();
   if (document.visibilityState === "visible" && typeof resyncMain === "function") resyncMain();
 });
-window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen) closeMenu(); });
+window.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuOpen && !$("ask").open) closeMenu(); });
 
+const when = (at) => (at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 $("rom").addEventListener("change", (e) => {
   const file = e.target.files[0];
-  if (!file) return;
-  unlockAudio();
-  file.arrayBuffer().then((buf) => {
-    resetConversation();
-    romBuffer = buf;
-    romName = file.name;
-    gba.pause();
-    const ok = gba.setRom(buf.slice(0));
-    if (!ok) return setStatus(t("badRom"), true);
-    romId = fingerprint(buf);
-    unlockAudio();
-    $("empty").style.display = "none";
-    setStatus(t("playingRom", { name: file.name }));
-    // La ROM siempre arranca desde cero: los save states se cargan solo a mano (Load / Ctrl+L).
-    idb("readwrite", (st) => st.delete(stateKey("auto"))).catch(() => {}); // limpia autosaves de versiones anteriores
-    closeMenu(); // cierra el menú (si estaba abierto) y arranca vía syncRun()
-  });
   e.target.value = "";
+  if (file) loadRom(file);
 });
+async function loadRom(file) {
+  unlockAudio();
+  const buf = await file.arrayBuffer();
+  if (buf.byteLength < 0xC0 || new Uint8Array(buf)[0xB2] !== 0x96) return setStatus(t("badRom"), true); // the running game stays
+  const id = LingoSaves.fingerprint(buf);
+  const { other } = LingoSaves.find(localStorage, LingoSaves.romCode(buf), id);
+  const time = other?.at ? " (" + when(other.at) + ")" : "";
+  const copy = other && await ask(t("askOther", { time }), [[t("copyIt"), true], [t("no"), false]]);
+  resetConversation();
+  gba.pause();
+  romBuffer = buf;
+  romName = file.name;
+  romId = id;
+  oldRomId = LingoSaves.oldFingerprint(buf);
+  for (const entry of entries) if (entry.romId === oldRomId) entry.romId = romId;
+  gba.setRom(buf.slice(0));
+  if (copy) {
+    gba.decodeSavedata(other.data);
+    gba.storeSavedata();
+  }
+  unlockAudio();
+  $("empty").style.display = "none";
+  // La ROM siempre arranca desde cero: los save states se cargan solo a mano (Load / Ctrl+L).
+  closeMenu(); // cierra el menú (si estaba abierto) y arranca vía syncRun()
+}
+// The game reads its save when it starts.
+function restartRom() {
+  resetConversation();
+  gba.pause();
+  gba.setRom(romBuffer.slice(0));
+}
 
-// El juego lee la SRAM al arrancar, así que un .sav cargado en caliente no se vería:
-// reiniciamos la ROM, inyectamos el save y volvemos a arrancar.
 $("sav").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
   if (!romBuffer) return setStatus(t("needRomThenSave"), true);
   const data = await file.arrayBuffer();
-  resetConversation();
-  gba.pause();
-  if (!gba.setRom(romBuffer.slice(0))) return setStatus(t("badRom"), true);
+  // The largest save is 128 KB. Some programs add a few bytes for the clock.
+  if (data.byteLength < 512 || data.byteLength > 0x20000 + 512) return setStatus(t("badSav"), true);
+  if (currentSave() && !await sure(t("askSav", { name: file.name }), t("replace"))) return;
+  restartRom();
   gba.setSavedata(data);
-  gba.storeSavedata(); // lo guarda también en localStorage para próximas sesiones
+  if (gba.storeSavedata()) setStatus(t("savLoaded", { name: file.name })); // lo guarda también para próximas sesiones
   unlockAudio();
-  setStatus(t("savLoaded", { name: romName }));
   closeMenu();
 });
+const currentSave = () => (romBuffer ? LingoSaves.find(localStorage, gba.rom.code, romId).data : "");
 
 $("dlsave").addEventListener("click", () => {
   const sram = gba.mmu && gba.mmu.save;
@@ -576,13 +671,9 @@ $("dlsave").addEventListener("click", () => {
 // ---------- Save states (instantáneas completas, como el Save de Emulingo) ----------
 // Se guardan en IndexedDB (aguanta cientos de KB por estado, localStorage no). Dos ranuras por ROM:
 // Solo la ranura "manual" (botón Save / Ctrl+S): nada se guarda ni se carga solo.
+// Estados de versiones anteriores: su clave usa la huella antigua (oldRomId). Se leen, pero no se cambian.
 let romId = "";
-function fingerprint(buf) { // identifica la ROM: tamaño + muestreo de bytes (distingue parches y versiones)
-  const v = new Uint8Array(buf);
-  let h = 2166136261 ^ v.length;
-  for (let i = 0; i < v.length; i += 4093) h = Math.imul(h ^ v[i], 16777619) >>> 0;
-  return v.length.toString(36) + "-" + h.toString(36);
-}
+let oldRomId = "";
 const stateDB = new Promise((res, rej) => {
   const r = indexedDB.open("gba-translator", 1);
   r.onupgradeneeded = () => r.result.createObjectStore("states");
@@ -596,19 +687,17 @@ const idb = (mode, fn) => stateDB.then((db) => new Promise((res, rej) => {
   tx.onerror = tx.onabort = () => rej(tx.error);
 }));
 const stateKey = (slot) => romId + ":" + slot;
-const getState = (slot) => idb("readonly", (st) => st.get(stateKey(slot)));
-const putState = (slot) => {
-  const s = gba.saveState();
-  s.savedAt = Date.now();
-  return idb("readwrite", (st) => st.put(s, stateKey(slot)));
-};
+const readState = (key) => idb("readonly", (st) => st.get(key));
+async function getState(slot) {
+  const [own, old] = await Promise.all([readState(stateKey(slot)), readState(oldRomId + ":" + slot)]);
+  return own && old ? (own.savedAt >= old.savedAt ? own : old) : own || old;
+}
+const putState = (slot, s = { ...gba.saveState(), savedAt: Date.now() }) => idb("readwrite", (st) => st.put(s, stateKey(slot)));
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 // Reinicia la ROM y vuelca el estado encima (lo que no se guarda, como los canales de audio, se reconstruye).
 function applyState(s) {
-  resetConversation();
-  gba.pause();
-  gba.setRom(romBuffer.slice(0));
+  restartRom();
   try {
     gba.loadState(s);
     return true;
@@ -622,8 +711,16 @@ function applyState(s) {
 async function saveManual() {
   if (!romBuffer) return setStatus(t("needRom"), true);
   try {
-    await putState("manual");
+    const key = stateKey("manual");
+    const next = { ...gba.saveState(), savedAt: Date.now() };
+    const before = await readState(key);
+    const replaced = !!(before || await getState("manual"));
+    await idb("readwrite", (st) => st.put(next, key));
     setStatus(t("stateSaved", { time: clock(Date.now()) }));
+    if (replaced) offerUndo(async () => {
+      await idb("readwrite", (st) => (before ? st.put(before, key) : st.delete(key)));
+      refreshStateInfo();
+    });
   } catch (e) { setStatus(t("stateSaveFail", { err: e.message }), true); }
 }
 
@@ -638,9 +735,8 @@ async function loadManual() {
 
 async function restartGame() {
   if (!romBuffer) return;
-  resetConversation();
-  gba.pause();
-  gba.setRom(romBuffer.slice(0));
+  if (!await sure(t("askRestart"), t("startOver"))) return;
+  restartRom();
   setStatus(t("restarted", { name: romName }));
   closeMenu();
 }
@@ -677,6 +773,13 @@ function renderRoi() {
   const box = $("roibox");
   const showBox = prefs.roiPreset === "custom" && (!isFull || menuOpen);
   ov.hidden = !showBox;
+  // The menu covers the game, so the crop is shown there too.
+  if (menuOpen && prefs.roiPreset === "custom" && frameCanvas) {
+    const view = $("roipreview").getContext("2d");
+    view.drawImage(frameCanvas, 0, 0);
+    view.strokeStyle = "#ffd166";
+    view.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
+  }
   if (showBox) {
     box.style.left = (r.x / LingoRoi.GBA_W) * 100 + "%";
     box.style.top = (r.y / LingoRoi.GBA_H) * 100 + "%";
@@ -714,50 +817,81 @@ document.querySelectorAll("#backupmode button").forEach((b) => b.addEventListene
   backupMode = b.dataset.bmode === "replace" ? "replace" : "merge";
   document.querySelectorAll("#backupmode button").forEach((x) => x.classList.toggle("on", x.dataset.bmode === backupMode));
 }));
-$("backupexport").addEventListener("click", async () => {
+async function exportBackup() {
   $("backupexport").disabled = true;
   try {
+    let warning = "";
     const bundle = await LingoBackup.exportBundle({
       storage: localStorage,
       vocab,
       history: entries.map(({ thumb, ...rest }) => rest),
       prefs,
       serverConfig: serverCfg,
+      onWarning: (msg) => { warning = msg; },
     });
     const json = JSON.stringify(bundle, null, 2);
     Lingo.downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), "openemulingo-backup.json");
-    const savesCount = (bundle.saves.sram ? bundle.saves.sram.length : 0) + (bundle.saves.states ? bundle.saves.states.length : 0);
-    setBackupStatus(t("backupExported", { v: bundle.vocab.length, h: bundle.history.length, s: savesCount }));
+    const savesCount = bundle.saves.sram.length + bundle.saves.states.length;
+    setBackupStatus([t("backupExported", { v: bundle.vocab.length, h: bundle.history.length, s: savesCount }), warning].filter(Boolean).join(" "), !!warning);
   } catch (e) {
     setBackupStatus(t("backupErr", { err: e.message }), true);
   } finally {
     $("backupexport").disabled = false;
   }
-});
+}
+$("backupexport").addEventListener("click", exportBackup);
+// Two saves without comparable dates: only the player knows which one matters.
+async function askConflict({ name, kind, localAt, backupAt, exportedAt }) {
+  const here = when(localAt) || t("noDate");
+  const there = when(backupAt) || (Date.parse(exportedAt) ? "≤ " + when(exportedAt) : t("noDate"));
+  const title = (romBuffer && gba.rom.code === name && romName || name || "?") + (kind === "state" ? " (" + t("stateWord") + ")" : "");
+  return ask(t("askConflict", { name: title, here, there }), [[t("keepMine"), false], [t("useBackup"), true]]);
+}
+async function confirmReplace() {
+  const keys = Object.keys(localStorage).filter((k) => k.startsWith(LingoSaves.PREFIX)).length;
+  const states = await idb("readonly", (st) => st.count()).catch(() => 0);
+  const text = t("askReplace", { s: keys + states, w: vocab.length });
+  const choices = [[t("exportFirst"), "export"], [t("replace"), true], [t("cancel"), null]];
+  let answer = await ask(text, choices);
+  while (answer === "export") {
+    await exportBackup();
+    answer = await ask(text, choices.slice(1));
+  }
+  return answer;
+}
 $("backupimport").addEventListener("change", async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
   try {
     const text = await file.text();
+    const checked = LingoBackup.validateBundle(text);
+    if (!checked.ok) return setBackupStatus(t("backupErr", { err: checked.error }), true);
+    const mode = backupMode;
+    if (mode === "replace" && !await confirmReplace()) return;
+    const saveBefore = currentSave();
     const res = await LingoBackup.importBundle(text, {
-      mode: backupMode,
+      mode,
       storage: localStorage,
       defaultPrefs: DEFAULTS,
       preservePairCode: pairCode,
+      resolveSave: askConflict,
     });
     if (!res.ok) {
       setBackupStatus(t("backupErr", { err: res.error }), true);
       return;
     }
+    // A running game still holds its old save and would write it over the imported one.
+    const restarted = currentSave() !== saveBefore;
+    if (restarted) restartRom();
     if (!pairCode && res.pairCode) pairCode = res.pairCode;
     vocab = res.vocab;
-    vocabVer++;
+    bumpVocab();
     entries = res.history;
     resetConversation();
     cur = entries.length - 1;
     prefs = { ...DEFAULTS, ...res.prefs };
-    for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === prefs[k])) $(k).value = prefs[k];
+    fillLanguages();
     for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "acModel"]]) {
       $(id).value = prefs[key] || DEFAULTS[key];
     }
@@ -775,15 +909,12 @@ $("backupimport").addEventListener("change", async (e) => {
     if (res.serverSettings && serverCfg) {
       await saveConfig(res.serverSettings);
     }
-    lastPublishedVocabVer = 0;
     publishState(true);
-    let msg = t("backupImported", {
-      mode: backupMode === "replace" ? t("backupReplace") : t("backupMerge"),
+    setBackupStatus([t("backupImported", {
+      mode: mode === "replace" ? t("backupReplace") : t("backupMerge"),
       va: res.vocabAdded, vu: res.vocabUpdated, h: res.historyAdded,
       st: res.settingsRestored, sv: res.savesRestored,
-    });
-    if (res.warnings && res.warnings.length) msg += " " + res.warnings.join(" ");
-    setBackupStatus(msg, false);
+    }), res.savesKept && t("savesKept", { n: res.savesKept }), restarted && t("gameRestarted"), ...res.warnings].filter(Boolean).join(" "));
   } catch (err) {
     setBackupStatus(t("backupErr", { err: err.message }), true);
   }
@@ -826,13 +957,10 @@ async function translateImage(imageBase64, src, dst, options) {
   try {
     r = await post(imageBase64, requestId, src, dst, options);
   } catch {
-    await sleep(750); // un reintento si falla la red
+    await sleep(750); // un reintento si falla la red (el servidor une las peticiones iguales)
     try { r = await post(imageBase64, requestId, src, dst, options); }
     catch { throw new TranslationError(t("noServer", { url: API || location.origin }), true, "server_down"); }
   }
-  if (r.status >= 500) { await sleep(750); r = await post(imageBase64, requestId, src, dst, options); }
-  for (let i = 0; r.status === 409 && i < 4; i++) { await sleep(750); r = await post(imageBase64, requestId, src, dst, options); }
-
   if (r.status === 429) throw new TranslationError(t("tooFast"), true);
   if (!r.ok) {
     const j = await r.json().catch(() => ({}));
@@ -849,8 +977,33 @@ function setStatus(msg, isErr = false, done = false) {
   $("status").textContent = msg;
   $("status").className = isErr ? "err" : "";
   lastStatus = { msg, err: isErr, done };
+  undoLast = null;
+  $("undo").hidden = true;
+  showNotice(isErr ? 10000 : 4000);
   publishState();
 }
+// On top of the game a message leaves by itself. It stays while something is running.
+let noticeTimer = 0;
+function showNotice(ms) {
+  clearTimeout(noticeTimer);
+  $("notice").classList.remove("gone");
+  noticeTimer = setTimeout(() => (busy || waiting ? showNotice(1000) : $("notice").classList.add("gone")), ms);
+}
+let undoLast = null;
+function offerUndo(action) {
+  undoLast = action;
+  lastStatus.undo = true;
+  $("undo").hidden = false;
+  showNotice(10000);
+  publishState();
+}
+async function undo() {
+  const action = undoLast;
+  if (!action) return;
+  undoLast = null;
+  try { await action(); setStatus(t("undone")); } catch (e) { setStatus(e.message, true); }
+}
+$("undo").addEventListener("click", undo);
 
 // ---------- Entradas con paginador, tarjetas de aprendizaje, panel de palabra y vocabulario ----------
 // Todo el texto del modelo entra con textContent (nunca innerHTML).
@@ -893,54 +1046,77 @@ function reveal(entry, expected, next) {
 let entries = LingoBackup.dedupeHistory(loadJSON("gbat-entries", [])); // { at, src, dst, data }
 let cur = entries.length - 1;
 let vocab = LingoAnki.capVocab(loadJSON("gbat-vocab", [])); // { term, meaning, reading, partOfSpeech, example, exampleTr, note, lang, screenshot?, audioText?, audioVoice? }
-let vocabVer = 1;
-let lastPublishedVocabVer = 0;
+// This tab. Two open tabs must not mix up their state or their word lists.
+const tabId = uid();
+let vocabCount = 0;
+let vocabVer = "";
+const bumpVocab = () => { vocabVer = tabId + "-" + ++vocabCount; };
+bumpVocab();
 function persist() {
   try {
     localStorage.setItem("gbat-entries", JSON.stringify(entries.map(({ thumb, ...rest }) => rest)));
-  } catch {}
-  const res = LingoAnki.persistVocab(localStorage, "gbat-vocab", vocab);
-  vocab = res.cards;
-  if (res.droppedThumbs > 0) vocabVer++;
-  const st = LingoAnki.formatPersistStatus(res, {
-    fail: t("vocabPersistFail"),
-    dropped: t("vocabThumbsDropped"),
-  });
-  if (st) {
-    $("status").textContent = st.message;
-    $("status").className = st.isErr ? "err" : "";
-    lastStatus = { msg: st.message, err: st.isErr };
-  }
+  } catch { setStatus(t("storageFull"), true); }
   publishState();
 }
-// Iconos que no son texto (▼ de "continuar", ♥, ♪, flechas...). El servidor ya los filtra, pero esto limpia también
-// lo guardado antes y lo que se pronuncia: sin ello la voz dice "triángulo apuntando hacia abajo".
-const SYMBOLS = /[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
-const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
-const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
+// The stored list is the shared truth: another tab may have changed it since this one read it.
+let vocabStored = true;
+function readVocab() {
+  try {
+    const list = JSON.parse(localStorage.getItem("gbat-vocab"));
+    if (vocabStored && Array.isArray(list)) return LingoAnki.capVocab(list);
+  } catch {}
+  return vocab;
 }
-
+// Two tabs that write at the same moment do not see each other yet, and the second write hides the first.
+// So a tab repeats its own change of the last two seconds when the list arrives without it.
+const recentWords = new Map(); // card key -> { change, at }
+function changeVocab(change, key) {
+  if (key) recentWords.set(key, { change, at: Date.now() }); else recentWords.clear();
+  writeVocab(change);
+}
+function writeVocab(change) {
+  const res = LingoAnki.persistVocab(localStorage, "gbat-vocab", change(readVocab()));
+  vocab = res.cards;
+  vocabStored = res.saved;
+  bumpVocab();
+  renderVocab();
+  markSaved();
+  const st = LingoAnki.formatPersistStatus(res, { fail: t("vocabPersistFail"), dropped: t("vocabThumbsDropped") });
+  if (st) setStatus(st.message, st.isErr);
+  publishState();
+}
+window.addEventListener("storage", (e) => {
+  if (e.key !== "gbat-vocab" || e.newValue === null) return;
+  vocab = readVocab();
+  for (const [key, own] of recentWords) if (Date.now() - own.at > 2000) recentWords.delete(key);
+  const keys = (list) => list.map(LingoAnki.cardKey).join();
+  const all = [...recentWords.values()].reduce((list, own) => own.change(list), vocab);
+  if (keys(all) !== keys(vocab)) return writeVocab(() => all);
+  bumpVocab();
+  renderVocab();
+  markSaved();
+  publishState();
+});
 // -- vocabulario
 const isSaved = (item) => vocab.some((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
 function toggleVocab(item) {
-  const i = vocab.findIndex((v) => LingoAnki.cardKey(v) === LingoAnki.cardKey(item));
-  if (i >= 0) vocab.splice(i, 1);
-  else vocab.unshift(LingoAnki.normalizeCard({ ...item, at: Date.now() }));
-  vocabVer++;
-  persist();
-  renderVocab();
   const key = LingoAnki.cardKey(item);
+  const want = !isSaved(item);
+  const at = (list) => list.findIndex((v) => LingoAnki.cardKey(v) === key);
+  const add = (card, index) => (list) => (at(list) >= 0 ? list : [...list.slice(0, index), card, ...list.slice(index)]);
+  if (want) return changeVocab(add(LingoAnki.normalizeCard({ ...item, at: Date.now() }), 0), key);
+  const index = at(vocab), card = vocab[index];
+  changeVocab((list) => list.filter((_, i) => i !== at(list)), key);
+  setStatus(t("wordRemoved", { term: card.term }));
+  offerUndo(() => changeVocab(add(card, index), key));
+}
+function markSaved() {
   for (const b of document.querySelectorAll("#out .chip, #wordpanel .save")) {
-    if (b.dataset.cardKey !== key) continue;
+    const on = vocab.some((v) => LingoAnki.cardKey(v) === b.dataset.cardKey);
     if (b.classList.contains("chip")) {
-      b.textContent = (i < 0 ? "✓ " : "+ ") + item.term;
-      b.classList.toggle("on", i < 0);
-    } else b.textContent = i < 0 ? t("saved") : t("saveVocab");
+      b.textContent = (on ? "✓ " : "+ ") + b.dataset.term;
+      b.classList.toggle("on", on);
+    } else b.textContent = on ? t("saved") : t("saveVocab");
   }
 }
 function renderVocab() {
@@ -958,7 +1134,7 @@ function renderVocab() {
     }
     const main = el("div", "vmain");
     main.append(el("b", null, v.term));
-    if (v.reading) main.append(el("span", "rd", " " + v.reading));
+    if (v.reading && v.reading !== v.term) main.append(el("span", "rd", " " + v.reading));
     main.append(el("div", "vm", v.meaning || ""));
     if (v.example) main.append(Lingo.savedSentence(v, speaker, t("listen")));
     if (v.exampleReading) main.append(el("div", "rd", v.exampleReading));
@@ -1013,8 +1189,8 @@ for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "
   $(id).value = prefs[key] || "";
   $(id).addEventListener("change", () => setPref(key, $(id).value.trim() || DEFAULTS[key]));
 }
-$("vocabclear").addEventListener("click", () => {
-  if (vocab.length && confirm(t("confirmClear"))) { vocab = []; vocabVer++; setAcStatus(""); persist(); renderVocab(); }
+$("vocabclear").addEventListener("click", async () => {
+  if (vocab.length && await sure(t("confirmClear"), t("clear"))) { setAcStatus(""); changeVocab(() => []); }
 });
 
 // -- pronunciación: voz de Gemini (POST /api/tts) si el servidor tiene clave; si no, la del navegador
@@ -1030,25 +1206,15 @@ function say(text, langName) {
 
 // -- panel con el detalle de una palabra (significado, otros usos y ejemplos)
 let wordReq = 0;
-const wordCache = new Map();
 function closeWord() {
   wordReq++;
   $("wordpanel").hidden = true;
   document.querySelectorAll(".w.sel").forEach((b) => b.classList.remove("sel"));
 }
-async function fetchWord(word, r, e) {
+async function fetchWord(w, r, e) {
   const sourceLanguage = e.src === "auto" ? e.data.detectedLanguage || "auto" : e.src;
-  const key = [word, r.original, sourceLanguage, e.dst].join("|");
-  if (wordCache.has(key)) return wordCache.get(key);
-  const res = await fetch(API + "/api/word", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ word, sentence: r.original, translation: r.translation, sourceLanguage, targetLanguage: e.dst }),
-  }).catch(() => { throw new Error(t("noServer", { url: API || location.origin })); });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(j.error || t("wordFail", { status: res.status })), { code: j.code, billingUrl: j.billingUrl });
-  wordCache.set(key, j);
-  return j;
+  try { return await Lingo.lookupWord(w, r, sourceLanguage, e.dst); }
+  catch (err) { throw err.status ? err : new Error(t("noServer", { url: API || location.origin })); }
 }
 async function openWord(token, r, e, btn) {
   const word = token.w;
@@ -1066,7 +1232,8 @@ async function openWord(token, r, e, btn) {
   const close = el("button", "ico", "×");
   close.title = t("close");
   close.addEventListener("click", closeWord);
-  let item = LingoAnki.gameCard(token, r, e, {}, entries);
+  const card = (detail) => Lingo.gameCard(token, r, e, detail, { aids: aids(), history: entries });
+  let item = card({});
   const save = el("button", "btn save");
   const refresh = () => {
     save.dataset.cardKey = LingoAnki.cardKey(item);
@@ -1080,10 +1247,10 @@ async function openWord(token, r, e, btn) {
   panel.scrollTop = 0;
   head.scrollIntoView({ block: "nearest" });
   try {
-    const d = await fetchWord(word, r, e);
+    const d = await fetchWord(token, r, e);
     if (id !== wordReq) return; // el usuario ya tocó otra palabra
     body.replaceChildren();
-    item = LingoAnki.gameCard(token, r, e, d, entries);
+    item = card(d);
     refresh();
     const meta = [item.reading, d.partOfSpeech].filter(Boolean).join(" · ");
     if (meta) body.append(el("div", "wp-meta", meta));
@@ -1154,7 +1321,8 @@ function card(r, speaker, e) {
       b.type = "button";
       b.title = [v.reading, v.partOfSpeech, v.meaning].filter(Boolean).join(" · ");
       b.dataset.cardKey = LingoAnki.cardKey(v);
-      b.addEventListener("click", () => toggleVocab(LingoAnki.gameCard(v, r, e, {}, entries)));
+      b.dataset.term = v.term;
+      b.addEventListener("click", () => toggleVocab(Lingo.gameCard(v, r, e, {}, { aids: aids(), history: entries })));
       chips.append(b);
     }
     c.append(chips);
@@ -1185,11 +1353,21 @@ function renderEntry(keepWord = false) {
   del.title = t("delTitle");
   del.addEventListener("click", () => {
     contextVersion++; // Ignore in-flight capture context that may include the deleted line.
-    conversation.forget(entries[cur], entries);
-    entries.splice(cur, 1);
+    const index = cur, [gone] = entries.slice(cur, cur + 1);
+    const joins = entries.map((entry) => [entry, { ...entry.data }]); // a deletion also splits joined lines
+    conversation.forget(gone, entries);
+    entries.splice(index, 1);
     cur = Math.min(cur, entries.length - 1);
     persist();
     renderEntry();
+    setStatus(t("lineDeleted"));
+    offerUndo(() => {
+      for (const [entry, data] of joins) if (!entry.checked || data.translation === entry.data.translation) entry.data = data;
+      entries.splice(index, 0, gone);
+      cur = entries.indexOf(gone);
+      persist();
+      renderEntry();
+    });
   });
   if (captures.has(e)) {
     const check = el("button", "btn sm recheck", t("checkAgain"));
@@ -1273,8 +1451,8 @@ $("pfirst").addEventListener("click", () => { cur = 0; renderEntry(); });
 $("pprev").addEventListener("click", () => { cur--; renderEntry(); });
 $("pnext").addEventListener("click", () => { cur++; renderEntry(); });
 $("plast").addEventListener("click", () => { cur = entries.length - 1; renderEntry(); });
-$("pclear").addEventListener("click", () => {
-  if (entries.length && confirm(t("confirmDeleteAll", { n: entries.length }))) { resetConversation(); entries = []; cur = -1; persist(); renderEntry(); setStatus(t("ready")); }
+$("pclear").addEventListener("click", async () => {
+  if (entries.length && await sure(t("confirmDeleteAll", { n: entries.length }), t("deleteAll"))) { resetConversation(); entries = []; cur = -1; persist(); renderEntry(); setStatus(t("ready")); }
 });
 
 let busy = false;
@@ -1305,7 +1483,7 @@ async function doTranslate() {
   const frame = prefs.context ? new Uint32Array(frameCanvas.getContext("2d").getImageData(0, 0, 240, 160).data.buffer) : null;
   const repeat = last && conversation.frame && !LingoRoi.textChanged(conversation.frame, frame, 240);
   const snapshot = repeat ? conversation.snapshots.get(last) : conversation.snapshot();
-  return runCapture({ ...shot, src: $("src").value, dst: $("dst").value, learn: prefs.learn || prefs.originalFirst,
+  return runCapture({ ...shot, src: prefs.src, dst: targetLanguage(), learn: prefs.learn || prefs.originalFirst,
     thumb: captureThumbnail(), romId, audioVoice: serverCfg?.ttsVoice || "", contextVersion }, { snapshot, frame });
 }
 function checkEntry(entry) {
@@ -1441,7 +1619,7 @@ function showHelp(kind, model, billingUrl) {
     steps.append(
       helpStep(t("stepInstall"), { link: { href: "https://ollama.com/download", label: t("stepInstallBtn") } }),
       helpStep(t("stepPull"), pull),
-      helpStep(t("stepServe"), { cmd: "node server.js", note: t("stepServeNote", { url: API || location.origin }) }),
+      helpStep(t("stepServe"), { cmd: (API && new URL(API).origin !== location.origin ? "ALLOWED_ORIGINS=" + location.origin + " " : "") + "node server.js", note: t("stepServeNote", { url: API || location.origin }) }),
     );
   } else if (kind === "ollama_down") {
     $("helptitle").textContent = t("helpOllamaTitle");
@@ -1482,6 +1660,7 @@ function replayVoice() {
 $("translate").addEventListener("click", doTranslate);
 window.addEventListener("keydown", (e) => {
   const typing = /SELECT|INPUT|TEXTAREA/.test(e.target.tagName);
+  if ($("ask").open) return;
   if (!$("help").hidden) { if (e.key === "Escape") closeHelp(); return; } // con el modal abierto no se juega ni se traduce
   if (e.code === "Space" && !typing && !menuOpen) {
     e.preventDefault();
@@ -1504,7 +1683,7 @@ const aids = () => ({ zh: prefs.zh, ja: prefs.ja, tones: prefs.tones });
 let gpStatus = { connected: false, name: "" };
 function gpKey(name, down) {
   if (!gba || !(name in KEYBIT)) return;
-  if (down && (menuOpen || !$("help").hidden)) return;
+  if (down && (menuOpen || $("ask").open || !$("help").hidden)) return;
   gba.keypad.setSourceBit("gamepad", KEYBIT[name], down);
 }
 const gpad = new LingoGamepad.GamepadManager({
@@ -1512,7 +1691,8 @@ const gpad = new LingoGamepad.GamepadManager({
   hotkeys: LingoGamepad.studyHotkeys(prefs.hkTranslate, prefs.hkReplay),
   onKey: gpKey,
   onHotkey: (action) => {
-    if (!$("help").hidden || menuOpen) return;
+    if (!$("help").hidden || menuOpen || $("ask").open) return;
+    claim = true;
     unlockAudio();
     if (action === "translate") doTranslate();
     else if (action === "replay") replayVoice();
@@ -1545,13 +1725,12 @@ window.addEventListener("blur", () => gpad.releaseAll());
 // La clave se envía al servidor, que la guarda en memoria y nunca la devuelve. "Recordar en este dispositivo" la
 // guarda también en este navegador para reenviarla si el servidor se reinicia.
 let serverCfg = null;
-const KEY_STORE = "gbat-gemini-key";
 async function loadConfig() {
   try {
     const r = await fetch(API + "/api/config");
     if (!r.ok) throw new Error(r.status);
     serverCfg = await r.json();
-    const remembered = localStorage.getItem(KEY_STORE);
+    const remembered = Lingo.rememberedKey(); // only for the server it was typed for
     if (remembered && !serverCfg.hasGeminiKey) serverCfg = await Lingo.postJSON("/api/config", { geminiApiKey: remembered });
   } catch { serverCfg = null; }
   renderConfig();
@@ -1572,7 +1751,7 @@ function renderConfig() {
   const c = serverCfg;
   const sect = $("sect-ai");
   sect.classList.toggle("offline", !c);
-  $("gkeyremember").checked = !!localStorage.getItem(KEY_STORE);
+  $("gkeyremember").checked = !!Lingo.rememberedKey();
   if (!c) { $("aiinfo").textContent = t("serverOffline"); $("keyinfo").textContent = ""; return; }
   $("aiinfo").textContent = c.provider === "gemini" ? "Gemini · " + c.geminiModel : "Ollama · " + c.ollamaModel;
   document.querySelectorAll("#provseg button").forEach((b) => b.classList.toggle("on", b.dataset.prov === c.provider));
@@ -1600,18 +1779,17 @@ $("gkeyform").addEventListener("submit", async (e) => {
   if (!k) return;
   const remember = $("gkeyremember").checked;
   if (await saveConfig({ geminiApiKey: k })) {
-    if (remember) localStorage.setItem(KEY_STORE, k);
-    else localStorage.removeItem(KEY_STORE);
-    $("gkeyremember").checked = remember;
+    const kept = Lingo.rememberKey(remember ? k : "");
+    $("gkeyremember").checked = remember && kept;
     $("gkey").value = "";
-    setStatus(t("keySaved"));
+    if (kept) setStatus(t("keySaved")); else setStatus(t("storageFull"), true);
   }
 });
 $("gkeyclear").addEventListener("click", async () => {
-  localStorage.removeItem(KEY_STORE);
+  Lingo.rememberKey("");
   if (await saveConfig({ geminiApiKey: "" })) setStatus(t("keyForgot"));
 });
-$("gkeyremember").addEventListener("change", (e) => { if (!e.target.checked) localStorage.removeItem(KEY_STORE); });
+$("gkeyremember").addEventListener("change", (e) => { if (!e.target.checked) Lingo.rememberKey(""); });
 $("gmodel").addEventListener("change", (e) => {
   if (e.target.value === "custom") { $("gmodelcustom").hidden = false; $("gmodelcustom").focus(); return; }
   saveConfig({ geminiModel: e.target.value });
@@ -1636,6 +1814,11 @@ let lanUrl = "";
 let pubTimer = 0;
 let pairRetryTimer = 0;
 let pairing = null;
+// The words the server has, and whether the player has just used this tab.
+let sentVocab = null;
+let claim = document.hasFocus();
+for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => { claim = true; }, true);
+window.addEventListener("focus", () => { claim = true; publishState(); });
 function cancelPairRetry() {
   if (pairRetryTimer) { clearTimeout(pairRetryTimer); pairRetryTimer = 0; }
 }
@@ -1648,7 +1831,7 @@ function startPairing(fresh = false) {
       pairCode = j.code;
       try { localStorage.setItem("gbat-pair", pairCode); } catch {}
       serverUp = true;
-      lastPublishedVocabVer = 0;
+      sentVocab = null;
       connectEvents();
       publishState(true);
     } catch {
@@ -1663,8 +1846,8 @@ function startPairing(fresh = false) {
 }
 function connectEvents() {
   if (events) events.close();
-  const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main"));
-  es.addEventListener("open", () => { serverUp = true; lastPublishedVocabVer = 0; cancelPairRetry(); renderScreenInfo(); publishState(true); });
+  const es = (events = new EventSource(API + "/api/session/" + encodeURIComponent(pairCode) + "/events?role=main&client=" + tabId));
+  es.addEventListener("open", () => { serverUp = true; sentVocab = null; cancelPairRetry(); renderScreenInfo(); publishState(true); });
   es.addEventListener("presence", (ev) => { try { panelCount = JSON.parse(ev.data).panel || 0; } catch {} applyPrefs(); renderScreenInfo(); });
   es.addEventListener("command", (ev) => { try { onCommand(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
   es.addEventListener("error", () => {
@@ -1691,6 +1874,7 @@ function onCommand(cmd) {
   if (cmd.action === "translate") { setStatus(t("remoteTranslate")); doTranslate(); }
   else if (cmd.action === "replay") replayVoice();
   else if (cmd.action === "reveal") reveal(entries.find((e) => e.at === d.entryAt), d.stage, d.next);
+  else if (cmd.action === "undo") undo();
   else if (cmd.action === "originalFirst" && typeof d.enabled === "boolean") setPref("originalFirst", d.enabled);
   else if (cmd.action === "check" && d.entryAt) checkEntry(entries.find((e) => e.at === d.entryAt));
   else if (["retry", "check"].includes(cmd.action) && pendingRetry && d.retryId === pendingRetry.id) retryCapture(cmd.action === "check");
@@ -1708,26 +1892,30 @@ function publishState(now = false) {
   clearTimeout(pubTimer);
   pubTimer = setTimeout(() => {
     const start = Math.max(0, entries.length - 20);
-    const sendVocabVer = vocabVer;
-    const includeVocab = sendVocabVer !== lastPublishedVocabVer;
+    // Only the words that changed. The server asks for the full list when it needs it.
+    const words = { ver: vocabVer, list: vocab };
+    const delta = sentVocab && sentVocab.ver !== words.ver && LingoAnki.vocabDelta(sentVocab.list, words.list);
     const state = {
       entries: entries.slice(start).map((entry) => {
         const { thumb, ...rest } = entry;
         return { ...rest, canCheck: captures.has(entry), stage: stageFor(entry) };
       }), cur: cur - start, total: entries.length,
       originalFirst: prefs.originalFirst, status: lastStatus, retryId: pendingRetry?.id, retryCheck: !!pendingRetry?.options.check,
-      busy, waiting: !!waiting, checking: !!checking, vocabVer: sendVocabVer,
-      ...(includeVocab ? { vocab } : {}),
-      src: prefs.src, dst: prefs.dst, ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
+      busy, waiting: !!waiting, checking: !!checking, vocabVer: words.ver,
+      ...(sentVocab?.ver === words.ver ? {} : delta ? { vocabDelta: { base: sentVocab.ver, ...delta } } : { vocab: words.list }),
+      src: prefs.src, dst: targetLanguage(), ui: prefs.ui, aids: aids(), gloss: prefs.gloss, tts: prefs.tts,
       serverTts: !!(serverCfg && serverCfg.tts), ttsVoice: (serverCfg && serverCfg.ttsVoice) || "",
       rom: romName, hasRom: !!romBuffer, gamepad: gpStatus,
     };
-    fetch(API + "/api/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: pairCode, state }) })
-      .then((r) => {
-        if (r.status === 404) { lastPublishedVocabVer = 0; startPairing(); }
-        else if (r.ok && includeVocab) { lastPublishedVocabVer = Math.max(lastPublishedVocabVer, sendVocabVer); }
-      })
-      .catch(() => {});
+    const body = { code: pairCode, client: tabId, claim, state };
+    claim = false;
+    Lingo.postJSON("/api/publish", body).then((r) => {
+      if (r.needVocab) { sentVocab = null; publishState(true); }
+      else if (!r.ignored) sentVocab = words;
+    }, (e) => {
+      if (body.claim) claim = true;
+      if (e.status === 404) { sentVocab = null; startPairing(); }
+    });
   }, now ? 0 : 150);
 }
 async function loadNetworkInfo() {
@@ -1789,8 +1977,7 @@ function mountAsk() {
 }
 
 applyI18n();
-// restaura los idiomas De / A elegidos en visitas anteriores (si siguen existiendo en la lista)
-for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === prefs[k])) $(k).value = prefs[k];
+fillLanguages();
 setStatus(t("ready"));
 renderEntry();
 renderVocab();

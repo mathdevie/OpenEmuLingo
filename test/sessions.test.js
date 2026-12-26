@@ -6,30 +6,30 @@ const { Sessions, isValidCode, normalizeCode, randomCode, parseHeartbeatMs, DEFA
 test("pairing codes are short, unambiguous and normalized", () => {
   for (let i = 0; i < 200; i++) {
     const c = randomCode();
-    assert.equal(c.length, 4);
+    assert.equal(c.length, 6);
     assert.ok(isValidCode(c), c);
     assert.ok(![..."01OIL"].some((x) => c.includes(x)));
   }
-  assert.equal(normalizeCode(" k7-qm "), "K7QM");
-  assert.ok(isValidCode("k7qm"));
-  assert.ok(!isValidCode("K7Q"));
-  assert.ok(!isValidCode("K0QM")); // 0 is not in the alphabet
+  assert.equal(normalizeCode(" k7q-m2p "), "K7QM2P");
+  assert.ok(isValidCode("k7qm2p"));
+  assert.ok(!isValidCode("K7QM"));
+  assert.ok(!isValidCode("K0QM2P")); // 0 is not in the alphabet
   assert.ok(!CODE_ALPHABET.includes("O"));
 });
 
 test("Sessions.create reuses a remembered code and evicts idle sessions when full", () => {
   let now = 1000;
   const s = new Sessions({ maxSessions: 2, heartbeatMs: 0, now: () => now });
-  const a = s.create("abcd");
-  assert.equal(a.code, "ABCD");
-  assert.equal(s.create("ABCD"), a);
+  const a = s.create("abcdef");
+  assert.equal(a.code, "ABCDEF");
+  assert.equal(s.create("ABCDEF"), a);
   now += 10;
   const b = s.create();
-  assert.notEqual(b.code, "ABCD");
+  assert.notEqual(b.code, "ABCDEF");
   now += 10;
-  s.create("WXYZ"); // full: the oldest idle one (ABCD) is dropped
-  assert.equal(s.get("ABCD"), null);
-  assert.ok(s.get("WXYZ"));
+  s.create("WXYZ23"); // full: the oldest idle one (ABCDEF) is dropped
+  assert.equal(s.get("ABCDEF"), null);
+  assert.ok(s.get("WXYZ23"));
   s.close();
 });
 
@@ -100,10 +100,10 @@ test("main <-> panel sync over SSE: state, presence and remote translate", async
 test("SSE with an unknown code is a 404 (the panel shows the pairing form)", async () => {
   const { base, close } = await startApp();
   try {
-    const s = sse(`${base}/api/events?role=panel&code=QQQQ`);
+    const s = sse(`${base}/api/events?role=panel&code=QQQQQQ`);
     await assert.rejects(s.ready, (e) => e.status === 404);
-    assert.equal((await postJSON(base, "/api/publish", { code: "QQQQ", state: {} })).status, 404);
-    const r = await fetch(`${base}/api/events?role=spy&code=QQQQ`);
+    assert.equal((await postJSON(base, "/api/publish", { code: "QQQQQQ", state: {} })).status, 404);
+    const r = await fetch(`${base}/api/events?role=spy&code=QQQQQQ`);
     assert.equal(r.status, 404); // unknown code is checked first
     await r.text();
   } finally { await close(); }
@@ -112,13 +112,13 @@ test("SSE with an unknown code is a 404 (the panel shows the pairing form)", asy
 test("POST /api/session keeps the code the main tab remembers (bookmarked /panel URLs survive restarts)", async () => {
   const { base, close } = await startApp();
   try {
-    const r = await postJSON(base, "/api/session", { code: "k7qm" });
-    assert.equal(r.json.code, "K7QM");
-    const again = await postJSON(base, "/api/session", { code: "K7QM" });
-    assert.equal(again.json.code, "K7QM");
+    const r = await postJSON(base, "/api/session", { code: "k7qm2p" });
+    assert.equal(r.json.code, "K7QM2P");
+    const again = await postJSON(base, "/api/session", { code: "K7QM2P" });
+    assert.equal(again.json.code, "K7QM2P");
     const junk = await postJSON(base, "/api/session", { code: "<script>" });
     assert.ok(isValidCode(junk.json.code));
-    assert.notEqual(junk.json.code, "K7QM");
+    assert.notEqual(junk.json.code, "K7QM2P");
   } finally { await close(); }
 });
 
@@ -190,20 +190,20 @@ test("boot-scoped SSE event IDs differ across server restarts so Last-Event-ID n
   const s1 = await startApp({ heartbeatMs: 0 });
   let boot1Id = "";
   try {
-    await postJSON(s1.base, "/api/session", { code: "K7QM" });
-    const pub = await postJSON(s1.base, "/api/publish", { code: "K7QM", state: { status: { msg: "before-restart" } } });
+    await postJSON(s1.base, "/api/session", { code: "K7QM2P" });
+    const pub = await postJSON(s1.base, "/api/publish", { code: "K7QM2P", state: { status: { msg: "before-restart" } } });
     boot1Id = pub.json.eventId;
   } finally { await s1.close(); }
 
   const s2 = await startApp({ heartbeatMs: 0 });
   const streams = [];
   try {
-    await postJSON(s2.base, "/api/session", { code: "K7QM" });
-    const pub2 = await postJSON(s2.base, "/api/publish", { code: "K7QM", state: { status: { msg: "after-restart" } } });
+    await postJSON(s2.base, "/api/session", { code: "K7QM2P" });
+    const pub2 = await postJSON(s2.base, "/api/publish", { code: "K7QM2P", state: { status: { msg: "after-restart" } } });
     assert.notEqual(pub2.json.eventId, boot1Id);
 
     // Client reconnects with pre-restart Last-Event-ID (seq 1 from old boot) -> MUST receive new state (seq 1 from new boot)
-    const panel = sse(`${s2.base}/api/session/K7QM/events?role=panel`, { "Last-Event-ID": boot1Id });
+    const panel = sse(`${s2.base}/api/session/K7QM2P/events?role=panel`, { "Last-Event-ID": boot1Id });
     streams.push(panel);
     await panel.ready;
     const ev = await panel.next("state");

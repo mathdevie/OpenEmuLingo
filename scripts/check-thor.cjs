@@ -1,5 +1,6 @@
 // Optional Chrome integration test. Install Playwright outside the repo and pass local
 // ROM copies as arguments. With no ROMs the test uses a synthetic canvas instead.
+// Run one part with ONLY=1920@2. The parts are independent, so they can run at the same time.
 // The server's model transport is a stub. No frames are logged or written to disk.
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
@@ -150,7 +151,7 @@ async function study(main, panel, rom) {
   await panel.check("#pfirstmode");
   await panel.click("#psetclose");
   await main.waitForFunction(() => prefs.originalFirst);
-  await main.selectOption("#dst", "English");
+  await main.selectOption("#dst", "Spanish"); // not in the cache yet
   await main.evaluate(() => {
     setPref("roiPreset", "full");
     $("translate").click();
@@ -249,8 +250,8 @@ async function study(main, panel, rom) {
     assert.equal(await main.evaluate(() => conversation.snapshot().lines.length), 0);
     await main.evaluate(() => doTranslate());
   }
-  main.once("dialog", (d) => d.accept());
   await main.click("#pclear");
+  await main.click("#askactions .primary");
   await main.waitForFunction(() => !entries.length && !conversation.snapshot().lines.length);
   studying = false;
 }
@@ -361,8 +362,11 @@ async function reviewChecks(main, panel) {
         $("pfirst").click();
         $("out").querySelector(".actions button:last-child").click();
       } else {
-        window.confirm = () => true;
+        const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
         $("pclear").click();
+        await tick();
+        $("askactions").firstChild.click();
+        await tick();
         if (busy || $("translate").disabled || lastStatus.msg !== t("ready")) throw Error("Clear did not reset");
       }
       release();
@@ -370,7 +374,7 @@ async function reviewChecks(main, panel) {
       window.fetch = original;
       if (conversation.pages.length || busy || lastStatus.msg === t("translating")) throw Error("Stale context or status");
       if (action === "clear" ? entries.length : entries[cur]?.data.original !== action) throw Error("Lost result: " + action);
-      if (action === "language" && entries[cur].dst !== "English") throw Error("Changed request language");
+      if (action === "language" && entries[cur].dst !== "Spanish") throw Error("Changed request language");
     }
   });
 }
@@ -516,7 +520,7 @@ async function readability(main, panel) {
             assert.match(await panel.textContent("#pword"), /A narrow path/);
             if (await panel.locator(".wp-detail").count()) assert.equal(await panel.textContent(".wp-meaning"), word.g);
           } else assert.equal(await panel.textContent(".wp-meaning"), word.g);
-          assert.equal(await panel.textContent(".wp-meta"), word.r);
+          assert.equal(await panel.textContent(".wp-meta"), word.n ? word.r : word.k || "");
           await panel.evaluate(() => {
             const rect = (s) => document.querySelector(s).getBoundingClientRect();
             const middle = (r) => r.y + r.height / 2;
@@ -534,6 +538,27 @@ async function readability(main, panel) {
       }
     }
   }
+}
+
+// The menu covers the screen, scrolls to its end, and shows the languages and the status.
+async function menu(p) {
+  await p.click("#menubtn");
+  const inside = (selector) => p.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth &&
+      !!hit?.closest(s);
+  }, selector);
+  await p.evaluate(() => setStatus("Saved"));
+  assert.deepEqual(await p.evaluate(() => { const r = $("menu").getBoundingClientRect(); return [r.x, r.y, r.width >= innerWidth - 1, r.height]; }),
+    [0, 0, true, await p.evaluate(() => innerHeight)]);
+  for (const s of ["#resume", "#src", "#dst", "#status"]) assert.ok(await inside(s), s + " is visible in the menu");
+  assert.ok(await p.isHidden("#roicustom"));
+  await p.locator("#menu > :last-child summary").scrollIntoViewIfNeeded();
+  for (const s of ["#menu > :last-child", "#resume", "#status"]) assert.ok(await inside(s), s + " after scrolling");
+  assert.ok(await p.evaluate(() => $("menu").scrollWidth <= $("menu").clientWidth && !$("menu").parentElement.closest("[hidden]")));
+  await p.click("#resume");
+  await p.waitForSelector("#menu", { state: "hidden" });
 }
 
 async function scenario(browser, base, width, scale, rom) {
@@ -555,17 +580,20 @@ async function scenario(browser, base, width, scale, rom) {
     await panel.goto(base + "/panel?code=" + await main.evaluate(() => pairCode));
     await main.waitForSelector("main.noside");
     await fit(main);
+    await menu(main);
     await load(main, rom);
     await fit(main);
     requests.length = 0;
     await panel.click("#ptranslate");
+    // Without the side panel the status is on top of the game.
+    await main.waitForSelector("#gamenotice #status");
     await panel.waitForSelector("#pout .w");
     assert.equal(requests.length, 1);
     assert.doesNotMatch(await main.textContent("#status"), /confidence|confianza|%/i);
     assert.equal(await panel.textContent("#pout .separator"), "！");
     await card(panel, "#pword", "#pout .w");
     await main.waitForFunction(() => vocab.length === 1);
-    assert.ok(await main.evaluate(() => vocab[0].example === "空へ！" && vocab[0].exampleReading === "sora e" &&
+    assert.ok(await main.evaluate(() => vocab[0].example === "空へ！" && vocab[0].reading === "そら" && vocab[0].exampleReading.replace(/\s/g, "") === "そらへ" &&
       vocab[0].audioText === vocab[0].example && vocab[0].screenshot === entries[cur].thumb));
     await panel.waitForSelector("#pvocab .vex .ico", { state: "attached" });
     await main.click("#sidebtn");
@@ -647,6 +675,7 @@ async function scenario(browser, base, width, scale, rom) {
       if (rom) console.log("Game", i + 1);
       for (const width of [1920, 1240]) {
         for (const scale of [1, 1.5, 2, 2.5]) {
+          if (process.env.ONLY && process.env.ONLY !== width + "@" + scale) continue;
           const { base, close } = await startApp({ env: { PROVIDER: "gemini", GEMINI_API_KEY: "mock" }, fetchImpl: mock });
           try { await scenario(browser, base, width, scale, rom); }
           finally { await close(); }

@@ -24,7 +24,7 @@ function makeStatesStore(initial = {}) {
   return {
     async getAll() { return [...map.entries()].map(([key, value]) => ({ key, value })); },
     async put(key, value) { map.set(key, value); },
-    async clear() { map.clear(); },
+    async replaceAll(records) { map.clear(); for (const r of records) map.set(r.key, r.value); },
     get(key) { return map.get(key); },
     keys() { return [...map.keys()].sort(); },
   };
@@ -49,7 +49,7 @@ test("exportBundle + importBundle round-trips vocab, history, settings, SRAM, an
       gpLayout: "nintendo", hkTranslate: "L2", hkReplay: "R2",
     }),
     "gbat-panel-prefs": JSON.stringify({ zh: "zhuyin", tones: true, text: 1.25 }),
-    "gbat-pair": "K7QM",
+    "gbat-pair": "K7QM2P",
     "com.endrift.gbajs.AGB1": SRAM_B64,
   });
   const saveStateObj = {
@@ -79,7 +79,7 @@ test("exportBundle + importBundle round-trips vocab, history, settings, SRAM, an
   assert.equal(bundle.settings.prefs.roiPreset, "bottom");
   assert.equal(bundle.settings.prefs.acDeck, "ThorDeck");
   assert.equal(bundle.settings.panelPrefs.zh, "zhuyin");
-  assert.equal(bundle.settings.pairCode, "K7QM");
+  assert.equal(bundle.settings.pairCode, "K7QM2P");
   assert.deepEqual(bundle.settings.server, {
     provider: "gemini", geminiModel: "gemini-3.5-flash-lite", ttsModel: "gemini-3.8-flash-lite-tts", ttsVoice: "Puck",
   });
@@ -108,7 +108,7 @@ test("exportBundle + importBundle round-trips vocab, history, settings, SRAM, an
   assert.equal(JSON.parse(dstStorage.getItem("gbat-entries")).length, 1);
   assert.equal(JSON.parse(dstStorage.getItem("gbat-prefs")).acDeck, "ThorDeck");
   assert.equal(JSON.parse(dstStorage.getItem("gbat-panel-prefs")).zh, "zhuyin");
-  assert.equal(dstStorage.getItem("gbat-pair"), "K7QM");
+  assert.equal(dstStorage.getItem("gbat-pair"), "K7QM2P");
   assert.equal(dstStorage.getItem("com.endrift.gbajs.AGB1"), SRAM_B64);
 
   const restoredState = dstStates.get("romA:manual");
@@ -341,23 +341,23 @@ test("importBundle keeps gbat-pair and active pairCode consistent via preservePa
     app: "OpenEmuLingo",
     vocab: [],
     history: [],
-    settings: { prefs: { ui: "en" }, pairCode: "K7QM" },
+    settings: { prefs: { ui: "en" }, pairCode: "K7QM2P" },
     saves: { sram: [], states: [] },
   };
 
-  // 1) Active session code "B8JK" preserved -> localStorage["gbat-pair"] stays "B8JK" (no divergence from live SSE session)
-  const liveStorage = makeStorage({ "gbat-pair": "B8JK" });
+  // 1) Active session code "B8JK3R" preserved -> localStorage["gbat-pair"] stays "B8JK3R" (no divergence from live SSE session)
+  const liveStorage = makeStorage({ "gbat-pair": "B8JK3R" });
   const liveRes = await Backup.importBundle(incoming, {
     mode: "replace",
     storage: liveStorage,
     statesStore: makeStatesStore(),
-    preservePairCode: "B8JK",
+    preservePairCode: "B8JK3R",
   });
   assert.equal(liveRes.ok, true);
-  assert.equal(liveRes.pairCode, "B8JK");
-  assert.equal(liveStorage.getItem("gbat-pair"), "B8JK");
+  assert.equal(liveRes.pairCode, "B8JK3R");
+  assert.equal(liveStorage.getItem("gbat-pair"), "B8JK3R");
 
-  // 2) No active session code -> bundle's pairCode "K7QM" is restored cleanly
+  // 2) No active session code -> bundle's pairCode "K7QM2P" is restored cleanly
   const coldStorage = makeStorage();
   const coldRes = await Backup.importBundle(incoming, {
     mode: "merge",
@@ -366,8 +366,8 @@ test("importBundle keeps gbat-pair and active pairCode consistent via preservePa
     preservePairCode: "",
   });
   assert.equal(coldRes.ok, true);
-  assert.equal(coldRes.pairCode, "K7QM");
-  assert.equal(coldStorage.getItem("gbat-pair"), "K7QM");
+  assert.equal(coldRes.pairCode, "K7QM2P");
+  assert.equal(coldStorage.getItem("gbat-pair"), "K7QM2P");
 });
 
 test("pickAllowed validates enums, numeric ranges, ROI bounds, and URL shapes on import (Nit #2)", async () => {
@@ -450,7 +450,7 @@ test("backup import preserves hkTranslate/hkReplay HOME and enforces server CODE
 
   // Nit #1: PAIR_CODE_ALPHABET matches lib/sessions.js CODE_ALPHABET (no 0/O, 1/I/L)
   assert.equal(Backup.PAIR_CODE_ALPHABET, CODE_ALPHABET);
-  for (const badCode of ["LLLL", "KL7M", "I234", "O234", "0234", "1234"]) {
+  for (const badCode of ["LLLLLL", "KL7M2P", "I23456", "O23456", "023456", "123456", "K7QM"]) {
     assert.equal(Backup.PAIR_CODE_RE.test(badCode), false, `expected ${badCode} rejected`);
     const st = makeStorage();
     const res = await Backup.importBundle({
@@ -474,12 +474,12 @@ test("backup import preserves hkTranslate/hkReplay HOME and enforces server CODE
     app: "OpenEmuLingo",
     vocab: [],
     history: [],
-    settings: { prefs: {}, pairCode: "K7QM" },
+    settings: { prefs: {}, pairCode: "K7QM2P" },
     saves: { sram: [], states: [] },
   }, { mode: "merge", storage: okStorage, statesStore: makeStatesStore() });
   assert.equal(okRes.ok, true);
-  assert.equal(okRes.pairCode, "K7QM");
-  assert.equal(okStorage.getItem("gbat-pair"), "K7QM");
+  assert.equal(okRes.pairCode, "K7QM2P");
+  assert.equal(okStorage.getItem("gbat-pair"), "K7QM2P");
   assert.equal(okRes.settingsRestored, 1);
 });
 

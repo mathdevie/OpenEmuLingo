@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const Chinese = require("../public/chinese.js");
+const Anki = require("../public/anki.js");
 
 function loadLingo(extraGlobals = {}) {
   const mkNode = (tag) => ({
@@ -17,7 +18,7 @@ function loadLingo(extraGlobals = {}) {
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     document: { createElement: mkNode, createTextNode: (t) => ({ nodeType: 3, textContent: t }) },
     LingoChinese: Chinese,
-    URL,
+    URL, URLSearchParams, LingoAnki: Anki,
     ...extraGlobals,
   };
   sandbox.window = sandbox;

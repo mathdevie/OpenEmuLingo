@@ -126,8 +126,9 @@ The emulator, save states and UI are static files, so they can be hosted on GitH
 part still runs on **your** machine: the hosted page calls a local `node server.js`, which talks to
 your local Ollama.
 
-1. Start Ollama and the server on your computer (steps 1–4 above). You don't need to open
-   `localhost:3000` yourself.
+1. Start Ollama. Then start the server and allow the hosted page:
+   `ALLOWED_ORIGINS=https://darkxex.github.io node server.js`
+   (PowerShell: `$env:ALLOWED_ORIGINS="https://darkxex.github.io"; node server.js`).
 2. Open the hosted page: <https://darkxex.github.io/OpenEmuLingo/>
 3. Load a ROM and translate as usual. The page sends requests to `http://localhost:3000`.
 
@@ -135,10 +136,12 @@ Notes:
 
 - Pages can only serve static files, so without `node server.js` running locally the page loads and
   plays games but can't translate (it shows "Can't reach the translation server").
-- The server accepts requests only from `localhost` and from `https://darkxex.github.io`. To allow
-  another origin (for example your own fork): `ALLOWED_ORIGINS=https://you.github.io node server.js`.
+- By default the server accepts only its own pages: `localhost`, IP addresses and local network names.
+  Other websites, including the hosted page, need `ALLOWED_ORIGINS` (comma separated). Use it for your
+  own domain name too, for example behind a reverse proxy.
 - To point the page at a different server or port, open it once with `?api=`, for example
-  `...?api=http://localhost:8080`. It is remembered in your browser; `?api=` (empty) resets it.
+  `...?api=http://localhost:8080`. It is remembered in your browser; `?api=` (empty) resets it. An
+  address on another computer needs your confirmation.
 - Browsers: Chrome and Edge may ask for permission to access devices on your local network, so
   click Allow. Firefox works. Safari blocks `https` pages from calling `http://localhost`, so use
   the local page there.
@@ -176,7 +179,7 @@ for translations, glosses and vocabulary. The game fits the available height as 
    file from the device. Set **From** to the language on screen and **To** to your preferred translation.
    Press **◧** if those selectors are hidden.
 3. On the other screen, open the URL in **Menu → Second screen**. You can also append `/panel`
-   to the server address and enter the four-character pairing code. Keep both windows open.
+   to the server address and enter the six-character pairing code. Keep both windows open.
 4. Press a controller button and check **Menu → Gamepad**. If the controller is missing, see
    [LAN HTTPS setup](#lan-https-setup-ayn-thor). Tap **Translate** on either screen or press **L2**.
    Press **R2** to hear the original line again.
@@ -219,7 +222,8 @@ Tap a word for its reading, meaning and **Save** in one row. Longer explanations
 scroll below that row. The panel also has dialogue history, a tutor box and Anki export. Sync uses
 Server-Sent Events (`: ping` keepalive heartbeats, boot-scoped `Last-Event-ID`, and lightweight status updates) plus
 small HTTP calls, with no npm dependencies. The pairing code stays the same across server restarts, so you can bookmark
-the panel URL.
+the panel URL. Ten wrong codes in a minute block pairing for that address until the minute ends.
+If the game is open in two tabs, the panel follows the one you used last.
 
 **Android Chrome & 120 Hz tips:**
 
@@ -344,9 +348,12 @@ to move everything in one file:
 
 1. On the old origin (`http://...`), open **Menu → Backup & restore** and click **Export Backup** to download
    `openemulingo-backup.json`.
-2. On the new origin (`https://...`), open **Menu → Backup & restore**, pick **Merge** (default: preserves existing
-   cards/history/saves and adds/enriches from the bundle) or **Replace** (overwrites from the bundle), and click
+2. On the new origin (`https://...`), open **Menu → Backup & restore**, pick **Merge** or **Replace**, and click
    **Import Backup**.
+   - **Merge** (default) keeps your cards and history and adds what is missing. The newer of two saves stays.
+     When the dates cannot tell, the app asks. No answer keeps the save on this device.
+   - **Replace** deletes what is on this device first. It asks before that and offers an export. If the saves in
+     the file do not fit, nothing changes.
 3. OpenEmuLingo immediately reloads vocabulary, dialogue history, settings, textbox ROI, and saves, and syncs the
    restored state to `/panel`. If a pairing session is already active, its pairing code is preserved so any connected
    `/panel` stays live; otherwise the backup's pairing code is restored.
@@ -398,7 +405,12 @@ Ollama is still the default and keeps working the same way. To use Google's Gemi
 - **Save states** (`Ctrl+S` / `Ctrl+L`) are stored in your browser (IndexedDB), per ROM. Nothing is saved or
   loaded automatically: a ROM always starts from the beginning until you press *Load*.
 - **In-game saves** (`.sav`): load one from the Menu → *Load .sav* (this resets the game, as on real
-  hardware) and download it with *Download .sav*.
+  hardware) and download it with *Download .sav*. Loading asks first when the game already has a save.
+- Each version of a game has its own save, also when two versions share a cartridge code (for example an
+  original and a translated copy). The first time you load another version, you can copy the save to it.
+- Saves from older releases still load. The old entry stays in the browser after the game writes a new one.
+  It is given up only when the browser has no space for both.
+- **Undo** appears after you overwrite a save state, delete a line or remove a word.
 
 ## Rich Anki export & AnkiConnect
 
@@ -461,7 +473,7 @@ Environment variables, all optional:
 | `TTS_CACHE_MAX_ENTRIES` | `200` | Maximum number of cached TTS audio files on disk before oldest eviction |
 | `TTS_CACHE_MAX_BYTES` | `67108864` | Maximum total bytes (64 MiB) for the disk TTS cache before oldest eviction |
 | `SSE_HEARTBEAT_MS` | `15000` | Interval in ms for SSE `: ping` keepalive comments (`0` disables heartbeats) |
-| `ALLOWED_ORIGINS` | `https://darkxex.github.io` | Extra web origins allowed to call the API (comma separated) |
+| `ALLOWED_ORIGINS` | – | Other websites that may use this server, for example `https://darkxex.github.io` (comma separated) |
 
 Examples:
 

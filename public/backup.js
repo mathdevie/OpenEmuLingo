@@ -3,14 +3,14 @@
 // into a single versioned JSON file (schemaVersion: 1). Zero dependencies.
 // Shared by the browser (window.LingoBackup) and node --test (require).
 (function (root, factory) {
-  if (typeof module === "object" && module.exports) module.exports = factory(require("./anki.js"), require("./gamepad.js"));
-  else root.LingoBackup = factory(root.LingoAnki, root.LingoGamepad);
-})(typeof self !== "undefined" ? self : this, function (Anki, Gamepad) {
+  if (typeof module === "object" && module.exports) module.exports = factory(require("./anki.js"), require("./gamepad.js"), require("./saves.js"));
+  else root.LingoBackup = factory(root.LingoAnki, root.LingoGamepad, root.LingoSaves);
+})(typeof self !== "undefined" ? self : this, function (Anki, Gamepad, Saves) {
   "use strict";
 
   const SCHEMA_VERSION = 1;
   const APP_NAME = "OpenEmuLingo";
-  const SRAM_PREFIX = "com.endrift.gbajs.";
+  const SRAM_PREFIX = Saves.PREFIX;
   const IDB_NAME = "gba-translator";
   const IDB_STORE = "states";
   const MAX_BUNDLE_CHARS = 32 * 1024 * 1024; // 32 MiB hard safety cap
@@ -33,7 +33,7 @@
   ];
   const SECRET_KEY_RE = /(api[_-]?key|secret|token|password|passwd|auth|credential|cookie|private[_-]?key|gemini[_-]?key)/i;
   const PAIR_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // matches lib/sessions.js CODE_ALPHABET (no 0/O, 1/I/L)
-  const PAIR_CODE_RE = new RegExp("^[" + PAIR_CODE_ALPHABET + "]{4}$");
+  const PAIR_CODE_RE = new RegExp("^[" + PAIR_CODE_ALPHABET + "]{6}$");
   const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 
   const TYPED_ARRAYS = {
@@ -343,12 +343,15 @@
           });
         } finally { db.close(); }
       },
-      async clear() {
+      // One transaction: either every state is replaced or none is.
+      async replaceAll(records) {
         const db = await openDb();
         try {
           await new Promise((resolve, reject) => {
             const tx = db.transaction(IDB_STORE, "readwrite");
-            tx.objectStore(IDB_STORE).clear();
+            const st = tx.objectStore(IDB_STORE);
+            st.clear();
+            for (const rec of records) st.put(rec.value, rec.key);
             tx.oncomplete = () => resolve();
             tx.onerror = tx.onabort = () => reject(tx.error);
           });
@@ -432,6 +435,7 @@
     panelPrefs: panelPrefsOverride,
     serverConfig = null,
     now = () => new Date().toISOString(),
+    onWarning = () => {}, // a backup without its save states must not look complete
   } = {}) {
     const rawVocab = Array.isArray(vocabOverride)
       ? vocabOverride
@@ -475,6 +479,7 @@
         key: k,
         encoding: "base64",
         byteLength: base64ByteLength(val),
+        ...(Saves.timeOf(storage, k) ? { savedAt: Saves.timeOf(storage, k) } : {}),
         data: val.trim(),
       });
     }
@@ -501,7 +506,9 @@
           });
         }
         states.sort((a, b) => a.key.localeCompare(b.key));
-      } catch {}
+      } catch (e) {
+        onWarning("Could not read the save states: " + (e && e.message || "IndexedDB error"));
+      }
     }
 
     return {
@@ -611,7 +618,7 @@
     const sram = [];
     for (let i = 0; i < rawSram.length; i++) {
       const item = rawSram[i];
-      if (!isPlainObject(item) || typeof item.key !== "string" || !item.key.startsWith(SRAM_PREFIX) || item.key.length <= SRAM_PREFIX.length) {
+      if (!isPlainObject(item) || typeof item.key !== "string" || !item.key.startsWith(SRAM_PREFIX)) {
         return { ok: false, error: `Invalid SRAM save key at index ${i} (must start with "${SRAM_PREFIX}").` };
       }
       if (item.encoding !== "base64" || typeof item.data !== "string" || !isValidBase64(item.data)) {
@@ -621,7 +628,7 @@
       if (item.byteLength !== undefined && Number(item.byteLength) !== actualBytes) {
         return { ok: false, error: `SRAM byteLength mismatch for "${item.key}".` };
       }
-      sram.push({ key: item.key, data: item.data.trim(), byteLength: actualBytes });
+      sram.push({ key: item.key, data: item.data.trim(), byteLength: actualBytes, savedAt: Number(item.savedAt) || 0 });
     }
 
     const states = [];
@@ -717,6 +724,75 @@
     return { entries, historyAdded: entries.filter((e) => !seen.has(keyOf(e))).length };
   }
 
+  // The save on this device that an imported entry would replace or hide, or null.
+  function localSave(storage, key, bundleKeys) {
+    const at = (k) => ({ key: k, data: storageGet(storage, k), at: Saves.timeOf(storage, k) });
+    if (storageGet(storage, key)) return at(key);
+    const { code, id } = Saves.parseKey(key);
+    // Before its first own save, a version still reads the old shared entry.
+    if (id) return storageGet(storage, Saves.oldKey(code)) ? at(Saves.oldKey(code)) : null;
+    // An old shared entry has no effect here once a version has its own save.
+    const own = code && !bundleKeys.some((k) => { const o = Saves.parseKey(k); return o.id && o.code === code; })
+      ? Saves.versions(storage, code)[0] : null;
+    return own ? at(own.key) : null;
+  }
+
+  // Merge never replaces a newer save. When the dates cannot tell, the player decides. No answer keeps this device's save.
+  async function pickNewer({ name, kind, localAt, backupAt, exportedAt }, resolveSave) {
+    if (localAt && backupAt) return backupAt > localAt;
+    return typeof resolveSave === "function" && await resolveSave({ name, kind, localAt, backupAt, exportedAt }) === true;
+  }
+
+  async function mergeSaves(storage, saves, exportedAt, resolveSave) {
+    const writes = [];
+    let kept = 0;
+    const bundleKeys = saves.map((s) => s.key);
+    for (const s of saves) {
+      const local = localSave(storage, s.key, bundleKeys);
+      if (!local) { writes.push(s); continue; }
+      if (local.data === s.data) continue;
+      const { code, id } = Saves.parseKey(s.key);
+      if (await pickNewer({ name: code, kind: "save", localAt: local.at, backupAt: s.savedAt, exportedAt }, resolveSave)) {
+        // An old backup knows only the cartridge code. Put it where the game reads it.
+        writes.push(id ? s : { ...s, key: local.key });
+      } else kept++;
+    }
+    return { writes, kept };
+  }
+
+  async function mergeStates(store, states, exportedAt, resolveSave) {
+    const local = new Map((await store.getAll()).map((r) => [r.key, r.value]));
+    const writes = [];
+    let kept = 0;
+    for (const st of states) {
+      const mine = local.get(st.key);
+      if (!mine) { writes.push(st); continue; }
+      const localAt = Number(mine.savedAt) || 0, backupAt = Number(st.value.savedAt) || 0;
+      if (localAt && localAt === backupAt) continue;
+      if (await pickNewer({ name: String(mine.romCode || ""), kind: "state", localAt, backupAt, exportedAt }, resolveSave)) writes.push(st);
+      else kept++;
+    }
+    return { writes, kept };
+  }
+
+  async function replaceStates(store, records) {
+    if (typeof store.replaceAll === "function") return store.replaceAll(records);
+    const before = await store.getAll();
+    const fill = async (list) => { await store.clear(); for (const r of list) await store.put(r.key, r.value); };
+    try { await fill(records); } catch (e) { await fill(before); throw e; }
+  }
+
+  // Everything an import may change in localStorage, to put it back when a step fails.
+  function snapshotStorage(storage) {
+    const keys = ["gbat-vocab", "gbat-entries", "gbat-prefs", "gbat-panel-prefs", "gbat-pair", Saves.TIMES];
+    const mine = () => [...keys, ...storageKeys(storage).filter((k) => k.startsWith(SRAM_PREFIX))];
+    const before = mine().map((k) => [k, storageGet(storage, k)]);
+    return () => {
+      for (const k of mine()) storageRemove(storage, k); // first free the space
+      for (const [k, v] of before) if (v !== null && v !== undefined) storageSet(storage, k, v);
+    };
+  }
+
   // ---- Import (validates first -> never mutates storage on invalid/corrupt input)
   async function importBundle(input, {
     mode = "merge",
@@ -725,6 +801,7 @@
     defaultPrefs = {},
     preservePairCode = "",
     maxBytes = MAX_BUNDLE_CHARS,
+    resolveSave,
   } = {}) {
     if (mode !== "merge" && mode !== "replace") {
       return { ok: false, error: `Invalid import mode: ${String(mode)} (expected "merge" or "replace").` };
@@ -733,6 +810,19 @@
     if (!checked.ok) return { ok: false, error: checked.error };
     const { bundle } = checked;
     const warnings = [];
+    const store = statesStore !== undefined ? statesStore : createBrowserStatesStore();
+
+    // Ask about every save first. A cancelled or failed question then leaves this device as it was.
+    let sram = { writes: bundle.saves.sram, kept: 0 };
+    let states = { writes: bundle.saves.states, kept: 0 };
+    if (mode === "merge") {
+      if (storage) sram = await mergeSaves(storage, bundle.saves.sram, bundle.exportedAt, resolveSave);
+      if (store && states.writes.length) {
+        try { states = await mergeStates(store, bundle.saves.states, bundle.exportedAt, resolveSave); }
+        catch (e) { return { ok: false, error: "Could not read the save states on this device: " + (e && e.message || "IndexedDB error") }; }
+      }
+    }
+    const restore = storage ? snapshotStorage(storage) : () => {};
 
     // 1) Compute merged/replaced vocab & history in memory
     const curVocab = parseJsonSafe(storageGet(storage, "gbat-vocab"), []);
@@ -818,37 +908,45 @@
       }
     }
 
-    // 5) Persist GBA SRAM saves (localStorage keys with com.endrift.gbajs. prefix)
+    // 5) Game saves. In Replace mode a save that does not fit cancels the import and restores this device.
     let savesRestored = 0;
+    const undone = (what) => {
+      restore();
+      return { ok: false, error: what + " Nothing was changed.", warnings };
+    };
     if (storage) {
       if (mode === "replace") {
-        for (const k of storageKeys(storage)) {
-          if (k.startsWith(SRAM_PREFIX)) storageRemove(storage, k);
-        }
+        for (const k of storageKeys(storage)) if (k.startsWith(SRAM_PREFIX)) storageRemove(storage, k);
+        storageRemove(storage, Saves.TIMES);
       }
-      for (const s of bundle.saves.sram) {
+      for (const s of sram.writes) {
         try {
           storageSet(storage, s.key, s.data);
+          Saves.setTime(storage, s.key, s.savedAt); // no date stays "unknown", so a later merge asks
           savesRestored++;
         } catch {
+          if (mode === "replace") return undone("Browser storage full: the game saves do not fit.");
           warnings.push(`Could not store SRAM save "${s.key}" (storage quota exceeded).`);
         }
       }
     }
 
-    // 6) Persist GBA save states (IndexedDB "gba-translator" / "states")
-    const store = statesStore !== undefined ? statesStore : createBrowserStatesStore();
+    // 6) Save states (IndexedDB "gba-translator" / "states")
     if (store && typeof store.put === "function") {
       try {
-        if (mode === "replace" && typeof store.clear === "function") {
-          await store.clear();
-        }
-        for (const st of bundle.saves.states) {
-          await store.put(st.key, st.value);
-          savesRestored++;
+        if (mode === "replace") {
+          await replaceStates(store, states.writes);
+          savesRestored += states.writes.length;
+        } else {
+          for (const st of states.writes) {
+            await store.put(st.key, st.value);
+            savesRestored++;
+          }
         }
       } catch (e) {
-        warnings.push(`Could not store save state(s): ${e && e.message ? e.message : "IndexedDB error"}`);
+        const why = e && e.message ? e.message : "IndexedDB error";
+        if (mode === "replace") return undone(`Could not store the save states: ${why}.`);
+        warnings.push(`Could not store save state(s): ${why}`);
       }
     } else if (bundle.saves.states.length > 0) {
       warnings.push("IndexedDB unavailable: save states were skipped.");
@@ -862,6 +960,7 @@
       historyAdded,
       settingsRestored,
       savesRestored,
+      savesKept: sram.kept + states.kept,
       warnings,
       vocab: finalVocab,
       history: savedHistory,

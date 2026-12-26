@@ -18,7 +18,7 @@ const https = require("https");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { Sessions, isValidCode, normalizeCode, parseHeartbeatMs } = require("./lib/sessions");
+const { Sessions, Attempts, isValidCode, normalizeCode, parseHeartbeatMs } = require("./lib/sessions");
 const gemini = require("./lib/gemini");
 const { TtsCache, ttsCacheKey } = require("./lib/tts-cache");
 const Chinese = require("./public/chinese.js");
@@ -154,15 +154,14 @@ If there is no readable text, return {"detectedLanguage":"","confidence":0,"regi
 }
 
 // ---------------------------------------------------------------- normalize model output
-// Strips icons that aren't text (▼ "continue", ♥, ♪, arrows, ★...): otherwise TTS reads them aloud.
-const SYMBOLS = /[\p{So}\p{Cf}\uFE0F\u2190-\u21FF]/gu;
-const stripSymbols = (v) => String(v ?? "").replace(SYMBOLS, "").replace(/\s{2,}/g, " ").trim();
+const { stripSymbols } = Chinese;
 const hasText = (v) => /[\p{L}\p{N}]/u.test(v);
 
 // Drawings read as text ("T-T", "A.A", "O_O"): only single Latin letters separated by symbols, no digits.
 function isJunk(original) {
   const o = String(original || "");
   if (!o || /[^\p{Script=Latin}\p{P}\p{S}\s]/u.test(o) || /\d/.test(o)) return false;
+  if (/^\p{L}(?:\s*\/\s*\p{L})+$/u.test(o)) return false; // "A / B" is a choice, not a drawing
   const words = o.match(/\p{L}+/gu) || [];
   return words.length >= 2 && words.every((w) => w.length === 1);
 }
@@ -291,8 +290,18 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     maxEntries: Number(env.TTS_CACHE_MAX_ENTRIES) || 200,
     maxBytes: Number(env.TTS_CACHE_MAX_BYTES) || 64 * 1024 * 1024,
   });
-  const ALLOWED = (env.ALLOWED_ORIGINS || "https://darkxex.github.io").split(",").map((x) => x.trim()).filter(Boolean);
+  const ALLOWED = (env.ALLOWED_ORIGINS || "").split(",").map((x) => x.trim()).filter(Boolean);
   let port = Number(env.PORT) || 3000;
+
+  const ALLOWED_HOSTS = [os.hostname().toLowerCase(), ...ALLOWED.map((o) => { try { return new URL(o).hostname; } catch { return ""; } })].filter(Boolean);
+  const attempts = new Attempts();
+
+  // One model call per question: a second tap, tab or retry waits for the call already running.
+  const running = new Map();
+  function once(key, call) {
+    if (!running.has(key)) running.set(key, call().finally(() => running.delete(key)));
+    return running.get(key);
+  }
 
   // ---- model calls
   async function callOllama(b64, prompt, model = config.ollamaModel) {
@@ -346,12 +355,14 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     }
     const hint = focus ? "\nFocus on the " + focus + " dialogue box. Include choices, yes/no menus and status text anywhere on the full frame." : "";
     const prompt = buildPrompt(src, dst, learn) + hint + Learning.contextPrompt(context);
-    const out = normalize(await callModel(b64, prompt, model), { sourceLanguage: src, context });
-    if (out.regions.length > 0) {
-      byImage.set(key, out);
-      while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);
-    }
-    return out;
+    return once("translate|" + key, async () => {
+      const out = normalize(await callModel(b64, prompt, model), { sourceLanguage: src, context });
+      if (out.regions.length > 0) {
+        byImage.set(key, out);
+        while (byImage.size > maxImageCache) byImage.delete(byImage.keys().next().value);
+      }
+      return out;
+    });
   }
 
   // ---- /api/word (text only: fast)
@@ -362,48 +373,53 @@ function createApp({ env = process.env, fetchImpl = (...a) => fetch(...a), netwo
     if (!word) throw Object.assign(new Error("word required"), { status: 400 });
     const sentence = clean(body.sentence, 400);
     const translation = clean(body.translation, 400);
+    // The same characters can be two words in one line (行 háng / xíng). These say which one was tapped.
+    const reading = clean(body.reading, 80);
+    const meaning = clean(body.meaning, 120);
     const source = clean(body.sourceLanguage, 40) || "auto";
     const target = clean(body.targetLanguage, 40) || "English";
     const model = config.provider === "gemini" ? config.geminiModel : config.ollamaModel;
-    const key = [word, sentence, source, target, config.provider, model].join("|");
+    const key = JSON.stringify([word, reading, meaning, sentence, source, target, config.provider, model]);
     if (byWord.has(key)) return byWord.get(key);
-    const lang = source === "auto" ? "the language of the sentence" : source;
-    const askChinese = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || word));
-    const zh = askChinese
-      ? ' For Chinese, "reading" is Hanyu Pinyin with tone marks and "readingNumbered" the same with tone numbers (ni3 hao3).'
-      : "";
-    const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
-Explain the word or expression "${word}" as used in this sentence: "${sentence}"${translation ? ` (translation: "${translation}")` : ""}.
+    return once("word|" + key, async () => {
+      const lang = source === "auto" ? "the language of the sentence" : source;
+      const askChinese = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || word));
+      const zh = askChinese
+        ? ' For Chinese, "reading" is Hanyu Pinyin with tone marks and "readingNumbered" the same with tone numbers (ni3 hao3).'
+        : "";
+      const prompt = `You are a language tutor. The learner is studying ${lang} through a video game.
+Explain the word or expression "${word}" as used in this sentence: "${sentence}"${translation ? ` (translation: "${translation}")` : ""}.${reading ? ` Here it is read "${reading}".` : ""}${meaning ? ` Here it means "${meaning}".` : ""}
 Write every explanation in ${target}; write the example sentences in ${lang}.${zh}
 Answer ONLY with JSON:
 {"word":"${word}","reading":"<pronunciation or romanization if the script is not Latin, else empty>","readingNumbered":"<pinyin with tone numbers, only for Chinese>","partOfSpeech":"<noun, verb, idiom...>",
  "meaning":"<what it means in THIS sentence>","otherMeanings":"<other common meanings, short, or empty>",
  "examples":[{"text":"<new example sentence using it>","translation":"<in ${target}>"}],"note":"<short usage tip or empty>"}
 Give 2 or 3 examples, simple and natural.`;
-    const d = parseJSON(await callModel(null, prompt));
-    const out = {
-      word: clean(d.word, 80) || word,
-      reading: clean(d.reading, 80),
-      partOfSpeech: clean(d.partOfSpeech, 60),
-      meaning: clean(d.meaning, 300),
-      otherMeanings: clean(d.otherMeanings, 300),
-      note: clean(d.note, 300),
-      examples: list(d.examples)
-        .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
-        .filter((e) => e.text).slice(0, 3),
-    };
-    const rawNumbered = clean(d.readingNumbered, 80);
-    const toned = !!rawNumbered || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(out.reading);
-    const isChineseWord = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || out.word) && toned);
-    if (isChineseWord && Chinese.looksChinese(out.word)) {
-      const c = Chinese.completeReading({ w: out.word, r: out.reading, n: rawNumbered });
-      out.reading = c.r;
-      if (c.n) out.readingNumbered = c.n;
-    }
-    if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
-    byWord.set(key, out);
-    if (byWord.size > 500) byWord.delete(byWord.keys().next().value);
-    return out;
+      const d = parseJSON(await callModel(null, prompt));
+      const out = {
+        word: clean(d.word, 80) || word,
+        reading: clean(d.reading, 80),
+        partOfSpeech: clean(d.partOfSpeech, 60),
+        meaning: clean(d.meaning, 300),
+        otherMeanings: clean(d.otherMeanings, 300),
+        note: clean(d.note, 300),
+        examples: list(d.examples)
+          .map((e) => ({ text: clean(e?.text, 200), translation: clean(e?.translation, 200) }))
+          .filter((e) => e.text).slice(0, 3),
+      };
+      const rawNumbered = clean(d.readingNumbered, 80);
+      const toned = !!rawNumbered || /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü]\d/i.test(out.reading);
+      const isChineseWord = isZh(source) || (source === "auto" && Chinese.looksChinese(sentence || out.word) && toned);
+      if (isChineseWord && Chinese.looksChinese(out.word)) {
+        const c = Chinese.completeReading({ w: out.word, r: out.reading, n: rawNumbered });
+        out.reading = c.r;
+        if (c.n) out.readingNumbered = c.n;
+      }
+      if (!out.meaning && !out.examples.length) throw Object.assign(new Error("The model returned no useful information. Try again."), { status: 502 });
+      byWord.set(key, out);
+      if (byWord.size > 500) byWord.delete(byWord.keys().next().value);
+      return out;
+    });
   }
 
   // ---- /api/ask: quick tutor answer about the current dialogue (Gemini when a key is set, else the active provider)
@@ -420,22 +436,24 @@ Give 2 or 3 examples, simple and natural.`;
     const useGemini = !!geminiKey(config) || config.provider === "gemini";
     const askProvider = useGemini ? "gemini" : "ollama";
     const askModel = useGemini ? config.geminiModel : config.ollamaModel;
-    const key = [question, original, source, answerLang, askProvider, askModel].join("|");
+    const key = JSON.stringify([question, original, source, answerLang, askProvider, askModel]);
     if (byAsk.has(key)) return byAsk.get(key);
-    const prompt = `You are a friendly, concise language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
+    return once("ask|" + key, async () => {
+      const prompt = `You are a friendly, concise language tutor. The learner is playing a video game in ${lang} and reads explanations in ${answerLang}.
 ${original ? `Current dialogue (original): "${original}"\n` : ""}${translation ? `Translation: "${translation}"\n` : ""}Learner's question: "${question}"
 Answer in ${answerLang}, in at most 5 short sentences, plain text without markdown. When you quote words from the original that are not in Latin script, add their reading (pinyin with tone marks for Chinese, romaji for Japanese).
 Answer ONLY with JSON: {"answer":"<your answer>"}`;
-    const raw = useGemini ? await callGemini(null, prompt) : await callOllama(null, prompt);
-    const d = parseJSON(raw);
-    let answer = typeof d.answer === "string" ? d.answer : "";
-    if (!answer && raw && !/^\s*[{[]/.test(raw)) answer = raw; // a model that ignored the JSON format
-    answer = answer.replace(/[*#`]/g, "").trim().slice(0, 1500);
-    if (!answer) throw Object.assign(new Error("The tutor returned no answer. Try rephrasing."), { status: 502 });
-    const out = { answer, provider: useGemini ? "gemini" : "ollama" };
-    byAsk.set(key, out);
-    if (byAsk.size > 200) byAsk.delete(byAsk.keys().next().value);
-    return out;
+      const raw = useGemini ? await callGemini(null, prompt) : await callOllama(null, prompt);
+      const d = parseJSON(raw);
+      let answer = typeof d.answer === "string" ? d.answer : "";
+      if (!answer && raw && !/^\s*[{[]/.test(raw)) answer = raw; // a model that ignored the JSON format
+      answer = answer.replace(/[*#`]/g, "").trim().slice(0, 1500);
+      if (!answer) throw Object.assign(new Error("The tutor returned no answer. Try rephrasing."), { status: 502 });
+      const out = { answer, provider: useGemini ? "gemini" : "ollama" };
+      byAsk.set(key, out);
+      if (byAsk.size > 200) byAsk.delete(byAsk.keys().next().value);
+      return out;
+    });
   }
 
   // ---- /api/tts: Gemini native audio, cached in memory + bounded disk cache
@@ -476,12 +494,26 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   }
 
   // ---- HTTP plumbing
+  const isLoopback = (h) => /^(?:localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(h);
+  // A website can point its own name at this computer (DNS rebinding) and then count as "same origin".
+  // It cannot do that with an IP address or with a name that only exists on a private network.
+  function hostAllowed(req) {
+    let h;
+    try { h = new URL("http://" + (req.headers.host || "localhost")).hostname.replace(/\.$/, ""); } catch { return false; }
+    return isLoopback(h) || /^\[.*\]$|^\d+\.\d+\.\d+\.\d+$/.test(h) || !h.includes(".") ||
+      /\.(?:local|lan|internal|home\.arpa|ts\.net)$/.test(h) || ALLOWED_HOSTS.includes(h);
+  }
+  function originAllowed(req) {
+    const o = req.headers.origin;
+    if (!o || ALLOWED.includes(o)) return true;
+    try {
+      const u = new URL(o);
+      return isLoopback(u.hostname) || u.host === new URL(u.protocol + "//" + req.headers.host).host;
+    } catch { return false; } // includes the "null" origin of a sandboxed page
+  }
   function applyCors(req, res) {
     const o = req.headers.origin;
-    if (!o) return;
-    let ok = ALLOWED.includes(o);
-    try { const h = new URL(o).hostname; ok = ok || h === "localhost" || h === "127.0.0.1" || h === "[::1]"; } catch {}
-    if (!ok) return;
+    if (!o || !originAllowed(req)) return;
     res.setHeader("Access-Control-Allow-Origin", o);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -510,8 +542,11 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
     "/api/word": [64e3, handleWord],
     "/api/ask": [64e3, handleAsk],
     "/api/config": [16e3, async (b) => updateConfig(config, b)],
-    "/api/session": [4e3, async (b) => { const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
-    "/api/publish": [3e6, async (b) => { const delivered = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}); const s = sessions.get(b.code); return { delivered, eventId: s ? s.stateId : "" }; }],
+    "/api/session": [4e3, async (b, req) => {
+      // Restoring a remembered code is normal once per restart. Trying many codes is a search.
+      if (isValidCode(b.code) && !sessions.get(b.code)) attempts.fail(req.socket.remoteAddress);
+      const s = sessions.create(b.code); return { code: s.code, panelPath: "/panel?code=" + s.code, presence: sessions.presence(s), eventId: s.stateId }; }],
+    "/api/publish": [3e6, async (b) => { const out = sessions.publish(b.code, b.state && typeof b.state === "object" ? b.state : {}, { client: clean(b.client, 60), claim: b.claim !== false }); const s = sessions.get(b.code); return { ...out, eventId: s ? s.stateId : "" }; }],
     "/api/command": [64e3, async (b) => ({ delivered: sessions.command(b.code, String(b.action || ""), b.data) })],
   };
 
@@ -524,6 +559,15 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       try { url = new URL(req.url, "http://x"); }
       catch { throw Object.assign(new Error("invalid URL"), { status: 400 }); }
       const p = url.pathname;
+      if (p.startsWith("/api/")) {
+        if (!hostAllowed(req)) throw Object.assign(new Error("This address is not allowed. Add it to ALLOWED_ORIGINS."), { status: 403, code: "bad_host" });
+        if (!originAllowed(req)) throw Object.assign(new Error("This website is not allowed. Add it to ALLOWED_ORIGINS."), { status: 403, code: "bad_origin" });
+        // A page on another site can only send JSON after a CORS check. Plain text and forms skip that check.
+        if (req.method === "POST" && !/^application\/json\s*(?:;|$)/i.test(req.headers["content-type"] || "")) {
+          throw Object.assign(new Error("Send application/json"), { status: 415, code: "json_required" });
+        }
+        if (/^\/api\/(?:session|events|publish|command)\b/.test(p)) attempts.check(req.socket.remoteAddress);
+      }
       if (req.method === "POST" && p === "/api/tts") {
         const out = await handleTts(await readJson(req, 16e3));
         if (out.cacheMiss) {
@@ -535,7 +579,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       }
       if (req.method === "POST" && POST_ROUTES[p]) {
         const [limit, fn] = POST_ROUTES[p];
-        return send(200, await fn(await readJson(req, limit)));
+        return send(200, await fn(await readJson(req, limit), req));
       }
       if (req.method === "GET" && p === "/api/config") return send(200, publicConfig(config));
       if (req.method === "GET" && p === "/api/health") return send(200, { ok: true });
@@ -543,7 +587,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       if (req.method === "GET" && p === "/api/session") {
         const code = normalizeCode(url.searchParams.get("code"));
         const snap = isValidCode(code) && sessions.snapshot(code);
-        if (!snap) return send(404, { error: "Unknown pairing code", code: "bad_code" });
+        if (!snap) throw Object.assign(new Error("Unknown pairing code"), { status: 404, code: "bad_code" });
         return send(200, snap);
       }
       if (req.method === "GET" && p.startsWith("/api/session/")) {
@@ -551,16 +595,16 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
         const code = normalizeCode(rest[0]);
         if (rest.length === 1) {
           const snap = isValidCode(code) && sessions.snapshot(code);
-          if (!snap) return send(404, { error: "Unknown pairing code", code: "bad_code" });
+          if (!snap) throw Object.assign(new Error("Unknown pairing code"), { status: 404, code: "bad_code" });
           return send(200, snap);
         }
         if (rest.length === 2 && rest[1] === "events") {
-          sessions.attach(code, url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined });
+          sessions.attach(code, url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined, client: clean(url.searchParams.get("client"), 60) });
           return;
         }
       }
       if (req.method === "GET" && p === "/api/events") {
-        sessions.attach(url.searchParams.get("code"), url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined });
+        sessions.attach(url.searchParams.get("code"), url.searchParams.get("role") || "panel", req, res, { lastEventId: url.searchParams.get("lastEventId") ?? undefined, client: clean(url.searchParams.get("client"), 60) });
         return;
       }
       if (p.startsWith("/api/")) return send(404, { error: "not found" });
@@ -579,9 +623,11 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
       fs.createReadStream(file).pipe(res);
     } catch (e) {
       if (res.headersSent) { try { res.end(); } catch {} return; }
-      log.error && log.error(e.message);
+      if (e.code === "bad_code") attempts.fail(req.socket.remoteAddress);
+      const message = gemini.redact(e.message, config.uiKey, config.envKey);
+      log.error && log.error(message);
       const status = e.status === 429 ? 429 : e.status && e.status < 500 ? e.status : e.status === 503 ? 503 : 502;
-      send(status, { error: e.message, code: e.code, model: e.model, ...(e.billingUrl ? { billingUrl: e.billingUrl } : {}) });
+      send(status, { error: message, code: e.code, model: e.model, ...(e.billingUrl ? { billingUrl: e.billingUrl } : {}) });
     }
   };
 

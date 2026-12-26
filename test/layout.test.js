@@ -62,6 +62,22 @@ async function measure() {
           w.closeWord();
           w.scrollTo(0, 0);
         }
+        // H1. The menu covers the screen and scrolls to its end. The languages and the status stay in view.
+        w.setStatus("Saved");
+        w.openMenu();
+        const menu = doc.querySelector("#menu");
+        const visible = (selector) => {
+          const r = rect(selector);
+          return r.height > 0 && r.top >= 0 && r.bottom <= w.innerHeight && r.left >= 0 && r.right <= w.innerWidth &&
+            !!doc.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(selector);
+        };
+        const m = menu.getBoundingClientRect();
+        if (m.top !== 0 || m.height !== w.innerHeight || menu.scrollWidth > menu.clientWidth ||
+            !["#resume", "#src", "#dst", "#status"].every(visible)) throw Error("Menu hidden at " + [width, scale, shown]);
+        if (rect("#roicustom").height) throw Error("Crop fields without Custom");
+        menu.scrollTop = menu.scrollHeight;
+        if (!["#resume", "#status", "#menu > :last-child"].every(visible)) throw Error("Menu end hidden at " + [width, scale, shown]);
+        w.closeMenu();
         results.push(true);
       }
     }
@@ -79,6 +95,16 @@ async function measure() {
   const fg = luminance(w.getComputedStyle(card.querySelector(".speaker b")).color);
   const bg = luminance(w.getComputedStyle(card).backgroundColor);
   if ((fg + 0.05) / (bg + 0.05) < 4.5) throw Error("Speaker contrast below 4.5");
+  for (const theme of ["light", "dark"]) {
+    w.setPref("theme", theme);
+    for (let tone = 1; tone <= 4; tone++) {
+      const mark = doc.createElement("span");
+      mark.className = "t" + tone;
+      card.append(mark);
+      const [x, y] = [w.getComputedStyle(mark).color, w.getComputedStyle(card).backgroundColor].map(luminance).sort((a, b) => b - a);
+      if ((x + 0.05) / (y + 0.05) < 4.5) throw Error("Tone " + tone + " contrast below 4.5 in " + theme + ": " + (x + 0.05) / (y + 0.05));
+    }
+  }
   return results.length;
 }
 
