@@ -113,12 +113,13 @@ test("buildAnkiBundle creates a valid STORE ZIP with deck.tsv, screenshot, and T
   assert.equal(extracted.get(imgName)[1], 0xd8);
 });
 
-test("pushToAnkiConnect creates deck first, sends storeMediaFile + addNote, reports failures, and maps unreachable/CORS errors", async () => {
-  // 1) Success + duplicate + partial failure handling (with createDeck first)
+test("pushToAnkiConnect checks modelNames, creates deck first, sends storeMediaFile + addNote, reports failures, and maps unreachable/CORS errors", async () => {
+  // 1) Success + duplicate + partial failure handling (modelNames -> createDeck -> storeMediaFile -> addNote)
   const calls = [];
   const fakeFetch = async (url, init) => {
     const body = JSON.parse(init.body);
     calls.push({ url, body });
+    if (body.action === "modelNames") return new Response(JSON.stringify({ result: ["Basic", "Cloze"], error: null }), { status: 200 });
     if (body.action === "createDeck") return new Response(JSON.stringify({ result: 999, error: null }), { status: 200 });
     if (body.action === "storeMediaFile") return new Response(JSON.stringify({ result: body.params.filename, error: null }), { status: 200 });
     if (body.action === "addNote") {
@@ -126,7 +127,7 @@ test("pushToAnkiConnect creates deck first, sends storeMediaFile + addNote, repo
         return new Response(JSON.stringify({ result: null, error: "cannot create note because it is a duplicate" }), { status: 200 });
       }
       if (body.params.note.fields.Front.includes("BadModel")) {
-        return new Response(JSON.stringify({ result: null, error: "model was not found: CustomMissing" }), { status: 200 });
+        return new Response(JSON.stringify({ result: null, error: "note rejected by deck policy" }), { status: 200 });
       }
       return new Response(JSON.stringify({ result: 12345, error: null }), { status: 200 });
     }
@@ -142,40 +143,56 @@ test("pushToAnkiConnect creates deck first, sends storeMediaFile + addNote, repo
   assert.equal(res.duplicates, 1);
   assert.equal(res.failed, 1);
   assert.equal(res.hasError, true);
-  assert.equal(res.errors[0], "model was not found: CustomMissing");
+  assert.equal(res.errors[0], "note rejected by deck policy");
   assert.equal(res.mediaStored, 1);
-  assert.equal(calls[0].body.action, "createDeck");
-  assert.equal(calls[0].body.params.deck, "GBA Deck");
-  assert.equal(calls[1].body.action, "storeMediaFile");
-  assert.equal(calls[1].body.version, 6);
-  assert.equal(calls[2].body.action, "addNote");
-  assert.equal(calls[2].body.params.note.deckName, "GBA Deck");
-  assert.equal(calls[2].body.params.note.modelName, "Basic");
-  assert.match(calls[2].body.params.note.fields.Front, /<img src="openemulingo-001-/);
+  assert.equal(calls[0].body.action, "modelNames");
+  assert.equal(calls[1].body.action, "createDeck");
+  assert.equal(calls[1].body.params.deck, "GBA Deck");
+  assert.equal(calls[2].body.action, "storeMediaFile");
+  assert.equal(calls[2].body.version, 6);
+  assert.equal(calls[3].body.action, "addNote");
+  assert.equal(calls[3].body.params.note.deckName, "GBA Deck");
+  assert.equal(calls[3].body.params.note.modelName, "Basic");
+  assert.match(calls[3].body.params.note.fields.Front, /<img src="openemulingo-001-/);
 
   const partialStatus = Anki.formatAnkiConnectStatus(res);
   assert.equal(partialStatus.isErr, true);
   assert.match(partialStatus.message, /1 failed/);
-  assert.match(partialStatus.message, /model was not found/);
+  assert.match(partialStatus.message, /note rejected by deck policy/);
 
   const okStatus = Anki.formatAnkiConnectStatus({ added: 2, duplicates: 1, failed: 0, errors: [] });
   assert.equal(okStatus.isErr, false);
   assert.match(okStatus.message, /2 added, 1 duplicates/);
 
-  // 2) Failing createDeck aborts BEFORE uploading any media (zero orphaned media files)
+  // 2) Nit #2: Missing note type aborts BEFORE createDeck / storeMediaFile (zero orphan media uploads)
+  const missingModelCalls = [];
+  const missingModelFetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    missingModelCalls.push(body.action);
+    if (body.action === "modelNames") return new Response(JSON.stringify({ result: ["Basic", "Cloze"], error: null }), { status: 200 });
+    throw new Error("should not call " + body.action);
+  };
+  await assert.rejects(
+    () => Anki.pushToAnkiConnect([{ term: "岛屿", meaning: "island", screenshot: TINY_JPG }], { model: "MissingNoteType", fetchImpl: missingModelFetch }),
+    (err) => err.code === "ankiconnect_model_missing" && /MissingNoteType/.test(err.message),
+  );
+  assert.deepEqual(missingModelCalls, ["modelNames"]);
+
+  // 3) Failing createDeck aborts BEFORE uploading any media (zero orphaned media files)
   const abortCalls = [];
   const failDeckFetch = async (url, init) => {
     const body = JSON.parse(init.body);
     abortCalls.push(body.action);
+    if (body.action === "modelNames") return new Response(JSON.stringify({ result: ["Basic"], error: null }), { status: 200 });
     return new Response(JSON.stringify({ result: null, error: "deck creation denied" }), { status: 200 });
   };
   await assert.rejects(
     () => Anki.pushToAnkiConnect([{ term: "岛屿", meaning: "island", screenshot: TINY_JPG }], { fetchImpl: failDeckFetch }),
     /deck creation denied/,
   );
-  assert.deepEqual(abortCalls, ["createDeck"]);
+  assert.deepEqual(abortCalls, ["modelNames", "createDeck"]);
 
-  // 3) Unreachable / CORS error provides clear guidance
+  // 4) Unreachable / CORS error provides clear guidance
   const failingFetch = async () => { throw new TypeError("Failed to fetch"); };
   await assert.rejects(
     () => Anki.pushToAnkiConnect([{ term: "你好", meaning: "hello" }], { fetchImpl: failingFetch }),
@@ -240,4 +257,15 @@ test("persistVocab evicts screenshots oldest-first on quota errors without losin
   assert.equal(failRes.saved, false);
   assert.equal(failRes.droppedThumbs, 3);
   assert.equal(failRes.cards.length, 3);
+
+  // Low #1: !saved takes precedence over droppedThumbs > 0 so UI shows error banner instead of tight-storage info
+  const failStatus = Anki.formatPersistStatus({ saved: false, droppedThumbs: 1 });
+  assert.equal(failStatus.isErr, true);
+  assert.match(failStatus.message, /could not be saved/i);
+
+  const dropStatus = Anki.formatPersistStatus({ saved: true, droppedThumbs: 2 });
+  assert.equal(dropStatus.isErr, false);
+  assert.match(dropStatus.message, /dropped 2 older screenshot/i);
+
+  assert.equal(Anki.formatPersistStatus({ saved: true, droppedThumbs: 0 }), null);
 });

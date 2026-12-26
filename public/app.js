@@ -78,6 +78,12 @@ const I18N = {
     zipExported: "Exported {n} card(s) ({m} media file(s)) to openemulingo-anki.zip",
     vocabThumbsDropped: "Storage tight: dropped {n} older screenshot(s) to keep all vocabulary saved.",
     vocabPersistFail: "Browser storage full: vocabulary changes could not be saved.",
+    backupTitle: "Backup & restore", backupMode: "Import mode", backupMerge: "Merge", backupReplace: "Replace",
+    backupActions: "Full bundle (.json)", backupExport: "Export Backup", backupImport: "Import Backup",
+    backupHint: "Migrates vocabulary, dialogue history, settings, and GBA saves/save states between origins (e.g. http:// to https://). API keys are never exported.",
+    backupExported: "Exported backup: {v} vocab, {h} history, {s} save(s). API keys excluded.",
+    backupImported: "Imported ({mode}): +{va} vocab ({vu} updated), +{h} history, {st} setting(s), {sv} save(s).",
+    backupErr: "Backup import failed: {err}",
   },
   es: {
     hold2x: "mantener = velocidad 2×", empty1: "Carga una ROM .gba para empezar", empty2: "(clic aquí)", hide: "Ocultar",
@@ -147,6 +153,12 @@ const I18N = {
     zipExported: "Exportadas {n} tarjeta(s) ({m} archivo(s) multimedia) en openemulingo-anki.zip",
     vocabThumbsDropped: "Poco espacio: se quitaron {n} captura(s) antigua(s) para conservar todo el vocabulario.",
     vocabPersistFail: "Almacenamiento lleno: no se pudieron guardar los cambios del vocabulario.",
+    backupTitle: "Copia y restauración", backupMode: "Modo de importación", backupMerge: "Combinar", backupReplace: "Reemplazar",
+    backupActions: "Paquete completo (.json)", backupExport: "Exportar copia", backupImport: "Importar copia",
+    backupHint: "Migra vocabulario, historial, ajustes y partidas/estados GBA entre orígenes (p. ej. de http:// a https://). Nunca se exportan claves API.",
+    backupExported: "Copia exportada: {v} palabras, {h} diálogos, {s} partida(s). Claves API excluidas.",
+    backupImported: "Importado ({mode}): +{va} palabras ({vu} act.), +{h} diálogos, {st} ajuste(s), {sv} partida(s).",
+    backupErr: "Error al importar la copia: {err}",
   },
 };
 // t() lee prefs.ui al llamarse, así que cambiar de idioma no exige recargar.
@@ -644,6 +656,91 @@ $("roireset").addEventListener("click", () => {
   setPref("roiPreset", "full");
 });
 
+// ---------- Copia de seguridad y migración de origen (public/backup.js) ----------
+let backupMode = "merge";
+function setBackupStatus(msg, isErr = false) {
+  const box = $("backupstatus");
+  if (!box) return;
+  box.hidden = !msg;
+  box.textContent = msg || "";
+  box.className = "ac-status" + (isErr ? " err" : "");
+}
+document.querySelectorAll("#backupmode button").forEach((b) => b.addEventListener("click", () => {
+  backupMode = b.dataset.bmode === "replace" ? "replace" : "merge";
+  document.querySelectorAll("#backupmode button").forEach((x) => x.classList.toggle("on", x.dataset.bmode === backupMode));
+}));
+$("backupexport").addEventListener("click", async () => {
+  $("backupexport").disabled = true;
+  try {
+    const bundle = await LingoBackup.exportBundle({
+      storage: localStorage,
+      vocab,
+      history: entries.map(({ thumb, ...rest }) => rest),
+      prefs,
+      serverConfig: serverCfg,
+    });
+    const json = JSON.stringify(bundle, null, 2);
+    Lingo.downloadBlob(new Blob([json], { type: "application/json;charset=utf-8" }), "openemulingo-backup.json");
+    const savesCount = (bundle.saves.sram ? bundle.saves.sram.length : 0) + (bundle.saves.states ? bundle.saves.states.length : 0);
+    setBackupStatus(t("backupExported", { v: bundle.vocab.length, h: bundle.history.length, s: savesCount }));
+  } catch (e) {
+    setBackupStatus(t("backupErr", { err: e.message }), true);
+  } finally {
+    $("backupexport").disabled = false;
+  }
+});
+$("backupimport").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const res = await LingoBackup.importBundle(text, {
+      mode: backupMode,
+      storage: localStorage,
+      defaultPrefs: DEFAULTS,
+    });
+    if (!res.ok) {
+      setBackupStatus(t("backupErr", { err: res.error }), true);
+      return;
+    }
+    vocab = res.vocab;
+    vocabVer++;
+    entries = res.history;
+    cur = entries.length - 1;
+    prefs = { ...DEFAULTS, ...res.prefs };
+    for (const k of ["src", "dst"]) if ([...$(k).options].some((o) => o.value === prefs[k])) $(k).value = prefs[k];
+    for (const [id, key] of [["acurl", "acUrl"], ["acdeck", "acDeck"], ["acmodel", "acModel"]]) {
+      $(id).value = prefs[key] || DEFAULTS[key];
+    }
+    gpad.setOptions({ layout: prefs.gpLayout, hotkeys: { translate: prefs.hkTranslate, replay: prefs.hkReplay } });
+    applyI18n();
+    applyPrefs();
+    renderVocab();
+    renderEntry();
+    renderRoi();
+    fillHotkeySelects();
+    renderGamepad();
+    renderScreenInfo();
+    refreshStateInfo();
+    mountAsk();
+    if (res.serverSettings && serverCfg) {
+      await saveConfig(res.serverSettings);
+    }
+    lastPublishedVocabVer = 0;
+    publishState(true);
+    let msg = t("backupImported", {
+      mode: backupMode === "replace" ? t("backupReplace") : t("backupMerge"),
+      va: res.vocabAdded, vu: res.vocabUpdated, h: res.historyAdded,
+      st: res.settingsRestored, sv: res.savesRestored,
+    });
+    if (res.warnings && res.warnings.length) msg += " " + res.warnings.join(" ");
+    setBackupStatus(msg, false);
+  } catch (err) {
+    setBackupStatus(t("backupErr", { err: err.message }), true);
+  }
+});
+
 function captureScreen() {
   const { canvas: out } = LingoRoi.cropCanvas(frameCanvas, { preset: prefs.roiPreset, custom: prefs.roiCustom }, { scale: 3 });
   return out.toDataURL("image/png");
@@ -727,17 +824,15 @@ function persist() {
   } catch {}
   const res = LingoAnki.persistVocab(localStorage, "gbat-vocab", vocab);
   vocab = res.cards;
-  if (res.droppedThumbs > 0) {
-    vocabVer++;
-    const msg = t("vocabThumbsDropped", { n: res.droppedThumbs });
-    $("status").textContent = msg;
-    $("status").className = "";
-    lastStatus = { msg, err: false };
-  } else if (!res.saved) {
-    const msg = t("vocabPersistFail");
-    $("status").textContent = msg;
-    $("status").className = "err";
-    lastStatus = { msg, err: true };
+  if (res.droppedThumbs > 0) vocabVer++;
+  const st = LingoAnki.formatPersistStatus(res, {
+    fail: t("vocabPersistFail"),
+    dropped: t("vocabThumbsDropped"),
+  });
+  if (st) {
+    $("status").textContent = st.message;
+    $("status").className = st.isErr ? "err" : "";
+    lastStatus = { msg: st.message, err: st.isErr };
   }
   publishState();
 }

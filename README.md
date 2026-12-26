@@ -225,7 +225,34 @@ Service Workers, and PWA install. Pick one of these three setups on an AYN Thor:
 
 > **Storage note:** Browser storage (`localStorage` and `IndexedDB` — save states, preferences, and saved vocabulary)
 > is isolated per origin, so data does **not** carry over automatically when switching from `http://` to `https://`.
-> Download your `.sav` and export your Anki vocabulary before switching origins.
+> Use **Menu → Backup & restore** (see [Backup & Restore (Origin Migration)](#backup--restore-origin-migration)) to
+> export a single `.json` bundle before switching origins.
+
+## Backup & Restore (Origin Migration)
+
+Because browsers isolate `localStorage` and `IndexedDB` per origin, switching from `http://<lan-ip>:3000` to
+`https://<lan-ip>:3443` (or Tailscale HTTPS) on an AYN Thor starts with empty storage. Use **Menu → Backup & restore**
+to move everything in one file:
+
+1. On the old origin (`http://...`), open **Menu → Backup & restore** and click **Export Backup** to download
+   `openemulingo-backup.json`.
+2. On the new origin (`https://...`), open **Menu → Backup & restore**, pick **Merge** (default: preserves existing
+   cards/history/saves and adds/enriches from the bundle) or **Replace** (overwrites from the bundle), and click
+   **Import Backup**.
+3. OpenEmuLingo immediately reloads vocabulary, dialogue history, settings, textbox ROI, and saves, and syncs the
+   restored state to `/panel`.
+
+What is included:
+
+- **Vocabulary cards** (all saved cards, metadata, and stored thumbnails)
+- **Dialogue history** entries
+- **Settings** (languages, theme, speed, reading aids, gamepad hotkeys, textbox ROI crop, AnkiConnect URL/deck/model,
+  and non-secret provider/model/voice selections)
+- **GBA saves & save states** (in-game SRAM saves from `localStorage` and manual save states from `IndexedDB`, encoded
+  safely as base64)
+
+**API keys and secrets are never exported:** Gemini API keys (`gbat-gemini-key` / `GEMINI_API_KEY`) and any secret/token
+fields are strictly excluded by allowlist/denylist filtering. Re-enter your Gemini key on the new origin if needed.
 
 ## Gemini API (optional)
 

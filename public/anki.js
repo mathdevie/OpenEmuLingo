@@ -201,6 +201,24 @@
     }
   }
 
+  function formatPersistStatus(res, labels = {}) {
+    if (!res) return null;
+    if (!res.saved) {
+      return {
+        message: labels.fail || "Browser storage full: vocabulary changes could not be saved.",
+        isErr: true,
+      };
+    }
+    if (res.droppedThumbs > 0) {
+      const tpl = labels.dropped || "Storage tight: dropped {n} older screenshot(s) to keep all vocabulary saved.";
+      return {
+        message: tpl.replaceAll("{n}", String(res.droppedThumbs)),
+        isErr: false,
+      };
+    }
+    return null;
+  }
+
   function stripScreenshots(list) {
     return (Array.isArray(list) ? list : []).map((v) => {
       const c = { ...v };
@@ -391,8 +409,18 @@
   async function pushToAnkiConnect(cards, { url = DEFAULT_ANKICONNECT_URL, deck = DEFAULT_DECK, model = DEFAULT_MODEL, fetchImpl = fetch, fetchAudio = null } = {}) {
     const endpoint = String(url || DEFAULT_ANKICONNECT_URL).trim();
     const targetDeck = String(deck || DEFAULT_DECK).trim() || DEFAULT_DECK;
+    const targetModel = String(model || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
     const list = (Array.isArray(cards) ? cards : []).map(normalizeCard).filter((c) => c.term);
     if (!list.length) return { added: 0, duplicates: 0, failed: 0, errors: [], mediaStored: 0, hasError: false };
+
+    // Verify the target note type exists BEFORE creating decks or uploading media (zero orphaned media files).
+    const models = await ankiConnectCall(endpoint, "modelNames", {}, fetchImpl);
+    if (Array.isArray(models) && !models.includes(targetModel)) {
+      throw Object.assign(
+        new Error(`Anki note type "${targetModel}" was not found. Available: ${models.slice(0, 8).join(", ") || "none"}.`),
+        { code: "ankiconnect_model_missing" },
+      );
+    }
 
     // Ensure the target deck exists idempotently BEFORE uploading any media so failures don't leave orphaned media files.
     await ankiConnectCall(endpoint, "createDeck", { deck: targetDeck }, fetchImpl);
@@ -408,7 +436,7 @@
     const errors = [];
     for (let i = 0; i < list.length; i++) {
       const refs = bundle.mediaByIndex.get(i) || {};
-      const note = buildAnkiConnectNote(list[i], { deck: targetDeck, model, image: refs.image || "", audio: refs.audio || "" });
+      const note = buildAnkiConnectNote(list[i], { deck: targetDeck, model: targetModel, image: refs.image || "", audio: refs.audio || "" });
       try {
         await ankiConnectCall(endpoint, "addNote", { note }, fetchImpl);
         added++;
@@ -440,7 +468,7 @@
   return {
     MAX_THUMB_CARDS, MAX_THUMB_CHARS, MAX_TOTAL_THUMB_CHARS,
     DEFAULT_ANKICONNECT_URL, DEFAULT_DECK, DEFAULT_MODEL,
-    crc32, createZip, normalizeCard, capVocab, persistVocab, stripScreenshots, validThumb, parseDataUrl,
+    crc32, createZip, normalizeCard, capVocab, persistVocab, formatPersistStatus, stripScreenshots, validThumb, parseDataUrl,
     escapeHtml, tsvCell, formatPlainTsv, formatAnkiTsv, buildAnkiBundle,
     buildAnkiConnectNote, pushToAnkiConnect, formatAnkiConnectStatus,
   };

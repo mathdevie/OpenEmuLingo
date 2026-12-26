@@ -220,6 +220,23 @@
         </div>
         <p class="hint" data-i18n="roiHint"></p>
       </details>
+
+      <details class="sect" id="sect-backup">
+        <summary><span>📦 <span data-i18n="backupTitle"></span></span></summary>
+        <div class="row"><span data-i18n="backupMode"></span>
+          <div class="seg" id="backupmode">
+            <button type="button" data-bmode="merge" class="on" data-i18n="backupMerge"></button>
+            <button type="button" data-bmode="replace" data-i18n="backupReplace"></button>
+          </div></div>
+        <div class="row"><span data-i18n="backupActions"></span>
+          <div class="seg files">
+            <button id="backupexport" type="button" data-i18n="backupExport"></button>
+            <label for="backupimport" data-i18n="backupImport"></label>
+          </div></div>
+        <input id="backupimport" type="file" accept=".json,application/json" hidden>
+        <div id="backupstatus" class="ac-status" hidden role="status" aria-live="polite"></div>
+        <p class="hint" data-i18n="backupHint"></p>
+      </details>
     </div>
   </section>
 
@@ -294,6 +311,7 @@
 <script src="roi.js?v=__V__"></script>
 <script src="pacer.js?v=__V__"></script>
 <script src="anki.js?v=__V__"></script>
+<script src="backup.js?v=__V__"></script>
 <script src="lingo-common.js?v=__V__"></script>
 <script src="app.js?v=__V__"></script>
 </body>
