@@ -527,7 +527,10 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   }
 
   // ---- LAN info for the second screen
+  // In Docker the only address is the container's own. Report none: the page then uses the address it was opened with.
+  const inDocker = env.IN_DOCKER === "1";
   function lanAddresses() {
+    if (inDocker) return [];
     const out = [];
     const ifs = networkInterfaces() || {};
     for (const name of Object.keys(ifs)) {
@@ -542,7 +545,7 @@ Answer ONLY with JSON: {"answer":"<your answer>"}`;
   function networkInfo(host) {
     const ips = lanAddresses();
     const urls = ips.map((x) => `${scheme}://${x.address}:${port}`);
-    return { host, port, scheme, https: isHttps, hostname: os.hostname(), addresses: ips, urls, url: urls[0] || `${scheme}://localhost:${port}`, panelPath: "/panel" };
+    return { host, port, scheme, https: isHttps, hostname: os.hostname(), addresses: ips, urls, url: urls[0] || (inDocker ? "" : `${scheme}://localhost:${port}`), panelPath: "/panel" };
   }
 
   // ---- HTTP plumbing

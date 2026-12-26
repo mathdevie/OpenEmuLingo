@@ -45,7 +45,40 @@ These screenshots use original mock scenes, dialogue and model answers.
 
 ![Menu](docs/menu.png)
 
+## Start with Docker and Gemini
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) and a
+[Gemini API key](https://aistudio.google.com/apikey). You do not need Node.js or Ollama.
+
+1. [Get the project](#3-get-the-project). In its folder, run `cp .env.example .env`.
+2. Open `.env` and paste your key after `GEMINI_API_KEY=`.
+3. Run `docker compose up -d`.
+4. On the AYN Thor or phone, use the same Wi-Fi and open `http://<computer-ip>:3000`.
+   On macOS, `ipconfig getifaddr en0` shows the computer's IP address.
+
+| Task | Command |
+| --- | --- |
+| Update | `git pull && docker compose up -d --build` |
+| Apply a change in `.env` | `docker compose up -d` |
+| Read the log | `docker compose logs` |
+| Stop | `docker compose down` |
+
+- **Data:** the Docker volume keeps the voice audio. Game saves, saved words and settings are in the browser of
+  each device. Use **Menu → Backup & restore** to copy them.
+- **Key:** `.env` is not in git, the image or the server log. `docker inspect` and `docker compose config` do
+  show the key, so do not share their output.
+- **Access:** the server has no password. Anyone on your network can use it, and your key pays for it.
+- **Other settings:** add any variable from [Configuration](#configuration) to `.env`, except `PORT`, `HOST`,
+  `TTS_CACHE_DIR` and the `HTTPS_` variables. To use another port, change the first `3000` in `compose.yaml`.
+
+**If the controller does not work**, the browser may need HTTPS. Install [Tailscale](https://tailscale.com/download)
+on the computer and the Thor, and sign in to the same account on both. On the computer, run
+`tailscale serve --bg 3000` and follow the link if it asks you to turn on HTTPS. Open the `https://` address it
+prints. Browser data does not move to a new address, so make a backup first.
+
 ## Requirements
+
+For use without Docker:
 
 - [Node.js](https://nodejs.org) 18 or newer (no `npm install` needed, there are no dependencies)
 - [Ollama](https://ollama.com)
@@ -172,7 +205,7 @@ Notes:
 The AYN Thor has two screens and built-in controls. You can play on either screen and use the other
 for translations and vocabulary. The game fits the available height as the controls change.
 
-1. On a computer on the same trusted Wi-Fi, start Ollama with the vision model installed (steps 1–2).
+1. The shortest way is [Docker and Gemini](#start-with-docker-and-gemini). Without Docker, on a computer on the same trusted Wi-Fi, start Ollama with the vision model installed (steps 1–2).
    Run `node server.js` from the project directory and find the LAN address in the console.
 2. On the Thor, open that address in Chrome on the screen you want for play. Load your own `.gba`
    file from the device. Set **From** to the language on screen and **To** to your preferred translation.
@@ -593,6 +626,7 @@ public/js/           gbajs emulator core (BSD-2) + savestate.js (own save-state 
 public/index.html, style.css
 test/                node --test suite
 docs/                Screenshots used in this README
+Dockerfile, compose.yaml, .env.example   Docker setup
 .github/workflows/pages.yml   Deploys public/ to GitHub Pages
 ```
 
